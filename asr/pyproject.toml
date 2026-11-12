@@ -1,0 +1,34 @@
+[project]
+name = "asr"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "king-66jack", email = "981998342@qq.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "accelerate>=1.15.0",
+    "librosa>=1.0.0",
+    "silero-vad>=6.2.3",
+    "soundfile>=0.14.0",
+    "torch",
+    "torchaudio",
+    "torchvision",
+    "transformers>=5.13",
+]
+
+[project.scripts]
+asr = "asr:main"
+
+[build-system]
+requires = ["uv_build>=0.12.16,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+torch = { path = "E:/work/torch_wheel_file/torch-2.6.0+cu124-cp312-cp312-win_amd64.whl" }
+torchaudio = { path = "E:/work/torch_wheel_file/torchaudio-2.6.0+cu124-cp312-cp312-win_amd64.whl" }
+torchvision = { path = "E:/work/torch_wheel_file/torchvision-0.21.0+cu124-cp312-cp312-win_amd64.whl" }
+
+[tool.uv]
+package = false
