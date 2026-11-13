@@ -1,6 +1,6 @@
 """NLP-B 断句 + flags（M4，ARCHITECTURE 阶段 3.3、§8.1、R7/R12）。
 
-在"清理后的显示文本"（apply_edits 产物 DisplayUnit 序列，用空格连接）上
+在"清理后的显示文本"（render_units 切片渲染产物 DisplayUnit 序列，用空格连接，§9.5）上
 用 pysbd 检测句子边界，sentence_id 写回 annotations.json；并按 §8.1 产出
 5 类疑难标记 flags.json。NLP 只标记不硬修（§8.1）；禁止调用 LLM。
 
@@ -56,8 +56,8 @@ import pysbd
 from pysbd.languages import Language
 
 from pipeline.config import ALIGNMENT_DIR, REFINE_DIR, load_config
-from pipeline.edits import apply_edits
-from pipeline.schema import Annotation, Edit, Word
+from pipeline.render import render_units
+from pipeline.schema import Annotation, Word
 
 FLAG_TYPES = (
     "long_run_on",
@@ -300,12 +300,9 @@ def process_video(
             f"annotations.json 与 full.json.words 长度不一致: "
             f"{len(annotations)} != {len(words)}")
 
-    edits_path = video_refine_dir / "edits.json"
-    with edits_path.open("r", encoding="utf-8") as f:
-        edits = [Edit.from_dict(item) for item in json.load(f)]
-
     cfg = load_config()
-    units = apply_edits(words, edits)
+    # M4a：显示文本来自 render_units 切片渲染（§9.5；edits.json 由其只读消费）
+    units = render_units(video, alignment_dir=alignment_dir, refine_dir=refine_dir)
 
     display_text, char_to_du = build_display_text(units)
     boundaries = segment_sentences(display_text, cfg)

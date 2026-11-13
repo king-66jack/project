@@ -1,6 +1,9 @@
 """pipeline.nlp_b 单测：显示文本/字符映射、pysbd 断句与缩写注入、
 sentence_id 分配（R7 原子防御）、被删词继承、flags 五类、断点续跑。
 
+process_video 路径的 fixture 自 M4a 起为 render_units 的切片渲染输入
+（带标点 chunk transcription + 逐块标注）；单元级用例直接构造 DisplayUnit。
+
 全部内存或 tmp_path fixture；pysbd 为纯 CPU 离线库，无网络/模型依赖。
 """
 
@@ -54,34 +57,70 @@ def make_units(texts):
 
 def write_b_fixtures(alignment_dir: Path, refine_dir: Path, texts,
                      matches=None, deletes=None, replaces=None):
-    """写 full.json + annotations.json + edits.json（M2/M3 同构，只读输入）。"""
-    words = make_words(texts)
+    """写 render_units 全部只读输入 + annotations.json（M4a 同构，只读输入）。
+
+    M4a 起 NLP-B 的显示文本来自 render_units 切片渲染，fixture 须提供
+    带标点的 chunk transcription 与逐块标注：texts 为期望显示文本
+    （token + 句末标点），token = 去掉尾部 .!? 的部分；单 chunk 结构。
+    """
+    tokens = [text.rstrip(".!?") for text in texts]
+    puncts = [text[len(token):] for text, token in zip(texts, tokens)]
+    n = len(texts)
+
     video_dir = alignment_dir / "vid"
+    video_refine = refine_dir / "vid"
     video_dir.mkdir(parents=True, exist_ok=True)
+    (video_refine / "chunks").mkdir(parents=True, exist_ok=True)
+
+    words = make_words(tokens)
+    if matches is None:
+        matches = ["exact"] * n
+
+    # transcription 与 asr_span：token + punct 以单空格连接，span 取 token 区间
+    parts = []
+    spans = []
+    cursor = 0
+    for token, punct in zip(tokens, puncts):
+        spans.append([cursor, cursor + len(token)])
+        parts.append(token + punct)
+        cursor += len(token) + len(punct) + 1
+    transcription = " ".join(parts)
+
     (video_dir / "full.json").write_text(json.dumps({
         "video_name": "vid",
         "language": "English",
         "languages": ["English"],
         "words": [w.to_dict() for w in words],
     }, ensure_ascii=False), encoding="utf-8")
+    (video_dir / "chunk_0001.json").write_text(json.dumps({
+        "video_name": "vid",
+        "chunk_name": "chunk_0001",
+        "language": "English",
+        "transcription": transcription,
+        "chunk_start_seconds": 0.0,
+        "words": [w.to_dict() for w in words],
+    }, ensure_ascii=False), encoding="utf-8")
 
-    if matches is None:
-        matches = ["exact"] * len(words)
     annotations = [
         {
             "idx": i,
-            "text": w.text,
-            "asr_span": None if matches[i] == "fallback" else [i, i + 1],
-            "punct_after": "",
+            "text": tokens[i],
+            "asr_span": None if matches[i] == "fallback" else spans[i],
+            "punct_after": "" if matches[i] == "fallback" else puncts[i],
             "match": matches[i],
             "sentence_id": None,
         }
-        for i, w in enumerate(words)
+        for i in range(n)
     ]
-    video_refine = refine_dir / "vid"
-    video_refine.mkdir(parents=True, exist_ok=True)
     (video_refine / "annotations.json").write_text(
         json.dumps(annotations, ensure_ascii=False), encoding="utf-8")
+    (video_refine / "chunks" / "chunk_0001.json").write_text(
+        json.dumps({
+            "video_name": "vid",
+            "chunk_name": "chunk_0001",
+            "annotations": annotations,
+            "stats": {},
+        }, ensure_ascii=False), encoding="utf-8")
 
     edits = []
     for i, j in (deletes or []):

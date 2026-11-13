@@ -124,7 +124,7 @@
 
 ### M5 渲染 + DP 切分 + 时长
 - 目标：语义完整的英文字幕 en.srt。
-- 交付：`pipeline/render.py`（切片渲染 + 补丁应用 → 显示单元）、`pipeline/split.py`（句内 DP + 折行 + 时长规整）、`pipeline/metrics.py`、`tests/test_render.py`、`tests/test_split.py`；inference.py 接线 3.1/3.2/3.3/3.5（config 开关 `pipeline.use_legacy_grouping` 保留旧路径）。
+- 交付：`pipeline/split.py`（句内 DP + 折行 + 时长规整）、`pipeline/metrics.py`、`tests/test_split.py`；inference.py 接线 3.1/3.2/3.3/3.5（config 开关 `pipeline.use_legacy_grouping` 保留旧路径）。
 - 产物：`refine/<video>/cues.json` + `resource/subtitle/<video>.en.srt` + 指标报告。
 - 约束：ARCHITECTURE §9 全部；R7/R8；**DP 禁止贪心**；兜底切分 < 10%，超长条数 0。
 - 禁止：删除旧 group_words；修改 Stage 1–3；翻译。
@@ -243,3 +243,4 @@
 | 版本 | 变更                                     |
 | ---- | ---------------------------------------- |
 | v1.0 | 初版：M0–M12，与 ARCHITECTURE.md v1 对齐 |
+| M4a  | M4a 切片渲染提前，NLP-B 改吃标点恢复文本；M5 移除 render 交付 |
