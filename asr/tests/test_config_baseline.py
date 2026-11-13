@@ -70,6 +70,8 @@ EXPECTED_SPLIT = {
     "min_gap": 0.1,
     "tail_pad": 0.3,
     "boundary_penalties": [0, 1, 2, 5],
+    "max_fallback_cut_ratio": 0.10,
+    "dp_weights": {"boundary": 1.0, "two_line": 0.5, "imbalance": 1.0},
 }
 
 EXPECTED_LLM = {

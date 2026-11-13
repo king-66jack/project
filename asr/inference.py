@@ -7,6 +7,10 @@ from silero_vad import get_speech_timestamps, load_silero_vad
 import soundfile as sf
 import re
 
+# M5：文本精修与切分阶段（3.1/3.2/3.3/3.5，纯 CPU；ARCHITECTURE §5 插入点）
+from pipeline import mapping, nlp_a, nlp_b, split
+from pipeline.config import load_config
+
 # D:\you-can-do-it\asr
 SCRIPT_DIR = Path(__file__).resolve().parent
 # D:\you-can-do-it
@@ -1070,15 +1074,42 @@ def main():
         torch.cuda.empty_cache()
 
     # ==========================
-    # Stage 4: SRT Generation
+    # Stage 3.5: 文本精修与切分（mapping -> nlp_a -> nlp_b -> split，纯 CPU）
     # ==========================
 
-    srt_paths = generate_srt_files(alignment_paths)
+    for video_name in sorted(alignment_paths):
+        try:
+            mapping.process_video(video_name)
+            nlp_a.process_video(video_name)
+            nlp_b.process_video(video_name)
+            split.process_video(video_name)
+        except ValueError as exc:
+            if "合并断言" in str(exc):
+                raise  # §2.2 合并断言：R12 唯一允许中断的例外
+            print(f"警告：精修阶段失败（R12 降级，不中断管线）: {video_name}: {exc}")
+        except FileNotFoundError as exc:
+            print(f"警告：精修阶段失败（R12 降级，不中断管线）: {video_name}: {exc}")
 
-    print("\n========== SRT 生成完成 ==========")
+    # ==========================
+    # Stage 4: SRT Generation（config pipeline.use_legacy_grouping 控制）
+    # ==========================
 
-    for video_name, path in srt_paths.items():
-        print(f"{video_name} -> {path}")
+    try:
+        use_legacy_grouping = bool(load_config()["pipeline"]["use_legacy_grouping"])
+    except (FileNotFoundError, KeyError, TypeError):
+        print("警告：config 读取失败，Stage 4 默认走旧版分组")
+        use_legacy_grouping = True
+
+    if use_legacy_grouping:
+        srt_paths = generate_srt_files(alignment_paths)
+
+        print("\n========== SRT 生成完成 ==========")
+
+        for video_name, path in srt_paths.items():
+            print(f"{video_name} -> {path}")
+    else:
+        print("\nconfig pipeline.use_legacy_grouping=false：跳过旧版 Stage 4 词级分组")
+        print("英文 en.srt 已由精修阶段（split）产出；双语 SRT 由 M12 交付")
 
 
 if __name__ == "__main__":

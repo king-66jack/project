@@ -360,4 +360,5 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 目录           | 代码数据混放 → **代码在 asr/，数据在 PROJECT_ROOT**         |
 | 密度门有效窗口 | 仅满窗生效 → **w = min(density_window, N)，短词流同样受保护** |
 | 数据版本控制   | 生成数据未忽略污染提交 → **refine/ 与 glossary 生成数据忽略；candidates.tsv、glossary.json 保留跟踪** |
+| 切分 DP 参数   | 代码内定 → **config split.dp_weights / split.max_fallback_cut_ratio（R9，M5）** |
 | 语气词占比诊断 | 阈值硬编码 → **edits.filler_warn_ratio（R9；M3 仅告警不中断，不转移标点）** |

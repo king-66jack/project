@@ -42,6 +42,11 @@ split:
   min_gap: 0.1
   tail_pad: 0.3
   boundary_penalties: [0, 1, 2, 5]
+  max_fallback_cut_ratio: 0.10   # 等级 4 兜底切分占比上限（§9.2 质量指标，必须 < 此值）
+  dp_weights:
+    boundary: 1.0        # 切点等级惩罚乘数（等级惩罚见 boundary_penalties）
+    two_line: 0.5        # 使用第二行的轻微惩罚
+    imbalance: 1.0       # 两行长度不均衡惩罚乘数
 
 llm:
   model: "FILL_ME_OLLAMA_TAG"   # 由用户填写 Ollama 中的 Qwen3-4B-Instruct-2507 Q4_K_M tag，代码禁止硬编码

@@ -45,7 +45,7 @@
 - [x] M2 ASR↔词流映射
 - [x] M3 NLP-A 词级清理
 - [x] M4 NLP-B 断句 + flags
-- [ ] M5 渲染 + DP 切分 + 时长
+- [x] M5 渲染 + DP 切分 + 时长
 - [ ] M6 glossary 引擎
 - [ ] M7 cs168 插件
 - [ ] M8 挖掘 + 审核 + 译名编译
@@ -244,3 +244,4 @@
 | ---- | ---------------------------------------- |
 | v1.0 | 初版：M0–M12，与 ARCHITECTURE.md v1 对齐 |
 | M4a  | M4a 切片渲染提前，NLP-B 改吃标点恢复文本；M5 移除 render 交付 |
+| M5   | M5 提交文案定为 DP 切分 + 时长规整 + en.srt（render 已属 M4a）；CPS 由 DP 硬约束改为时长规整静音延展达标（实测词时间紧凑，原始 CPS 无解），残余计入 metrics.cps_over_cues |
