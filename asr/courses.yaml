@@ -1,0 +1,5 @@
+# 课程映射：视频文件名（不含扩展名，即 Path.stem） -> course_id
+# glossary 数据位于 PROJECT_ROOT/glossary/<course_id>/（ARCHITECTURE §2.5、§3）
+courses:
+  cs168:
+    videos: []   # 用户填写视频文件名（不含扩展名），例如 [lecture_01, lecture_02]

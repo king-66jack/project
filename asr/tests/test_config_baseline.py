@@ -1,0 +1,232 @@
+"""config.yaml 基线防漂移测试（R9）。
+
+把 ARCHITECTURE.md §6/§7.4/§8.1/§9.1/§10/§11 的基线值硬编码为期望值，
+逐项断言 config.yaml 与之一致。允许且必须硬编码（本测试即基线守卫）。
+"""
+
+import pytest
+
+from pipeline.config import (
+    CONFIG_PATH,
+    GLOSSARY_DIR,
+    PROJECT_ROOT,
+    REFINE_DIR,
+    RESOURCE_DIR,
+    SCRIPT_DIR,
+    load_config,
+)
+
+# ---------------------------------------------------------------------------
+# 基线期望值（与 ARCHITECTURE.md 各表逐项对齐）
+# ---------------------------------------------------------------------------
+
+EXPECTED_PIPELINE = {
+    "use_legacy_grouping": False,
+}
+
+EXPECTED_EDITS = {
+    "max_distance": 0.5,
+    "max_density": 0.10,
+    "density_window": 50,
+    "filler_whitelist": ["uh", "um", "er", "hmm", "ah", "eh"],
+    "dedup_whitelist": ["the", "a", "an", "of", "to", "in", "is", "are", "and", "but"],
+}
+
+EXPECTED_NLP = {
+    "long_run_on_words": 45,
+    "tiny_sentence_words": 2,
+    "min_new_sentence_words": 3,
+    "extra_abbreviations": [
+        "Prof", "Dr", "Mr", "Mrs", "Ms", "Fig", "Eq", "Ch", "Sec",
+        "approx", "vs", "e.g", "i.e", "etc", "et al", "U.S", "U.K",
+        "PhD", "a.m", "p.m", "dept", "univ", "No", "vol", "pp", "cf",
+    ],
+}
+
+EXPECTED_GLOSSARY = {
+    "auto_apply_score": 0.85,
+    "gray_zone_low": 0.65,
+    "min_fuzzy_term_len": 4,
+    "acronym_max_len": 4,
+}
+
+EXPECTED_SPLIT = {
+    "en_max_chars_per_line": 42,
+    "en_max_lines": 2,
+    "zh_max_chars_per_line": 22,
+    "zh_target_lines": 1,
+    "zh_max_lines": 2,
+    "total_max_lines": 3,
+    "max_chars": 84,
+    "max_words": 14,
+    "min_words": 3,
+    "min_words_last": 2,
+    "en_cps_max": 15,
+    "en_cps_target": 12,
+    "zh_cps_max": 8,
+    "min_duration": 1.0,
+    "max_duration": 6.0,
+    "min_gap": 0.1,
+    "tail_pad": 0.3,
+    "boundary_penalties": [0, 1, 2, 5],
+}
+
+EXPECTED_LLM = {
+    "num_ctx": 4096,
+    "temperature": 0,
+    "seed": 42,
+    "num_predict_arbitrate": 200,
+    "num_predict_translate": 1500,
+    "keep_alive": "5m",
+    "timeout_first": 120,
+    "timeout_normal": 60,
+    "max_retries": 2,
+    "max_passes": 2,
+    "punct_whitelist": [".", ",", "?", "!", ";", ":"],
+}
+
+EXPECTED_TRANSLATE = {
+    "block_min_cues": 10,
+    "block_max_cues": 15,
+    "block_max_words": 250,
+    "anchor_sentences": 2,
+    "compress_max_retries": 2,
+}
+
+EXPECTED_MAPPING = {
+    "fallback_warn_ratio": 0.01,
+    "stats_stop_threshold": 0.95,
+}
+
+EXPECTED_SECTIONS = {
+    "pipeline": EXPECTED_PIPELINE,
+    "edits": EXPECTED_EDITS,
+    "nlp": EXPECTED_NLP,
+    "glossary": EXPECTED_GLOSSARY,
+    "split": EXPECTED_SPLIT,
+    "llm": EXPECTED_LLM,
+    "translate": EXPECTED_TRANSLATE,
+    "mapping": EXPECTED_MAPPING,
+}
+
+
+@pytest.fixture(scope="module")
+def config() -> dict:
+    return load_config()  # 默认路径 SCRIPT_DIR / "config.yaml"
+
+
+def _assert_section(config: dict, name: str, expected: dict,
+                    extra_allowed: frozenset = frozenset()) -> None:
+    actual = config[name]
+    assert set(actual) - extra_allowed == set(expected), (
+        f"config.{name} 键集合漂移: 缺失 {sorted(set(expected) - set(actual))}, "
+        f"多余 {sorted(set(actual) - extra_allowed - set(expected))}"
+    )
+    for key, want in expected.items():
+        assert actual[key] == want, f"config.{name}.{key} = {actual[key]!r}，期望 {want!r}"
+
+
+# ---------------------------------------------------------------------------
+# 逐节断言
+# ---------------------------------------------------------------------------
+
+
+def test_top_level_sections_exact(config):
+    assert set(config) == set(EXPECTED_SECTIONS), (
+        f"顶层节漂移: 缺失 {sorted(set(EXPECTED_SECTIONS) - set(config))}, "
+        f"多余 {sorted(set(config) - set(EXPECTED_SECTIONS))}"
+    )
+
+
+def test_pipeline_section(config):
+    _assert_section(config, "pipeline", EXPECTED_PIPELINE)
+
+
+def test_edits_section(config):
+    _assert_section(config, "edits", EXPECTED_EDITS)
+
+
+def test_nlp_section(config):
+    _assert_section(config, "nlp", EXPECTED_NLP)
+
+
+def test_glossary_section(config):
+    _assert_section(config, "glossary", EXPECTED_GLOSSARY)
+
+
+def test_split_section(config):
+    _assert_section(config, "split", EXPECTED_SPLIT)
+
+
+def test_llm_section(config):
+    # model 的具体 tag 由用户填写（禁止代码硬编码），键集合断言豁免 model
+    _assert_section(config, "llm", EXPECTED_LLM, extra_allowed=frozenset({"model"}))
+    assert isinstance(config["llm"]["model"], str) and config["llm"]["model"].strip(), \
+        "llm.model 必须是非空字符串"
+
+
+def test_translate_section(config):
+    _assert_section(config, "translate", EXPECTED_TRANSLATE)
+
+
+def test_mapping_section(config):
+    _assert_section(config, "mapping", EXPECTED_MAPPING)
+
+
+# ---------------------------------------------------------------------------
+# 关键红线断言
+# ---------------------------------------------------------------------------
+
+
+def test_dedup_whitelist_excludes_that(config):
+    whitelist = config["edits"]["dedup_whitelist"]
+    assert "that" not in whitelist
+    assert "that" not in [item.casefold() for item in whitelist]
+
+
+def test_filler_whitelist_exact(config):
+    assert config["edits"]["filler_whitelist"] == ["uh", "um", "er", "hmm", "ah", "eh"]
+
+
+def test_boundary_penalties_exact(config):
+    assert config["split"]["boundary_penalties"] == [0, 1, 2, 5]
+
+
+# ---------------------------------------------------------------------------
+# 路径约定与 load_config 行为
+# ---------------------------------------------------------------------------
+
+
+def test_path_constants():
+    assert SCRIPT_DIR.name == "asr"
+    assert CONFIG_PATH == SCRIPT_DIR / "config.yaml"
+    assert CONFIG_PATH.is_file()
+    assert PROJECT_ROOT == SCRIPT_DIR.parent
+    assert RESOURCE_DIR == PROJECT_ROOT / "resource"
+    assert REFINE_DIR == PROJECT_ROOT / "refine"
+    assert GLOSSARY_DIR == PROJECT_ROOT / "glossary"
+
+
+def test_load_config_explicit_path(tmp_path):
+    custom = tmp_path / "custom.yaml"
+    custom.write_text("edits:\n  max_distance: 0.2\n", encoding="utf-8")
+    data = load_config(custom)
+    assert data == {"edits": {"max_distance": 0.2}}
+
+
+def test_load_config_empty_file_returns_empty_dict(tmp_path):
+    empty = tmp_path / "empty.yaml"
+    empty.write_text("", encoding="utf-8")
+    assert load_config(empty) == {}
+
+
+def test_load_config_rejects_non_mapping(tmp_path):
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("- just\n- a\n- list\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="映射"):
+        load_config(bad)
+
+
+def test_load_config_missing_file_raises():
+    with pytest.raises(FileNotFoundError):
+        load_config(SCRIPT_DIR / "no_such_config.yaml")

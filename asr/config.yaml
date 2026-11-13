@@ -1,0 +1,68 @@
+# 基线配置 —— 数值与 ARCHITECTURE.md §6/§7.4/§8.1/§9.1/§10/§11 各表一致（R9）。
+# 一致性由 tests/test_config_baseline.py 逐项断言保证；修改任一数值须先走 §13 变更流程。
+pipeline:
+  use_legacy_grouping: false   # 旧 group_words_into_subtitles 保留开关，供 A/B
+
+edits:
+  max_distance: 0.5
+  max_density: 0.10
+  density_window: 50
+  filler_whitelist: [uh, um, er, hmm, ah, eh]
+  dedup_whitelist: [the, a, an, of, to, in, is, are, and, but]   # 严禁包含 that
+
+nlp:
+  long_run_on_words: 45
+  tiny_sentence_words: 2
+  min_new_sentence_words: 3
+  extra_abbreviations: [Prof, Dr, Mr, Mrs, Ms, Fig, Eq, Ch, Sec, approx, vs, "e.g", "i.e", etc, "et al", "U.S", "U.K", PhD, "a.m", "p.m", dept, univ, "No", vol, pp, cf]
+
+glossary:
+  auto_apply_score: 0.85
+  gray_zone_low: 0.65
+  min_fuzzy_term_len: 4
+  acronym_max_len: 4
+
+split:
+  en_max_chars_per_line: 42
+  en_max_lines: 2
+  zh_max_chars_per_line: 22
+  zh_target_lines: 1
+  zh_max_lines: 2
+  total_max_lines: 3
+  max_chars: 84
+  max_words: 14
+  min_words: 3
+  min_words_last: 2
+  en_cps_max: 15
+  en_cps_target: 12
+  zh_cps_max: 8
+  min_duration: 1.0
+  max_duration: 6.0
+  min_gap: 0.1
+  tail_pad: 0.3
+  boundary_penalties: [0, 1, 2, 5]
+
+llm:
+  model: "FILL_ME_OLLAMA_TAG"   # 由用户填写 Ollama 中的 Qwen3-4B-Instruct-2507 Q4_K_M tag，代码禁止硬编码
+  num_ctx: 4096
+  temperature: 0
+  seed: 42
+  num_predict_arbitrate: 200
+  num_predict_translate: 1500
+  keep_alive: "5m"
+  timeout_first: 120
+  timeout_normal: 60
+  max_retries: 2
+  max_passes: 2
+  punct_whitelist: [".", ",", "?", "!", ";", ":"]
+
+translate:
+  block_min_cues: 10
+  block_max_cues: 15
+  block_max_words: 250
+  anchor_sentences: 2
+  compress_max_retries: 2
+
+mapping:
+  fallback_warn_ratio: 0.01
+  stats_stop_threshold: 0.95
