@@ -17,6 +17,10 @@ PROJECT_ROOT = SCRIPT_DIR.parent
 
 # D:\you-can-do-it\resource —— 现有数据目录（与 inference.py 一致）
 RESOURCE_DIR = PROJECT_ROOT / "resource"
+# D:\you-can-do-it\resource\alignment —— 事实层（只读，Stage 3 产物）
+ALIGNMENT_DIR = RESOURCE_DIR / "alignment"
+# D:\you-can-do-it\resource\subtitle —— 字幕输出目录（旧 SRT 与预览共用）
+SUBTITLE_DIR = RESOURCE_DIR / "subtitle"
 # D:\you-can-do-it\refine —— 新：文本精修数据
 REFINE_DIR = PROJECT_ROOT / "refine"
 # D:\you-can-do-it\glossary —— 新：术语表数据
