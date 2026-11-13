@@ -1,0 +1,20 @@
+course_id: cs168
+source_repo: berkeley-cs168/textbook
+repo_url: https://github.com/berkeley-cs168/textbook.git
+glossary_file: glossary.md
+chapter_dirs:
+  - intro
+  - routing
+  - transport
+  - applications
+  - end-to-end
+  - datacenter
+  - beyond-client-server
+  - wireless
+  - special-topics
+exclude_dirs:
+  - _includes
+  - _layouts
+  - _sass
+  - assets
+frequency_threshold: 2
