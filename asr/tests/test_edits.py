@@ -41,6 +41,26 @@ def edit_replace(i, j, text, reason="test", source="nlp"):
     return Edit(op="replace", span=(i, j), text=text, source=source, reason=reason)
 
 
+def pad_words(words, total):
+    """在词流末尾追加中性词至 total 长度。
+
+    中性词不在任何白名单内：只用于把有效滑窗 w=min(density_window, N)
+    稀释到不干扰本测试所验证的门，不参与任何编辑。
+    """
+    padded = list(words)
+    base = 100.0 + len(words) * 0.5
+    for k in range(total - len(words)):
+        gs = base + k * 0.5
+        padded.append(Word(
+            text=f"pad{k:02d}",
+            start_time=0.1,
+            end_time=0.6,
+            global_start_time=gs,
+            global_end_time=gs + 0.5,
+        ))
+    return padded
+
+
 # ---------------------------------------------------------------------------
 # normalize_text
 # ---------------------------------------------------------------------------
@@ -75,7 +95,7 @@ def test_range_gates_rejected():
 
 
 def test_overlap_gate_rejected():
-    words = make_words(["um", "um", "um", "um"])
+    words = pad_words(make_words(["um", "um", "um", "um"]), 30)
     accepted, rejected = validate_edits(
         [edit_delete(1, 2), edit_delete(2, 3)], words)
     assert [e.span for e in accepted] == [(1, 2)]
@@ -84,7 +104,7 @@ def test_overlap_gate_rejected():
 
 
 def test_replace_and_delete_overlap_rejected():
-    words = make_words(["um", "um", "um"])
+    words = pad_words(make_words(["um", "um", "um"]), 30)
     accepted, rejected = validate_edits(
         [
             edit_replace(1, 1, "anythinggoes", source="llm"),
@@ -113,7 +133,7 @@ def test_similarity_over_limit_rejected():
 
 
 def test_similarity_within_limit_accepted():
-    words = make_words(["the", "router", "table"])
+    words = pad_words(make_words(["the", "router", "table"]), 30)
     accepted, rejected = validate_edits([edit_replace(1, 1, "rooter")], words)
     assert rejected == []
     assert [e.span for e in accepted] == [(1, 1)]
@@ -122,7 +142,7 @@ def test_similarity_within_limit_accepted():
 
 def test_similarity_n_to_1_join_and_normalize():
     # 原文 "Kahneman 's" 归一化后与 "Kahneman's" 相同，距离 0
-    words = make_words(["Kahneman", "'s", "spoke"])
+    words = pad_words(make_words(["Kahneman", "'s", "spoke"]), 30)
     accepted, rejected = validate_edits(
         [edit_replace(0, 1, "Kahneman's", source="glossary")], words)
     assert rejected == []
@@ -130,7 +150,7 @@ def test_similarity_n_to_1_join_and_normalize():
 
 
 def test_tier_a_span_exempt_from_similarity():
-    words = make_words(["the", "Kahneman", "spoke"])
+    words = pad_words(make_words(["the", "Kahneman", "spoke"]), 30)
     edit = edit_replace(1, 1, "totally_different_xxx", source="glossary")
 
     accepted, rejected = validate_edits([edit], words)
@@ -160,7 +180,7 @@ def test_tier_a_only_exempt_for_listed_spans():
 
 
 def test_delete_filler_um_accepted():
-    words = make_words(["hello", "um", "world"])
+    words = pad_words(make_words(["hello", "um", "world"]), 30)
     accepted, rejected = validate_edits([edit_delete(1, 1)], words)
     assert rejected == []
     assert [e.span for e in accepted] == [(1, 1)]
@@ -174,14 +194,14 @@ def test_delete_non_whitelisted_word_rejected():
 
 
 def test_delete_adjacent_duplicate_the_the_accepted():
-    words = make_words(["the", "the", "cat"])
+    words = pad_words(make_words(["the", "the", "cat"]), 30)
     accepted, rejected = validate_edits([edit_delete(1, 1)], words)
     assert rejected == []
     assert [e.span for e in accepted] == [(1, 1)]
 
 
 def test_delete_duplicate_case_insensitive():
-    words = make_words(["The", "the", "cat"])
+    words = pad_words(make_words(["The", "the", "cat"]), 30)
     accepted, rejected = validate_edits([edit_delete(1, 1)], words)
     assert rejected == []
     assert [e.span for e in accepted] == [(1, 1)]
@@ -226,13 +246,36 @@ def test_density_gate_rejects_clustered_edits():
     assert rejected[0]["span"] == [5, 5]
 
 
-def test_density_gate_skipped_when_no_full_window():
-    # 词流短于 density_window 时不存在完整滑窗，密度门不生效
-    words = make_words(["um", "um", "um"])
+def test_density_gate_short_stream_rejects_dense_edits():
+    # Part 0 修正：有效窗口 w = min(density_window, N)，
+    # 短词流（N=30 < density_window=50）同样受密度门保护。
+    # 20 个 replace 全部走 Tier A 豁免，使密度门成为唯一拦截点。
+    texts = [f"tok{k:02d}" for k in range(30)]
+    words = make_words(texts)
+    edits = [edit_replace(k, k, f"z{k:02d}", source="glossary") for k in range(20)]
+
     accepted, rejected = validate_edits(
-        [edit_delete(0, 0), edit_delete(1, 1), edit_delete(2, 2)], words)
+        edits, words, tier_a_spans={(k, k) for k in range(20)})
+
+    # 贪心：3/30=0.10 可接受，第 4 个起 4/30>0.10 拒绝
+    assert [e.span for e in accepted] == [(0, 0), (1, 1), (2, 2)]
+    assert len(rejected) == 17
+    assert all(item["reject_reason"].startswith("density") for item in rejected)
+
+
+def test_density_gate_short_stream_allows_sparse_edits():
+    # 同为 N=30，仅 2 个稀疏 replace（相似度合法）：2/30 <= 0.10 全部通过
+    texts = [f"tok{k:02d}" for k in range(30)]
+    words = make_words(texts)
+    edits = [
+        edit_replace(5, 5, "tok05x", source="glossary"),
+        edit_replace(20, 20, "tok20x", source="glossary"),
+    ]
+
+    accepted, rejected = validate_edits(edits, words)
+
     assert rejected == []
-    assert len(accepted) == 3
+    assert [e.span for e in accepted] == [(5, 5), (20, 20)]
 
 
 # ---------------------------------------------------------------------------
@@ -241,26 +284,28 @@ def test_density_gate_skipped_when_no_full_window():
 
 
 def test_rejections_always_carry_reason():
-    words = make_words(
+    words_short = make_words(
         ["hello", "world", "um", "um", "the", "the", "that", "that"])
+    words_padded = pad_words(words_short, 30)  # 稀释密度门，专测重叠门
     probes = [
-        ([edit_delete(-1, 0)], 1),                       # 越界
-        ([edit_delete(0, 8)], 1),                        # j >= N
-        ([edit_delete(2, 1)], 1),                        # i > j
-        ([edit_delete(2, 4), edit_delete(3, 3)], 1),     # (2,4) 合法接受，(3,3) 重叠拒绝
-        ([edit_replace(0, 0, "xyzzy")], 1),              # 相似度
-        ([edit_delete(0, 0)], 1),                        # delete 白名单
-        ([Edit(op="insert", span=(0, 0), text=None,
-               source="nlp", reason="x")], 1),           # schema 非法（绕过 from_dict 直构）
+        (words_short, [edit_delete(-1, 0)], 1),          # 越界
+        (words_short, [edit_delete(0, 8)], 1),           # j >= N
+        (words_short, [edit_delete(2, 1)], 1),           # i > j
+        (words_padded, [edit_delete(2, 4), edit_delete(3, 3)], 1),
+        # (2,4) 合法接受（3/30=0.10），(3,3) 重叠拒绝
+        (words_short, [edit_replace(0, 0, "xyzzy")], 1),  # 相似度
+        (words_short, [edit_delete(0, 0)], 1),           # delete 白名单
+        (words_short, [Edit(op="insert", span=(0, 0), text=None,
+                            source="nlp", reason="x")], 1),  # schema 非法
     ]
 
     rejected_all = []
-    for edits, want_rejected in probes:
+    for words, edits, want_rejected in probes:
         accepted, rejected = validate_edits(edits, words)
         assert len(rejected) == want_rejected, (edits, rejected)
         rejected_all.extend(rejected)
 
-    assert len(rejected_all) == sum(want for _, want in probes)
+    assert len(rejected_all) == sum(want for _, _, want in probes)
     for item in rejected_all:
         assert isinstance(item["reject_reason"], str)
         assert item["reject_reason"]

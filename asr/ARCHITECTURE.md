@@ -169,7 +169,7 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 不重叠        | span 排序后互不相交                                          | —                        |
 | 相似度        | `replace` 新文本与原 span 文本归一化编辑距离 ≤ **0.5**；**仅 Tier A 术语豁免** | `edits.max_distance`     |
 | delete 白名单 | 仅语气词 `uh/um/er/hmm/ah/eh` 与相邻重复词；**重复词白名单排除 `that`** | `edits.filler_whitelist` |
-| 密度          | 滑窗内被编辑词占比 ≤ **10%**                                 | `edits.max_density`      |
+| 密度          | 滑窗内被编辑词占比 ≤ **10%**；有效窗口 w = min(density_window, N) | `edits.max_density`      |
 
 ## 7. 术语表契约
 
@@ -356,3 +356,4 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | LLM₂           | v1 默认关闭 → **永久关闭**                                  |
 | 部署           | transformers 进程内 → **Ollama HTTP，num_ctx 4096**         |
 | 目录           | 代码数据混放 → **代码在 asr/，数据在 PROJECT_ROOT**         |
+| 密度门有效窗口 | 仅满窗生效 → **w = min(density_window, N)，短词流同样受保护** |

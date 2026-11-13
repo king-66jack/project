@@ -82,16 +82,15 @@ def _delete_word_allowed(norm_texts: list[str], k: int,
 
 
 def _max_window_edited_ratio(edited_indices: list[int], n: int, window: int) -> float:
-    """任意 density_window 词滑窗内被编辑词的最大占比。
+    """任意有效滑窗内被编辑词的最大占比。
 
-    窗口为恰好 window 长的滑窗（起点 0..n-window）；词流短于 window 时
-    不存在完整滑窗，密度门不生效（返回 0.0）。
+    有效窗口 w = min(window, N)：N >= window 时为恰好 window 长的滑窗
+    （起点 0..n-window）；N < window 时整条词流视为一个窗口，短词流同样受保护。
+    N=0 或无编辑词时返回 0.0（无门）。
     """
     if window <= 0 or n <= 0 or not edited_indices:
         return 0.0
     size = min(window, n)
-    if size < window:
-        return 0.0
     merged = sorted(set(edited_indices))
     best = 0
     for start in range(0, n - size + 1):
@@ -109,7 +108,8 @@ def validate_edits(edits, words, *, tier_a_spans=frozenset(), config=None):
 
     校验门顺序：越界 -> 不重叠（按 span 起点排序，与已接受 span 重叠者拒）
     -> 相似度（仅 replace；tier_a_spans 中的 span 豁免）
-    -> delete 白名单 -> 密度（滑窗内被编辑词占比 <= max_density）。
+    -> delete 白名单 -> 密度（有效滑窗 w = min(density_window, N) 内
+    被编辑词占比 <= max_density）。
 
     tier_a_spans: 豁免相似度检查的 span 集合（仅 Tier A 术语，§7.2）。
     config: 缺省读 config.yaml；测试可注入同构 dict。
@@ -194,12 +194,14 @@ def validate_edits(edits, words, *, tier_a_spans=frozenset(), config=None):
                     "也不是 dedup_whitelist 内的相邻重复词"))
                 continue
 
-        # 门 5：密度（含本 span 后，任意滑窗内被编辑词占比 <= max_density）
+        # 门 5：密度（含本 span 后，任意有效滑窗 w = min(density_window, N)
+        # 内被编辑词占比 <= max_density；N=0 时无门）
         edited = accepted_indices + list(range(i, j + 1))
-        if _max_window_edited_ratio(edited, n, density_window) > max_density:
+        effective_window = min(density_window, n)
+        if _max_window_edited_ratio(edited, n, effective_window) > max_density:
             rejected.append(_rejected_payload(
                 edit,
-                f"density: 滑窗 {density_window} 词内被编辑词占比超过 {max_density}"))
+                f"density: 有效滑窗 {effective_window} 词内被编辑词占比超过 {max_density}"))
             continue
 
         accepted.append(edit)
