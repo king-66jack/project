@@ -247,6 +247,21 @@ def test_term_policy_invalid_rejected():
         Term.from_dict({**TERM_DICT, "policy": "auto"})
 
 
+def test_term_policy_unset_allowed():
+    term = Term.from_dict({**TERM_DICT, "policy": ""})
+    term.validate()  # "" = 未定（term_pool 中间态，M8 填充）
+
+
+def test_term_policy_none_rejected():
+    with pytest.raises(ValueError, match="policy"):
+        Term.from_dict({**TERM_DICT, "policy": None})
+
+
+def test_term_policy_valid_enums_accepted():
+    for policy in ("keep", "translate"):
+        Term.from_dict({**TERM_DICT, "policy": policy})
+
+
 def test_display_unit_atomic_must_be_bool():
     with pytest.raises(ValueError, match="atomic"):
         DisplayUnit.from_dict({**DISPLAY_UNIT_DICT, "atomic": 1})

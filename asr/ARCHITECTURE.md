@@ -364,3 +364,4 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 切分 DP 参数   | 代码内定 → **config split.dp_weights / split.max_fallback_cut_ratio（R9，M5）** |
 | 语气词占比诊断 | 阈值硬编码 → **edits.filler_warn_ratio（R9；M3 仅告警不中断，不转移标点）** |
 | CPS 达标方式   | 切分硬约束达标 → **时长规整静音延展（封顶下条 start − min_gap 与 start + max_duration）；无空间时超限保留 + 警告，属已知限制（M5 实测，§9.4 第 6 条）** |
+| Term.policy 生命周期 | 恒枚举 → **term_pool（中间态）允许空串表示未定；glossary.json（运行期）由 validate_glossary 强制 keep\|translate。与 zh 的既有分层一致** |

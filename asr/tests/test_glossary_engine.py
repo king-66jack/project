@@ -144,6 +144,13 @@ def test_validate_term_pool_bad_term_indexed():
         validate_term_pool(pool)
 
 
+def test_validate_term_pool_unset_policy_allowed():
+    """term_pool 中间态：policy=""（未定，M8 填充）必须通过。"""
+    pool = {"course": "fake", "source_repo": "", "source_commit": "x",
+            "terms": [_term(policy="")]}
+    validate_term_pool(pool)
+
+
 def test_validate_term_pool_terms_must_be_list():
     pool = {"course": "fake", "source_repo": "", "source_commit": "x", "terms": "no"}
     with pytest.raises(ValueError, match="terms"):
@@ -159,6 +166,16 @@ def test_validate_glossary_valid():
 def test_validate_glossary_empty_zh_rejected():
     with pytest.raises(ValueError, match="zh"):
         validate_glossary({"terms": [_term(zh="")]})
+
+
+def test_validate_glossary_empty_policy_rejected():
+    with pytest.raises(ValueError, match="policy"):
+        validate_glossary({"terms": [_term(policy="")]})
+
+
+def test_validate_glossary_valid_policies_accepted():
+    glossary = {"terms": [_term(policy="keep"), _term(policy="translate")]}
+    validate_glossary(glossary)
 
 
 def test_validate_glossary_bad_policy_rejected():

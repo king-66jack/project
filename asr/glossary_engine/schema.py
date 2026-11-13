@@ -2,11 +2,13 @@
 
 - validate_term / validate_term_pool / validate_glossary 三级校验，
   逐条复用 pipeline.schema.Term 的字段契约与报错格式。
+- 生命周期分层：term_pool 为中间态，policy/zh 允许空串（M8 填充）；
+  glossary.json 为运行期产物，zh 必须非空、policy 必须 ∈ keep|translate。
 - 校验器风格：合法输入静默通过（返回 None），非法输入抛 ValueError，
   错误信息含字段名、层级下标与实际值。
 """
 
-from pipeline.schema import Term
+from pipeline.schema import TERM_POLICIES, Term
 
 
 def validate_term(term: dict) -> None:
@@ -53,8 +55,8 @@ def validate_term_pool(pool: dict) -> None:
 def validate_glossary(glossary: dict) -> None:
     """校验 glossary.json（编译产物，翻译期消费，§7.1）：terms[] 逐项合法。
 
-    glossary 是翻译术语表，因此除 Term 契约外额外要求 zh 非空
-    （命中术语必须使用 zh，空译名无意义）。
+    glossary 是翻译术语表，因此除 Term 契约外额外要求：
+    zh 非空（命中术语必须使用 zh）且 policy ∈ keep|translate（§7.1）。
     """
     if not isinstance(glossary, dict):
         raise ValueError(f"glossary: 输入必须是 dict，实际为 {type(glossary).__name__}")
@@ -69,5 +71,9 @@ def validate_glossary(glossary: dict) -> None:
             zh = term.get("zh")
             if not isinstance(zh, str) or not zh.strip():
                 raise ValueError(f"zh 必须是非空 str，实际为 {zh!r}")
+            policy = term.get("policy")
+            if policy not in TERM_POLICIES:
+                raise ValueError(
+                    f"policy 必须是 {list(TERM_POLICIES)} 之一，实际为 {policy!r}")
         except ValueError as exc:
             raise ValueError(f"glossary.terms[{index}]: {exc}") from exc

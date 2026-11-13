@@ -413,7 +413,10 @@ class Term:
         _as_enum(self.tier, "tier", "Term", TERM_TIERS)
         _as_str(self.definition, "definition", "Term")
         _as_str(self.zh, "zh", "Term")
-        _as_enum(self.policy, "policy", "Term", TERM_POLICIES)
+        # policy 生命周期分层："" = 未定（term_pool 中间态，M8 填充）；
+        # 非空必须 ∈ TERM_POLICIES。glossary.json（运行期）由 validate_glossary 强制非空枚举。
+        if self.policy != "":
+            _as_enum(self.policy, "policy", "Term", TERM_POLICIES)
 
     @classmethod
     def from_dict(cls, data) -> "Term":
