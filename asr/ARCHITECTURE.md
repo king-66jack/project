@@ -294,7 +294,8 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 2. < 1.0s → 向后延展，受下条 `start − 0.1s` 封顶；仍不足则与相邻**同句** cue 合并；
 3. > 6.0s → 回 §9.3 强制再切；
 4. 尾部静音延展 ≤ 0.3s；
-5. 全条无有效时间 → 并入相邻 cue + 警告。
+5. 全条无有效时间 → 并入相邻 cue + 警告；
+6. CPS 达标：连续词区的字符/时长为语音固有属性，切点选择无法改变；英文/中文 CPS 通过本阶段终点静音延展达成（封顶 下条 start − min_gap 与 start + max_duration）。无可延展空间时 CPS 超限保留 + 警告，属已知限制。
 
 ### 9.5 渲染规则
 
@@ -362,3 +363,4 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 数据版本控制   | 生成数据未忽略污染提交 → **refine/ 与 glossary 生成数据忽略；candidates.tsv、glossary.json 保留跟踪** |
 | 切分 DP 参数   | 代码内定 → **config split.dp_weights / split.max_fallback_cut_ratio（R9，M5）** |
 | 语气词占比诊断 | 阈值硬编码 → **edits.filler_warn_ratio（R9；M3 仅告警不中断，不转移标点）** |
+| CPS 达标方式   | 切分硬约束达标 → **时长规整静音延展（封顶下条 start − min_gap 与 start + max_duration）；无空间时超限保留 + 警告，属已知限制（M5 实测，§9.4 第 6 条）** |
