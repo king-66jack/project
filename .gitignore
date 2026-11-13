@@ -14,3 +14,11 @@ wheels/
 
 #忽略resource
 /resource/
+
+# 生成数据不入仓（ARCHITECTURE §3 数据版本控制策略）
+/refine/
+/glossary/*/materials/
+/glossary/*/term_pool.json
+# 保留跟踪的人工审核产物（不可再生）：
+#   /glossary/*/candidates.tsv
+#   /glossary/*/glossary.json

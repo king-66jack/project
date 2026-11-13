@@ -119,6 +119,8 @@ PROJECT_ROOT/
   glossary/<course>/          术语表数据
 ```
 
+**数据版本控制策略：生成数据不入仓** —— `refine/`、`glossary/*/materials/`、`glossary/*/term_pool.json` 由 `.gitignore` 忽略；**人工审核产物（不可再生）保留跟踪**：`glossary/*/candidates.tsv`、`glossary/*/glossary.json`。
+
 ## 4. 全局红线
 
 | 编号    | 红线                                                         |
@@ -357,3 +359,4 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 部署           | transformers 进程内 → **Ollama HTTP，num_ctx 4096**         |
 | 目录           | 代码数据混放 → **代码在 asr/，数据在 PROJECT_ROOT**         |
 | 密度门有效窗口 | 仅满窗生效 → **w = min(density_window, N)，短词流同样受保护** |
+| 数据版本控制   | 生成数据未忽略污染提交 → **refine/ 与 glossary 生成数据忽略；candidates.tsv、glossary.json 保留跟踪** |
