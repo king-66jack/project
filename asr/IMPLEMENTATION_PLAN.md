@@ -46,7 +46,7 @@
 - [x] M3 NLP-A 词级清理
 - [x] M4 NLP-B 断句 + flags
 - [x] M5 渲染 + DP 切分 + 时长
-- [ ] M6 glossary 引擎
+- [x] M6 glossary 引擎
 - [ ] M7 cs168 插件
 - [ ] M8 挖掘 + 审核 + 译名编译
 - [ ] M9 仲裁协议 + 校验
