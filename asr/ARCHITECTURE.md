@@ -1,0 +1,358 @@
+# ARCHITECTURE.md — 架构契约
+
+> 本文件是项目红线。Codex 每次会话必读全文。
+> 违反 R1–R12 任一条即验收失败，无论功能是否跑通。
+
+## 0. 本文件的使用规则
+
+- 本文件是**架构契约**，优先级高于任何临时指令；与实现提示词冲突时以本文件为准。
+- 分工：本文件 = 不变契约（做什么、不许做什么）；`IMPLEMENTATION_PLAN.md` = 执行序列（现在做哪一步）。
+- 数值参数运行时**只从 `config.yaml` 读取**（R9）。本文件表格为默认基线，`config.yaml` 必须与之一致，一致性由测试保证。
+- 修改本文件必须在第 13 节登记变更。
+
+## 1. 项目目标与产物
+
+| 项       | 定义                                                         |
+| -------- | ------------------------------------------------------------ |
+| 输入     | `resource/video/*.mp4`，英语名校公开课，单条时长 > 1 小时    |
+| 最终产物 | `resource/subtitle/<video>.srt`，**单文件双语，英文在上、中文在下** |
+| 中间产物 | `resource/subtitle/<video>.en.srt`，纯英文，供 A/B 与调试    |
+| 硬指标   | 单 cue 总行数 ≤ 3；英文 ≤ 2 行；中文 1 行（硬上限 2）        |
+
+**非目标（禁止自行实现）**：全文改写/润色、多语种、说话人分离、语音合成、字幕烧制。
+
+## 2. 分层数据契约
+
+### 2.1 事实层（只读，不可变）
+
+`resource/alignment/<video>/full.json` —— 沿用现有结构，**不得增删改任何字段**。
+
+| 字段                                    | 说明                                                         |
+| --------------------------------------- | ------------------------------------------------------------ |
+| `video_name` / `language` / `languages` | 现有                                                         |
+| `words[]`                               | `text`, `start_time`, `end_time`, `global_start_time`, `global_end_time` |
+
+`resource/alignment/<video>/chunk_XXXX.json` 同时含 `transcription` 与 `words`，是 3.1 阶段映射的输入。
+
+### 2.2 标注层（只加不改）
+
+- 逐块：`refine/<video>/chunks/chunk_XXXX.json`
+- 全局：`refine/<video>/annotations.json`，**与 `full.json.words` 等长同序**
+
+```json
+{ "idx": 1, "text": "today", "asr_span": [3, 8],
+  "punct_after": ",", "match": "exact", "sentence_id": 17 }
+```
+
+| 字段          | 规则                                                         |
+| ------------- | ------------------------------------------------------------ |
+| `idx`         | 全局词索引                                                   |
+| `text`        | 对齐器原文副本，**仅用于合并断言**                           |
+| `asr_span`    | 该词在**所属 chunk 的 transcription** 中的字符区间 `[s, e)`；无法映射时 `null` |
+| `punct_after` | 区间后间隙中的标点；无则 `""`；fallback 时必须 `""`          |
+| `match`       | `exact` \| `fuzzy` \| `fallback`                             |
+| `sentence_id` | NLP-B 写入，LLM 仲裁可覆写                                   |
+
+**合并断言**：长度相等 + 逐项 `text` 相等，任一不符**立即报错终止**（R12 的唯一例外）。
+
+逐块文件另含 `stats: {exact, fuzzy, fallback}`；fallback 占比 > 1% 打警告。
+
+### 2.3 补丁层（纠错指令）
+
+`refine/<video>/edits.json`；被拒补丁写 `refine/<video>/rejected.json`（附 `reject_reason`）。
+
+```json
+[ { "op": "delete",  "span": [42, 42], "source": "nlp", "reason": "filler:um" },
+  { "op": "replace", "span": [44, 45], "text": "Kahneman's",
+    "source": "glossary", "reason": "term:Kahneman" } ]
+```
+
+| 字段     | 规则                                              |
+| -------- | ------------------------------------------------- |
+| `op`     | 仅 `replace` \| `delete`。**v1 禁止 insert**      |
+| `span`   | `[i, j]` **闭区间源词索引**，支持 1:1 / N:1 / 1:N |
+| `text`   | `replace` 必填；显示字符串，不再切词              |
+| `source` | `glossary` \| `nlp` \| `llm`                      |
+| `reason` | 必填，可审计                                      |
+
+**时间戳继承**：span 显示时间 = 首词 `global_start_time` ~ 末词 `global_end_time`。span 在显示层为**原子单元**，不可拆分。
+
+### 2.4 显示层
+
+`refine/<video>/cues.json`
+
+```json
+{ "cue_id": 128, "sentence_id": 17, "word_span": [1520, 1533],
+  "start": 812.34, "end": 816.90,
+  "en_lines": ["So the router looks up the destination", "in its forwarding table."],
+  "zh_lines": ["路由器会查一下目的地址", "在它自己的转发表里"] }
+```
+
+### 2.5 其余产物路径
+
+| 路径                                     | 内容                                                         |
+| ---------------------------------------- | ------------------------------------------------------------ |
+| `refine/<video>/flags.json`              | NLP 产出的疑难标记                                           |
+| `refine/<video>/llm/tasks/*.json`        | 仲裁审计：输入/原始输出/裁决/门结果                          |
+| `refine/<video>/unresolved.json`         | 仲裁与压缩阶梯的残余清单                                     |
+| `refine/<video>/translation.json`        | `cue_id → zh` 缓存，断点续跑                                 |
+| `refine/<video>/translate/blocks/*.json` | 翻译块审计                                                   |
+| `glossary/<course>/`                     | `materials/`, `term_pool.json`, `candidates.tsv`, `glossary.json` |
+
+## 3. 目录布局
+
+**代码与文档在 `SCRIPT_DIR`（`asr/`），数据在 `PROJECT_ROOT`。**
+
+```
+asr/                          代码与文档
+  inference.py                现有，仅新增阶段调用
+  ARCHITECTURE.md  IMPLEMENTATION_PLAN.md  config.yaml
+  templates/                  Qwen 提示词模板（外置）
+  pipeline/                   schema/edits/mapping/nlp/arbitrate/split/translate/srt
+  glossary_engine/            课程无关引擎
+  glossary_plugins/cs168/     课程插件（plugin.py + rules.yaml）
+  courses.yaml                video stem → course_id
+  tests/
+PROJECT_ROOT/
+  models/  resource/          现有，不动
+  refine/<video>/             文本精修数据
+  glossary/<course>/          术语表数据
+```
+
+## 4. 全局红线
+
+| 编号    | 红线                                                         |
+| ------- | ------------------------------------------------------------ |
+| **R1**  | 对齐输入必须是 ASR 原文 `transcription`，禁止任何预清洗、归一化改写、术语替换 |
+| **R2**  | 事实层 `full.json` 与 chunk json **只读**，禁止写入或增删字段 |
+| **R3**  | 文本精修只产出**标注与补丁**，禁止改动词序列本身             |
+| **R4**  | **LLM₂ 全文改写永久关闭**，禁止任何润色/重述通道             |
+| **R5**  | fallback 宁缺勿错：`asr_span=null` 时 `punct_after` 留空，显示回退对齐器文本 |
+| **R6**  | 所有 edit 必过校验门；被拒写 `rejected.json`，禁止静默丢弃   |
+| **R7**  | cue 不跨句；原子编辑 span 不可拆分                           |
+| **R8**  | 时间戳只能继承源词区间，禁止生成或插值新时间戳（仅允许 §9.4 静音延展） |
+| **R9**  | 数值参数只从 `config.yaml` 读取，禁止硬编码                  |
+| **R10** | Qwen 提示词必须外置 `templates/`，禁止硬编码长提示词         |
+| **R11** | 现有 Stage 1–3（音频/ASR/对齐）函数签名与行为不得修改        |
+| **R12** | 警告不中断：单点失败降级 + 日志，禁止终止整条管线（唯一例外：§2.2 合并断言） |
+
+## 5. 流水线阶段与插入点
+
+```
+Stage 1 音频预处理  ┐
+Stage 2 ASR         ├ 现有，不动
+Stage 3 强制对齐    ┘   → full.json（事实层）
+─────────────── 以下全部新增，插在 merge 之后 ───────────────
+3.1 ASR↔词流映射   → annotations.json（asr_span / punct_after）
+3.2 NLP-A 词级清理 → edits.json
+3.3 NLP-B 断句     → sentence_id + flags.json
+3.4 LLM 仲裁       → edits 追加 + sentence_id 覆写 + unresolved
+3.5 渲染与切分     → cues.json + <video>.en.srt
+3.6 翻译           → translation.json + zh_lines
+Stage 4 SRT 写出   → <video>.srt（双语）
+```
+
+| 阶段                  | 计算资源                          |
+| --------------------- | --------------------------------- |
+| 3.1 / 3.2 / 3.3 / 3.5 | 纯 CPU，禁止加载任何模型          |
+| 3.4 / 3.6             | Ollama HTTP，**共用一个保温窗口** |
+
+**GPU 交接纪律**：ASR 释放 → 对齐释放 → Ollama 加载保温（3.4–3.6）→ 翻译结束**显式卸载** → 下一视频 ASR。
+
+## 6. 补丁校验门
+
+应用前逐条检查，任一不过 → 写 `rejected.json` + 警告。
+
+| 检查          | 规则                                                         | config 键                |
+| ------------- | ------------------------------------------------------------ | ------------------------ |
+| 越界          | `0 ≤ i ≤ j < N`                                              | —                        |
+| 不重叠        | span 排序后互不相交                                          | —                        |
+| 相似度        | `replace` 新文本与原 span 文本归一化编辑距离 ≤ **0.5**；**仅 Tier A 术语豁免** | `edits.max_distance`     |
+| delete 白名单 | 仅语气词 `uh/um/er/hmm/ah/eh` 与相邻重复词；**重复词白名单排除 `that`** | `edits.filler_whitelist` |
+| 密度          | 滑窗内被编辑词占比 ≤ **10%**                                 | `edits.max_density`      |
+
+## 7. 术语表契约
+
+### 7.1 schema
+
+```json
+{ "term": "MTU", "aliases": ["Maximum Transmission Unit"],
+  "type": "acronym", "source": "glossary.md", "tier": "A",
+  "definition": "The largest number of bits a link can transfer...",
+  "zh": "MTU", "policy": "keep" }
+```
+
+`term_pool.json` 必须含 `course` / `source_repo` / `source_commit`。
+`policy` ∈ `keep`（保留英文缩写）\| `translate`（译中文）。
+
+### 7.2 Tier 权限
+
+| Tier  | 来源                                         | 权限                                 |
+| ----- | -------------------------------------------- | ------------------------------------ |
+| **A** | 官方物料精确项 + 人工审核通过 + 纯大小写修正 | 自动 apply，**豁免相似度检查**       |
+| **B** | 自动挖掘高分未审核                           | 自动 apply，**不豁免**，照常过全部门 |
+| **C** | 灰区                                         | 只打 `glossary_ambiguous` flag，不改 |
+
+### 7.3 插件边界
+
+- 接口：`CoursePlugin.extract(materials_dir) -> list[Term]` **必选**；`fetch(dest) -> str` **可选**（默认返回 `"manual"`）。
+- **schema 即接口**；引擎零课程知识；**运行期只读 `glossary.json`，视频管线禁止 import 任何插件**。
+- 缺术语表 → 警告 + 跳过术语匹配，管线照常跑通。
+- 插件发现：`glossary_plugins/<course_id>/plugin.py` 暴露 `Plugin`。
+- v1 只实现 cs168 插件；**禁止预建 PDF/PPTX 通用适配器**。
+
+### 7.4 匹配规则
+
+| 规则         | 值                                                        |
+| ------------ | --------------------------------------------------------- |
+| 自动 apply   | 分数 ≥ **0.85** 且术语长度 ≥ 4 字符                       |
+| 灰区 → flag  | **0.65–0.85**，或短术语非精确命中                         |
+| 缩写折叠     | 匹配前 `B G P` → `BGP`                                    |
+| 短缩写       | 全大写且 ≤ 4 字符 → **大小写敏感精确匹配**（`AS` ≠ `as`） |
+| 纯大小写差异 | 自动 apply，不进审核队列                                  |
+
+### 7.5 CS168 物料事实（M7 实现依据）
+
+- 仓库 `berkeley-cs168/textbook`，分支 `main`，**必须 pin commit**。
+- `glossary.md` 是 **HTML `<table>` 嵌在 md 中** + Jekyll frontmatter，**必须按 `<tr>/<td>` 解析**，md 表格解析器无效。
+- 条目归一化：全大写括号→别名；`(see …)` 剥离；`/` 拆变体；非缩写括号（`Port (Logical)`）为义项标注，**普通词不参与自动纠错**；缩写从定义首句取全称。
+- 章节目录：`intro/ routing/ transport/ applications/ end-to-end/ datacenter/ beyond-client-server/ wireless/ special-topics/`；**排除** `_includes/ _layouts/ _sass/ assets/`。
+- md 中混有 LaTeX 命令，需额外正则捕获 `\textbf{} \textit{}`。
+- **glossary.md 覆盖不全**（缺 TCP/UDP/BGP/slow start/拥塞控制/Nagle/Jacobson），**章节扫描为必需项**。
+
+## 8. NLP ↔ LLM 接口
+
+### 8.1 flag 类型（NLP 产出，`flags.json`）
+
+| type                 | 触发条件                          |
+| -------------------- | --------------------------------- |
+| `long_run_on`        | 句长 > **45 词** 且内部无句末标点 |
+| `case_conflict`      | 句界后首词小写                    |
+| `tiny_sentence`      | 句子 ≤ **2 词** 且以 `.` 结尾     |
+| `unmapped_region`    | 区域内含 `match=fallback` 词      |
+| `glossary_ambiguous` | 术语灰区命中                      |
+
+每条含 `{type, word_span, context, evidence}`。**NLP 只标记不硬修；LLM 只仲裁被标记区域。**
+
+### 8.2 三种输出 schema（LLM 唯一输出通道）
+
+| flag                 | 输出                                         | 语义门                                                       |
+| -------------------- | -------------------------------------------- | ------------------------------------------------------------ |
+| 边界三类             | `{"sentence_ends": [141, 163]}`              | 索引在 span 内、严格递增、**新插边界两侧各 ≥ 3 词**、不切原子 span |
+| `unmapped_region`    | `{"punct_assign": [{"idx": 201, "p": "."}]}` | `p ∈ . , ? ! ; :`                                            |
+| `glossary_ambiguous` | `{"verdict": "accept"}` \| `"reject"`        | accept → edit（`source=llm`，**不豁免**，过全部门）          |
+
+**禁止任何自由文本输出通道。** Ollama `format` 下发对应 JSON Schema；schema 保证形状，语义门由代码执行。
+
+### 8.3 仲裁顺序与轮次
+
+`glossary_ambiguous` → `unmapped_region` → 边界三类。**最多 2 轮**，残余写 `unresolved.json`。覆写后做确定性 `sentence_id` 全局重编号。
+
+## 9. 切分与显示约束
+
+### 9.1 参数基线（运行时读 config.yaml）
+
+| 项              | 值                                  | config 键                                   |
+| --------------- | ----------------------------------- | ------------------------------------------- |
+| 英文每行字符    | ≤ 42                                | `split.en_max_chars_per_line`               |
+| 英文行数        | ≤ 2                                 | `split.en_max_lines`                        |
+| 中文每行字数    | ≤ 22                                | `split.zh_max_chars_per_line`               |
+| 中文行数        | 1（硬上限 2）                       | `split.zh_max_lines`                        |
+| 单 cue 总行数   | ≤ 3                                 | `split.total_max_lines`                     |
+| 单 cue 英文总量 | ≤ 84 字符 / ≤ 14 词                 | `split.max_chars` / `split.max_words`       |
+| 英文 CPS        | ≤ 15（目标 12）                     | `split.en_cps_max` / `split.en_cps_target`  |
+| 中文 CPS        | ≤ 8                                 | `split.zh_cps_max`                          |
+| 时长            | 1.0s ≤ d ≤ 6.0s                     | `split.min_duration` / `split.max_duration` |
+| 条间间隔        | ≥ 0.1s                              | `split.min_gap`                             |
+| 尾部延展        | ≤ 0.3s，且不越过下条 `start − 0.1s` | `split.tail_pad`                            |
+| 每 cue 词数     | ≥ 3（句末末条 ≥ 2）                 | `split.min_words`                           |
+
+时长必须**同时**满足英文与中文 CPS，取更严者。
+
+### 9.2 切点优先级
+
+| 等级 | 位置                                           | 惩罚 |
+| ---- | ---------------------------------------------- | ---- |
+| 1    | 句内标点后                                     | 0    |
+| 2    | 连词前 `because/so/and/but/which/that/when/if` | 1    |
+| 3    | 介词短语前 `in/on/at/with/for/from/to`         | 2    |
+| 4    | 任意词间（兜底）                               | 5    |
+
+**禁止切点**：原子 span 内部、术语内部、冠词/助动词/介词与其宾语之间、否定词孤立。
+**质量指标**：等级 4 兜底切分占比 **< 10%**。
+
+### 9.3 算法
+
+句内 **DP 最小代价切分，禁止贪心**。
+`cost = Σ切点惩罚 + Σcue惩罚(超长/CPS/行数/孤儿/两行不均衡)`，硬约束为 §9.1 上限 + 不跨句 + 不切原子。
+
+### 9.4 时长规整（切分后统一执行）
+
+1. 边界取首末词全局时间，零时长词经 min/max 自然跳过；
+2. < 1.0s → 向后延展，受下条 `start − 0.1s` 封顶；仍不足则与相邻**同句** cue 合并；
+3. > 6.0s → 回 §9.3 强制再切；
+4. 尾部静音延展 ≤ 0.3s；
+5. 全条无有效时间 → 并入相邻 cue + 警告。
+
+### 9.5 渲染规则
+
+**显示文本 = ASR 原文切片**：cue 覆盖词 i..j → `transcription[span_i.s : span_j.e] + punct_after_j`。补丁 span 用 `edit.text` 覆盖。
+空格、撇号、连字符、大小写全部由切片天然恢复，**禁止实现拼词规则**。
+
+## 10. 翻译契约
+
+| 项         | 规则                                                         |
+| ---------- | ------------------------------------------------------------ |
+| 原子性     | **同 `sentence_id` 的 cue 永不跨调用拆开**                   |
+| 块大小     | 10–15 cue 或 ≤ 250 英文词，先到为准；术语注入过多时自动缩块  |
+| 上下文窗口 | 前块尾 1–2 句**双语**锚 + 本块英文 + 命中术语表              |
+| 术语       | 命中术语**必须**使用 `glossary.json` 的 `zh`；`policy=keep` 保留英文原文 |
+| 中文风格   | 达意优先，允许省略口吃/重复/填充词；阿拉伯数字；**句末不加句号**；口语讲课语气 |
+| 英文层     | **不受翻译影响，始终不动**                                   |
+
+输出 schema：`{"translations": [{"cue_id": 128, "zh": "..."}]}`
+
+**校验门**：cue_id 集合精确匹配 → 行数（`en_lines + zh_lines ≤ 3`，逐 cue 动态预算：英文 2 行则中文只许 1 行）→ 中文 CPS ≤ 8 → 术语命中检查 → 语言纯度（警告级）。
+
+**压缩阶梯（禁止回退重切、禁止硬截断）**：压缩重试 ≤ 2 → 仍超且总行数允许 → 中文折 2 行 → 仍超 → 标 `unresolved` + 照常输出 + 警告。
+
+## 11. 运行时资源契约
+
+| 项           | 值                                                           |
+| ------------ | ------------------------------------------------------------ |
+| 模型         | `Qwen3-4B-Instruct-2507` GGUF **Q4_K_M**，Ollama             |
+| 设备         | RTX 4060 **8GB**                                             |
+| `num_ctx`    | **4096，每请求 `options` 覆写**；禁止改全局设置，禁止擅自升高 |
+| 采样         | `temperature=0`，`seed` 固定；`num_predict` 仲裁 ≈ 200 / 翻译 ≈ 1500 |
+| 结构化输出   | `format` 传 JSON Schema                                      |
+| `keep_alive` | 仲裁与翻译期间 `"5m"` 保温                                   |
+| 卸载         | 翻译结束**显式** `POST /api/generate {"keep_alive": 0}`      |
+| 超时/重试    | 首次调用 timeout 120s（含冷加载）；解析失败重试 ≤ 2          |
+
+**显存预算**：Q4 权重 ≈ 2.5GB + 4096 KV ≈ 0.6GB ≈ 3.1GB。
+**禁止 32k 上下文**（KV ≈ 4.5GB，会与 ASR 争抢导致 OOM 或静默 CPU offload）。
+
+## 12. 依赖与工程纪律
+
+**依赖白名单**：`torch transformers silero-vad soundfile pysbd rapidfuzz markdown-it-py beautifulsoup4 httpx pyyaml pytest`
+**禁止擅自引入**：spaCy、额外 transformers 模型、wtpsplit、任何新增重型依赖。
+
+- Windows：一律 `pathlib`，读写显式 `encoding="utf-8"`。
+- 断点续跑：产物已存在则跳过，与现有 `transcribe_chunks` / `align_chunks` 风格一致。
+- 测试：协议/校验/切分/映射类**必须用 fixture 与 canned response，不依赖 GPU 与 Ollama**。
+- 提交：**一个里程碑一个 commit**，禁止顺手重构无关代码，禁止跨步大改。
+- 旧 `group_words_into_subtitles` 保留开关供 A/B，不得直接删除。
+- 先测量再建设：M2 先出命中率统计脚本再写完整匹配器；禁止为假设场景写代码。
+
+## 13. 变更记录
+
+| 变更           | 原方案 → 现方案                                             |
+| -------------- | ----------------------------------------------------------- |
+| 精修与对齐顺序 | NLP/LLM 在对齐前 → **对齐后，只标注不改写**                 |
+| 标点恢复定义   | 仅回贴标点 → **asr_span + 原文切片渲染**                    |
+| NLP 层顺序     | NLP₁ 句间先 → **NLP-A 句内先，NLP-B 句间后**                |
+| 术语表构建     | 人工维护 → **官方物料 + 轻量挖掘 + 快速审核（课程级插件）** |
+| 相似度豁免     | 命中术语表即豁免 → **仅 Tier A 豁免**                       |
+| LLM₂           | v1 默认关闭 → **永久关闭**                                  |
+| 部署           | transformers 进程内 → **Ollama HTTP，num_ctx 4096**         |
+| 目录           | 代码数据混放 → **代码在 asr/，数据在 PROJECT_ROOT**         |
