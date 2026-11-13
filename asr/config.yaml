@@ -9,6 +9,7 @@ edits:
   density_window: 50
   filler_whitelist: [uh, um, er, hmm, ah, eh]
   dedup_whitelist: [the, a, an, of, to, in, is, are, and, but]   # 严禁包含 that
+  filler_warn_ratio: 0.10   # 语气词候选占比显著警告阈值（M3 诊断，仅告警不中止）
 
 nlp:
   long_run_on_words: 45

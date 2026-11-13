@@ -30,6 +30,7 @@ EXPECTED_EDITS = {
     "density_window": 50,
     "filler_whitelist": ["uh", "um", "er", "hmm", "ah", "eh"],
     "dedup_whitelist": ["the", "a", "an", "of", "to", "in", "is", "are", "and", "but"],
+    "filler_warn_ratio": 0.10,
 }
 
 EXPECTED_NLP = {
