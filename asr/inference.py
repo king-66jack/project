@@ -1004,97 +1004,82 @@ def generate_srt_files(
 
     return srt_paths
 
-# def main():
-
-#     # ==========================
-#     # Stage 1: Audio Preprocessing
-#     # ==========================
-
-#     mp4_files = get_video_files(VIDEO_DIR)
-#     print(f"找到 {len(mp4_files)} 个 MP4 文件")
-
-#     wav_files = extract_wav_from_video(mp4_files)
-#     print(f"生成 {len(wav_files)} 个 WAV 文件")
-
-#     split_files = split_wav(wav_files)
-#     print(f"生成 {len(split_files)} 个音频分块")
-
-#     # ==========================
-#     # Stage 2: ASR
-#     # ==========================
-
-#     asr_processor, asr_model = load_asr_model(ASR_MODEL_DIR)
-
-#     transcript_paths = transcribe_chunks(
-#         split_files,
-#         asr_processor,
-#         asr_model,
-#         language=None,
-#         max_new_tokens=2048,
-#     )
-
-#     print("\n========== ASR 完成 ==========")
-
-#     for video_name, path in transcript_paths.items():
-#         print(f"{video_name} -> {path}")
-
-#     # 释放 ASR 模型
-#     del asr_model, asr_processor
-
-#     if torch.cuda.is_available():
-#         torch.cuda.empty_cache()
-
-#     # ==========================
-#     # Stage 3: Forced Alignment
-#     # ==========================
-
-#     aligner_processor, aligner_model = load_aligner_model(
-#         ALIGNER_MODEL_DIR
-#     )
-
-#     alignment_paths = align_chunks(
-#         split_files,
-#         aligner_processor,
-#         aligner_model,
-#     )
-
-#     print("\n========== Alignment 完成 ==========")
-
-#     for video_name, path in alignment_paths.items():
-#         print(f"{video_name} -> {path}")
-
-#     # 释放 Aligner 模型
-#     del aligner_model, aligner_processor
-
-#     if torch.cuda.is_available():
-#         torch.cuda.empty_cache()
-
-#     # ==========================
-#     # Stage 4: SRT Generation
-#     # ==========================
-
-#     srt_paths = generate_srt_files(alignment_paths)
-
-#     print("\n========== SRT 生成完成 ==========")
-
-#     for video_name, path in srt_paths.items():
-#         print(f"{video_name} -> {path}")
-
-
 def main():
 
-    alignment_paths = {
-        "lecture18_10min_test": (
-            ALIGNMENT_DIR
-            / "lecture18_10min_test"
-            / "full.json"
-        )
-    }
+    # ==========================
+    # Stage 1: Audio Preprocessing
+    # ==========================
+
+    mp4_files = get_video_files(VIDEO_DIR)
+    print(f"找到 {len(mp4_files)} 个 MP4 文件")
+
+    wav_files = extract_wav_from_video(mp4_files)
+    print(f"生成 {len(wav_files)} 个 WAV 文件")
+
+    split_files = split_wav(wav_files)
+    print(f"生成 {len(split_files)} 个音频分块")
+
+    # ==========================
+    # Stage 2: ASR
+    # ==========================
+
+    asr_processor, asr_model = load_asr_model(ASR_MODEL_DIR)
+
+    transcript_paths = transcribe_chunks(
+        split_files,
+        asr_processor,
+        asr_model,
+        language=None,
+        max_new_tokens=2048,
+    )
+
+    print("\n========== ASR 完成 ==========")
+
+    for video_name, path in transcript_paths.items():
+        print(f"{video_name} -> {path}")
+
+    # 释放 ASR 模型
+    del asr_model, asr_processor
+
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+    # ==========================
+    # Stage 3: Forced Alignment
+    # ==========================
+
+    aligner_processor, aligner_model = load_aligner_model(
+        ALIGNER_MODEL_DIR
+    )
+
+    alignment_paths = align_chunks(
+        split_files,
+        aligner_processor,
+        aligner_model,
+    )
+
+    print("\n========== Alignment 完成 ==========")
+
+    for video_name, path in alignment_paths.items():
+        print(f"{video_name} -> {path}")
+
+    # 释放 Aligner 模型
+    del aligner_model, aligner_processor
+
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+    # ==========================
+    # Stage 4: SRT Generation
+    # ==========================
 
     srt_paths = generate_srt_files(alignment_paths)
 
+    print("\n========== SRT 生成完成 ==========")
+
     for video_name, path in srt_paths.items():
         print(f"{video_name} -> {path}")
+
 
 if __name__ == "__main__":
     main()
