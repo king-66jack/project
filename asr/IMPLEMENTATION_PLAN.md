@@ -44,7 +44,7 @@
 - [x] M1 数据契约 + config + 补丁引擎
 - [x] M2 ASR↔词流映射
 - [x] M3 NLP-A 词级清理
-- [ ] M4 NLP-B 断句 + flags
+- [x] M4 NLP-B 断句 + flags
 - [ ] M5 渲染 + DP 切分 + 时长
 - [ ] M6 glossary 引擎
 - [ ] M7 cs168 插件
