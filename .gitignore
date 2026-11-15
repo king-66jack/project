@@ -19,6 +19,8 @@ wheels/
 /refine/
 /glossary/*/materials/
 /glossary/*/term_pool.json
+/glossary/*/.version
 # 保留跟踪的人工审核产物（不可再生）：
 #   /glossary/*/candidates.tsv
+#   /glossary/*/zh_review.tsv
 #   /glossary/*/glossary.json
