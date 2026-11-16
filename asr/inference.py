@@ -7,8 +7,8 @@ from silero_vad import get_speech_timestamps, load_silero_vad
 import soundfile as sf
 import re
 
-# M5：文本精修与切分阶段（3.1/3.2/3.3/3.5，纯 CPU；ARCHITECTURE §5 插入点）
-from pipeline import mapping, nlp_a, nlp_b, split
+# M5/M10：文本精修与切分阶段（3.1/3.2/3.3/3.5 纯 CPU；3.4 LLM 仲裁走 Ollama；§5 插入点）
+from pipeline import arbitrate, mapping, nlp_a, nlp_b, split
 from pipeline.config import load_config
 
 # D:\you-can-do-it\asr
@@ -1074,7 +1074,8 @@ def main():
         torch.cuda.empty_cache()
 
     # ==========================
-    # Stage 3.5: 文本精修与切分（mapping -> nlp_a -> nlp_b -> split，纯 CPU）
+    # Stage 3.5: 文本精修与切分（3.1 mapping -> 3.2 nlp_a -> 3.3 nlp_b ->
+    #             3.4 LLM 仲裁（Ollama 保温） -> 3.5 split）
     # ==========================
 
     for video_name in sorted(alignment_paths):
@@ -1082,6 +1083,13 @@ def main():
             mapping.process_video(video_name)
             nlp_a.process_video(video_name)
             nlp_b.process_video(video_name)
+            # 3.4 LLM 仲裁（§11）：process_video 默认保温不卸载，
+            # M12 翻译共用同一 Ollama 窗口后显式卸载；
+            # 前置检查未通过（Ollama 不可达 / 模型未拉取）按 R12 降级跳过
+            try:
+                arbitrate.process_video(video_name)
+            except RuntimeError as exc:
+                print(f"警告：3.4 LLM 仲裁跳过（R12 降级，不中断管线）: {video_name}: {exc}")
             split.process_video(video_name)
         except ValueError as exc:
             if "合并断言" in str(exc):

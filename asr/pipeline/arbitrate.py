@@ -30,20 +30,46 @@
   0..K-1（幂等）。
 
 词数口径：边界 3 词检查按源词索引差计（M9 任务构造无 edits 视野，被
-删词计入，属已知简化，§13）。本模块只读写内存对象，事实层与文件只读
-不写（R2/R3）；文件写回与仲裁循环、重试属 M10 runner。
+删词计入，属已知简化，§13）。协议层只读写内存对象，事实层与文件只读
+不写（R2/R3）。
 
-CLI：无（禁止调用 LLM；runner 属 M10）。
+M10 runner（process_video + CLI）：Ollama 仲裁端到端（协议层复用，不重
+写语义门）——按 §8.3 顺序（glossary_ambiguous -> unmapped_region -> 边界
+三类）逐 flag 活态 build_task（基于当下 annotations/edits，atomic_spans
+含既有与本轮 accepted llm replace spans）、OllamaClient.chat_json、
+validate_response、apply_*；被拒 llm edit 走 rejected.json（R6，按
+source 分区写回）；重试耗尽 / 语义门拒绝 / 应用失败记 unresolved.json；
+<= llm.max_passes 轮，轮间用 nlp_b.build_flags 重建边界/punct/unmapped
+4 类（已裁决签名 = (type, word_span, evidence) 不重复处理，glossary 类
+不重建）；覆写后 renumber_sentences 全局重编号；审计
+llm/tasks/<flag_id>.json（payload/raw_output/parsed/gate_result/applied）、
+llm/metrics.json、llm/spotcheck.json（<= 20 条 before/after 抽检）。
+卸载策略（§11）：process_video 默认保温（M12 翻译共用窗口后显式卸载），
+CLI 独立运行 unload_at_end=True。前置检查（ollama_client.check_ready）
+未通过抛 RuntimeError（CLI 报错退出；inference 3.4 捕获后 R12 降级）。
+
+CLI：python -m pipeline.arbitrate --video <video> [--force]
 """
 
+import argparse
 import ast
+import copy
 import functools
+import hashlib
 import json
 import re
+import sys
+import time
+from collections import Counter
 from pathlib import Path
 
-from pipeline.config import SCRIPT_DIR, load_config
-from pipeline.schema import Annotation, Edit
+from pipeline import nlp_b
+from pipeline import ollama_client as oc
+from pipeline.config import ALIGNMENT_DIR, REFINE_DIR, SCRIPT_DIR, load_config
+from pipeline.edits import validate_edits
+from pipeline.nlp_a import glossary_tier_a_spans, resolve_glossary
+from pipeline.render import render_units
+from pipeline.schema import Annotation, Edit, Word
 
 SCHEMAS_DIR = Path(__file__).resolve().parent / "schemas"
 TEMPLATES_DIR = SCRIPT_DIR / "templates"
@@ -298,6 +324,7 @@ def build_task(
         "term": term_info,
         "schema": load_schema(KIND_SCHEMA[kind]),
         "prompt": template.replace("{{payload}}", payload_json),
+        "payload": payload,  # M10 审计直接复用（与 prompt 注入内容一致）
     }
 
 
@@ -535,3 +562,617 @@ def renumber_sentences(annotations: list[Annotation]) -> int:
         if ann.sentence_id is not None:
             ann.sentence_id = order[ann.sentence_id]
     return len(order)
+
+
+# ---------------------------------------------------------------------------
+# M10 runner（Ollama 仲裁端到端；§8.3 顺序、活态构建、审计、指标、抽检）
+# ---------------------------------------------------------------------------
+
+# §8.3 仲裁顺序 + 同类内 word_span 升序（确定性）
+_RUNNER_TYPE_ORDER = (
+    "glossary_ambiguous",
+    "unmapped_region",
+    "long_run_on",
+    "case_conflict",
+    "tiny_sentence",
+)
+
+# 终态=未解决（unresolved.json）：任务构造失败 / LLM 重试耗尽 / 语义门拒 / 应用失败
+_UNRESOLVED_STATUSES = ("task_failed", "llm_failed", "gate_rejected", "apply_failed")
+# 终态=已裁决（解决）：applied（覆写生效）/ kept（裁决维持现状）/ rejected
+# （glossary verdict=reject）/ edit_rejected（accept 的 edit 被 §6 门拒，
+# 走 rejected.json，R6；解决率按已裁决计，rejected.json + spotcheck 供人工兜底）
+_RESOLVED_STATUSES = ("applied", "kept", "rejected", "edit_rejected")
+
+# 抽检清单条数上限（M10 卡片交付物：20 条，非调参，不走 config，R9 针对可调参数）
+_SPOTCHECK_LIMIT = 20
+
+
+def _flag_signature(flag: dict) -> tuple:
+    """跨轮次去重签名 (type, s, e, evidence)（卡片 D：已裁决不重复处理）。"""
+    s, e = _flag_span(flag)
+    return (flag["type"], s, e, flag["evidence"])
+
+
+def _flag_id(flag: dict) -> str:
+    """审计文件名稳定 id：{type}_{s}_{e}_{sha1(evidence)[:8]}（跨轮次稳定）。"""
+    s, e = _flag_span(flag)
+    digest = hashlib.sha1(flag["evidence"].encode("utf-8")).hexdigest()[:8]
+    return f"{flag['type']}_{s}_{e}_{digest}"
+
+
+def _order_flags(flags: list[dict]) -> list[dict]:
+    """§8.3 仲裁顺序：glossary_ambiguous -> unmapped_region -> 边界三类。
+
+    同类内按 word_span 升序（确定性；nlp_a/nlp_b 产出已近似有序）。
+    """
+    rank = {t: i for i, t in enumerate(_RUNNER_TYPE_ORDER)}
+    return sorted(
+        flags,
+        key=lambda f: (rank[f["type"]], f["word_span"][0], f["word_span"][1]))
+
+
+def _submit_llm_edit(
+    edit: Edit,
+    existing_edits: list[Edit],
+    tier_a_spans: frozenset,
+    words: list,
+    cfg: dict,
+) -> tuple[Edit | None, str]:
+    """llm edit 过 §6 全门店（不豁免；§8.2）-> (accepted_edit | None, 理由)。
+
+    与既有 edits 同组提交 validate_edits：新 edit 的重叠/密度门必须看到
+    既有 span 的占位。若新 edit 挤掉任何既有 edit（组合集中密度/重叠
+    重评所致），保守拒绝新 edit、既有集合保持不变（R6：禁止静默丢弃
+    既有补丁）；既有 Tier A span 照常豁免相似度（tier_a_spans 由调用方
+    从既有 glossary:A: edits 派生）。
+    """
+    accepted, rejected = validate_edits(
+        [*existing_edits, edit], words, tier_a_spans=tier_a_spans, config=cfg)
+    accepted_spans = {tuple(e.span) for e in accepted}
+    if tuple(edit.span) not in accepted_spans:
+        reason = "unknown"
+        for record in rejected:
+            if tuple(record.get("span", ())) == tuple(edit.span):
+                reason = str(record.get("reject_reason", "unknown"))
+                break
+        return None, f"edit_gate: {reason}"
+    lost = sorted(
+        tuple(e.span) for e in existing_edits
+        if tuple(e.span) not in accepted_spans)
+    if lost:
+        spans = ", ".join(f"[{a},{b}]" for a, b in lost)
+        return None, (
+            f"edit_gate: 会挤掉既有补丁 span {spans}，保守拒绝新 edit"
+            "（既有补丁已在 edits.json，R6 禁止静默丢弃）")
+    return edit, ""
+
+
+def _sentence_infos_from_annotations(
+    units: list, annotations: list[Annotation],
+) -> list[dict]:
+    """活态句界 -> nlp_b.build_flags 需要的 sentence_infos（不重跑 pysbd）。
+
+    每个显示单元归属其首词的 sentence_id（apply_sentence_ends 按词区间
+    赋 id，单元与句界天然同向）；同句连续单元合并为一个
+    {sentence_id, du_start, du_end} 区间。sentence_id=None 的单元跳过
+    （nlp_b 之后不应存在，防御）。
+    """
+    infos: list[dict] = []
+    for u, unit in enumerate(units):
+        sid = annotations[unit.word_span[0]].sentence_id
+        if sid is None:
+            continue
+        if infos and infos[-1]["sentence_id"] == sid:
+            infos[-1]["du_end"] = u
+        else:
+            infos.append({"sentence_id": sid, "du_start": u, "du_end": u})
+    return infos
+
+
+def _rebuild_flags(
+    video: str,
+    annotations: list[Annotation],
+    cfg: dict,
+    *,
+    alignment_dir: Path | None,
+    refine_dir: Path | None,
+) -> list[dict]:
+    """轮间重建边界/punct/unmapped 4 类 flag（卡片 D；复用 nlp_b.build_flags）。
+
+    句结构来自活态 annotations（LLM 覆写生效，不重跑 pysbd）；display
+    units 沿用 render_units 的磁盘视野（本轮新 accepted llm edits 与 llm
+    punct 赋值不反映在单元文本——句结构活态为主信号，真实数据
+    unmapped_region/case_conflict 均为 0，§13）。glossary_ambiguous 不
+    重建（nlp_b.build_flags 只产 4 类，且该类不随覆写变化）。
+    """
+    units = render_units(video, alignment_dir=alignment_dir, refine_dir=refine_dir)
+    infos = _sentence_infos_from_annotations(units, annotations)
+    return nlp_b.build_flags(units, infos, annotations, cfg)
+
+
+def _load_preserved_rejected(path: Path) -> list[dict]:
+    """读 rejected.json 的非 llm 记录（分区写回：保留非 llm、替换 llm）。
+
+    缺失 -> []；JSON 损坏 -> 警告按空（nlp 侧记录可由重跑重建）；
+    顶层非数组 -> ValueError（结构性损坏）。
+    """
+    if not path.exists():
+        return []
+    try:
+        with path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+    except json.JSONDecodeError as exc:
+        print(f"警告: rejected.json 解析失败，按空处理: {path} ({exc})")
+        return []
+    if not isinstance(data, list):
+        raise ValueError(f"rejected.json 顶层必须是数组: {path}")
+    return [
+        item for item in data
+        if isinstance(item, dict) and item.get("source") != "llm"
+    ]
+
+
+def _region_display(
+    words: list,
+    annotations: list[Annotation],
+    edits: list[Edit],
+    start: int,
+    end: int,
+) -> str:
+    """[start, end] 词区间的显示文本（edit 覆盖 + punct_after + 句界 ' | '）。
+
+    供 spotcheck before/after 渲染：replace span 首词显示 edit.text，
+    replace/delete span 内部词不显示；sentence_id 变化处标 ' | '。
+    """
+    replace_at: dict[int, str] = {}
+    skip: set[int] = set()
+    for edit in edits:
+        i, j = edit.span
+        if edit.op == "replace":
+            replace_at[i] = edit.text
+            skip.update(range(i + 1, j + 1))
+        else:  # delete：span 内词不产生显示
+            skip.update(range(i, j + 1))
+    parts: list[str] = []
+    n = len(annotations)
+    for i in range(start, end + 1):
+        if i in skip:
+            continue
+        parts.append(replace_at.get(i, words[i].text) + annotations[i].punct_after)
+        if i == end or i + 1 >= n or (
+                annotations[i].sentence_id != annotations[i + 1].sentence_id):
+            parts.append("|")
+    return " ".join(parts)
+
+
+def _flag_window(flag: dict, annotations: list[Annotation]) -> tuple[int, int]:
+    """spotcheck 渲染窗口：flag span 所在（原始）句范围；跨句时取并集。"""
+    s, e = _flag_span(flag)
+    n = len(annotations)
+    ws = s
+    while ws > 0 and annotations[ws - 1].sentence_id == annotations[s].sentence_id:
+        ws -= 1
+    we = e
+    while we + 1 < n and annotations[we + 1].sentence_id == annotations[e].sentence_id:
+        we += 1
+    return ws, we
+
+
+def _build_spotcheck(
+    adjudicated: dict[tuple, tuple[dict, dict]],
+    words: list,
+    original: list[Annotation],
+    final_annotations: list[Annotation],
+    final_edits: list[Edit],
+    disk_edits: list[Edit],
+) -> list[dict]:
+    """抽检清单（<= _SPOTCHECK_LIMIT 条）：已裁决 flag 的 before/after。
+
+    选择优先级：applied > edit_rejected > 未解决 > kept/rejected（同优先
+    级按 word_span 升序），把"发生改写 / 需人工兜底"的条目排在前面。
+    before = 原始标注 + 磁盘 edits（进入本步前的状态）；
+    after = 终态标注 + 终态 edits（含本轮 accepted llm）。
+    """
+    priority = {
+        "applied": 0, "edit_rejected": 1,
+        "gate_rejected": 2, "llm_failed": 2, "apply_failed": 2, "task_failed": 2,
+        "kept": 3, "rejected": 3,
+    }
+    pairs = sorted(
+        adjudicated.values(),
+        key=lambda pair: (
+            priority.get(pair[1]["status"], 9),
+            pair[0]["word_span"][0], pair[0]["word_span"][1]))
+    entries: list[dict] = []
+    for flag, record in pairs[:_SPOTCHECK_LIMIT]:
+        ws, we = _flag_window(flag, original)
+        entries.append({
+            "flag_id": record["flag_id"],
+            "type": flag["type"],
+            "kind": flag_kind(flag["type"]),
+            "word_span": list(_flag_span(flag)),
+            "window_span": [ws, we],
+            "status": record["status"],
+            "detail": record.get("applied") if record.get("applied") is not None
+            else record.get("reason", ""),
+            "before": _region_display(words, original, disk_edits, ws, we),
+            "after": _region_display(
+                words, final_annotations, final_edits, ws, we),
+        })
+    return entries
+
+
+def _adjudicate_flag(
+    flag: dict,
+    *,
+    words: list,
+    annotations: list[Annotation],
+    glossary: dict | None,
+    cfg: dict,
+    client: "oc.OllamaClient",
+    existing_edits: list[Edit],
+    tier_a_spans: frozenset,
+    atomic_spans: set,
+    rejected_records: list[dict],
+    pass_no: int,
+    tasks_dir: Path,
+) -> dict:
+    """仲裁单个 flag：build_task -> chat_json -> validate_response -> apply_*。
+
+    返回审计记录并同时写 llm/tasks/<flag_id>.json（F：payload / raw_output
+    / parsed / gate_result / applied + 标识与状态）。失败一律转为终态
+    记录返回（llm_failed / gate_rejected / apply_failed / task_failed），
+    不向上抛（R12：单点失败降级，禁止中断整轮仲裁）。
+    """
+    flag_id = _flag_id(flag)
+    record: dict = {
+        "flag_id": flag_id,
+        "type": flag["type"],
+        "kind": flag_kind(flag["type"]),
+        "pass": pass_no,
+        "word_span": list(_flag_span(flag)),
+        "payload": None,
+        "raw_output": None,
+        "parsed": None,
+        "gate_result": None,
+        "applied": None,
+        "status": None,
+    }
+
+    def finish(status: str, *, reason: str = "", detail=None) -> dict:
+        record["status"] = status
+        if reason:
+            record["reason"] = reason
+        if detail is not None:
+            record["applied"] = detail
+        with (tasks_dir / f"{flag_id}.json").open("w", encoding="utf-8") as f:
+            json.dump(record, f, ensure_ascii=False, indent=2)
+        return record
+
+    try:
+        task = build_task(flag, words, annotations, glossary, cfg=cfg)
+    except ValueError as exc:
+        return finish("task_failed", reason=f"task_failed: {exc}")
+    record["payload"] = task["payload"]
+
+    try:
+        parsed, raw = client.chat_json(task["prompt"], task["schema"])
+    except oc.OllamaError as exc:
+        return finish("llm_failed", reason=f"llm_failed: {exc}")
+    record["raw_output"] = raw
+    record["parsed"] = parsed
+
+    ok, gate_reason = validate_response(
+        flag, parsed, annotations, cfg=cfg, atomic_spans=atomic_spans)
+    record["gate_result"] = {"ok": ok, "reason": gate_reason}
+    if not ok:
+        return finish("gate_rejected", reason=f"gate_rejected: {gate_reason}")
+
+    try:
+        if task["kind"] == "boundary":
+            summary = apply_sentence_ends(flag, parsed, annotations)
+            changed = bool(summary["inserted"] or summary["removed"])
+            return finish("applied" if changed else "kept", detail=summary)
+        if task["kind"] == "punct":
+            assigned = apply_punct_assign(flag, parsed, annotations)
+            return finish(
+                "applied" if assigned else "kept", detail={"assigned": assigned})
+        # glossary：reject -> 终态；accept -> edit 过 §6 全门店（不豁免）
+        edit = apply_verdict(flag, parsed)
+        if edit is None:
+            return finish("rejected", detail={"verdict": "reject"})
+        # 跨句守卫（§13）：nlp_a 造 flag 早于句界，glossary span 可能横跨
+        # 句末；跨句 replace 会产生跨句原子单元，下游 cue 跨句（R7）。
+        # 保守拒入 rejected.json（edit_rejected，可人工兜底）。
+        sid_a = annotations[edit.span[0]].sentence_id
+        sid_b = annotations[edit.span[1]].sentence_id
+        if sid_a is None or sid_b is None or sid_a != sid_b:
+            reason = (
+                f"edit_gate: 跨句 span [{edit.span[0]},{edit.span[1]}]"
+                f"（词分属句 {sid_a}/{sid_b}，R7 cue 不跨句），保守拒绝")
+            rejected_records.append(
+                {**edit.to_dict(), "reject_reason": reason})
+            return finish("edit_rejected", detail={
+                "edit": edit.to_dict(), "reject_reason": reason})
+        accepted_edit, reject_reason = _submit_llm_edit(
+            edit, existing_edits, tier_a_spans, words, cfg)
+        if accepted_edit is None:
+            rejected_records.append(
+                {**edit.to_dict(), "reject_reason": reject_reason})
+            return finish("edit_rejected", detail={
+                "edit": edit.to_dict(), "reject_reason": reject_reason})
+        existing_edits.append(accepted_edit)
+        # 活态：后续边界门不切新原子 span（闭区间 -> 半开）
+        atomic_spans.add(
+            (accepted_edit.span[0], accepted_edit.span[1] + 1))
+        return finish("applied", detail={"edit": accepted_edit.to_dict()})
+    except ValueError as exc:
+        return finish("apply_failed", reason=f"apply_failed: {exc}")
+
+
+def process_video(
+    video: str,
+    force: bool = False,
+    *,
+    unload_at_end: bool = False,
+    alignment_dir: Path | None = None,
+    refine_dir: Path | None = None,
+    courses_path: Path | None = None,
+    glossary_dir: Path | None = None,
+) -> dict:
+    """M10：对一个视频执行 LLM 仲裁端到端（§8.3；R2/R3/R6/R9/R10/R12）。
+
+    流程：读态（事实层只读）->（有 flag 时 ollama_client.check_ready 前置
+    检查，未通过抛 RuntimeError）-> 按 §8.3 顺序逐 flag 活态仲裁
+    （build_task 基于当下 annotations/edits；atomic_spans = 既有非 llm
+    replace spans + 本轮 accepted llm spans；被拒 llm edit 走 rejected.json，
+    重试耗尽/语义门拒/应用失败记 unresolved）-> <= llm.max_passes 轮
+    （轮间 nlp_b.build_flags 重建 4 类，已裁决签名不重复处理；无覆写则
+    不再进位）-> renumber_sentences -> annotations 全量写回 + edits/
+    rejected 按 source 分区写回（保留非 llm、替换 llm，重跑幂等）->
+    unresolved/metrics/spotcheck 落盘 ->（unload_at_end=True 时显式卸载）。
+
+    断点续跑：llm/metrics.json 已存在且未 --force -> 跳过（返回 {}）；
+    --force 清空 llm/tasks 审计后全量重裁。全部 flag 未解决时不写
+    metrics.json（保留重试机会，下次运行不再被断点跳过）。
+
+    alignment_dir / refine_dir / courses_path / glossary_dir 缺省用模块
+    常量（测试注入临时目录用）。返回诊断摘要 dict。
+    """
+    started = time.perf_counter()
+    base_alignment = alignment_dir if alignment_dir is not None else ALIGNMENT_DIR
+    base_refine = refine_dir if refine_dir is not None else REFINE_DIR
+    video_refine_dir = base_refine / video
+    llm_dir = video_refine_dir / "llm"
+    tasks_dir = llm_dir / "tasks"
+    metrics_path = llm_dir / "metrics.json"
+
+    if not force and metrics_path.exists():
+        print(f"跳过（产物已存在，--force 可强制重算）: {metrics_path}")
+        return {}
+
+    annotations_path = video_refine_dir / "annotations.json"
+    edits_path = video_refine_dir / "edits.json"
+    flags_path = video_refine_dir / "flags.json"
+    with annotations_path.open("r", encoding="utf-8") as f:
+        annotations = [Annotation.from_dict(item) for item in json.load(f)]
+    full_path = base_alignment / video / "full.json"
+    with full_path.open("r", encoding="utf-8") as f:
+        words = [Word.from_dict(item) for item in json.load(f)["words"]]
+    if len(annotations) != len(words):
+        raise ValueError(
+            f"annotations.json 与 full.json.words 长度不一致: "
+            f"{len(annotations)} != {len(words)}")
+    original = [copy.copy(a) for a in annotations]  # spotcheck before 快照
+
+    with edits_path.open("r", encoding="utf-8") as f:
+        disk_edits = [Edit.from_dict(item) for item in json.load(f)]
+    # 本轮替换 llm 分区（E）：基线 = 既有非 llm edits + 本轮 accepted llm edits
+    preserved_edits = [e for e in disk_edits if e.source != "llm"]
+    existing_edits: list[Edit] = list(preserved_edits)
+    llm_edits: list[Edit] = []
+    atomic_spans = {
+        (e.span[0], e.span[1] + 1)  # Edit.span 闭区间 -> 门用半开 [a, b)
+        for e in preserved_edits if e.op == "replace"}
+    tier_a_spans = glossary_tier_a_spans(preserved_edits)
+
+    with flags_path.open("r", encoding="utf-8") as f:
+        flags = json.load(f)
+    if not isinstance(flags, list):
+        raise ValueError(f"flags.json 顶层必须是数组: {flags_path}")
+    for flag in flags:
+        if not isinstance(flag, dict) or flag.get("type") not in _RUNNER_TYPE_ORDER:
+            raise ValueError(f"flags.json 含未知/非法条目: {flag!r}")
+        _flag_span(flag)  # 结构校验（非法抛 ValueError）
+        if not isinstance(flag.get("evidence"), str):
+            raise ValueError(f"flags.json 条目 evidence 必须是 str: {flag!r}")
+
+    cfg = load_config()
+    ordered = _order_flags(flags)
+    if not ordered:
+        # 无 flag：零 LLM 调用完成（写零 metrics 供断点续跑，不动其他产物）
+        metrics = {
+            "video": video, "passes": 0, "flag_total": 0, "flag_by_type": {},
+            "resolved_total": 0, "resolved_by_type": {}, "status_counts": {},
+            "unresolved_total": 0, "edit_accepted": 0, "edit_rejected": 0,
+            "llm_calls": 0, "llm_retries": 0,
+            "sentence_total_before": len({
+                a.sentence_id for a in original if a.sentence_id is not None}),
+            "sentence_total_after": len({
+                a.sentence_id for a in annotations if a.sentence_id is not None}),
+            "elapsed_seconds": round(time.perf_counter() - started, 3),
+        }
+        tasks_dir.mkdir(parents=True, exist_ok=True)
+        _dump_json(metrics_path, metrics)
+        _dump_json(llm_dir / "unresolved.json", [])
+        _dump_json(llm_dir / "spotcheck.json", [])
+        print(f"LLM 仲裁完成: 无 flag，零调用 -> {metrics_path}")
+        return metrics
+
+    oc.check_ready(cfg)  # 未通过抛 RuntimeError（CLI 报错 / inference R12 降级）
+    client = oc.OllamaClient(cfg)
+    max_passes = int(_cfg_value(cfg, "llm", "max_passes"))
+
+    tasks_dir.mkdir(parents=True, exist_ok=True)
+    for stale in tasks_dir.glob("*.json"):
+        stale.unlink()  # --force 重裁：清空本视频旧审计（防跨轮混排）
+
+    glossary = resolve_glossary(
+        video, courses_path=courses_path, glossary_dir=glossary_dir)
+
+    adjudicated: dict[tuple, tuple[dict, dict]] = {}
+    rejected_records: list[dict] = []
+    state_changed = False
+    passes_used = 0
+    pass_flags = ordered
+    for pass_no in range(1, max_passes + 1):
+        passes_used = pass_no
+        print(f"第 {pass_no}/{max_passes} 轮仲裁: {len(pass_flags)} 个候选 flag")
+        for flag in pass_flags:
+            signature = _flag_signature(flag)
+            if signature in adjudicated:
+                continue  # 卡片 D：已裁决（含未解决）签名不重复处理
+            record = _adjudicate_flag(
+                flag,
+                words=words, annotations=annotations, glossary=glossary,
+                cfg=cfg, client=client, existing_edits=existing_edits,
+                tier_a_spans=tier_a_spans, atomic_spans=atomic_spans,
+                rejected_records=rejected_records, pass_no=pass_no,
+                tasks_dir=tasks_dir)
+            adjudicated[signature] = (flag, record)
+            print(f"  [{len(adjudicated)}] {flag['type']} "
+                  f"{flag['word_span']} -> {record['status']}")
+            if record["status"] == "applied":
+                state_changed = True
+        if pass_no >= max_passes or not state_changed:
+            break  # 无覆写时轮间重建必然同签名，直接收敛（§13）
+        pass_flags = _rebuild_flags(
+            video, annotations, cfg,
+            alignment_dir=base_alignment, refine_dir=base_refine)
+
+    # 指标口径：全部轮次处理的去重签名数（含轮间重建新出现的 flag）
+    total_flags = len(adjudicated)
+
+    # accepted llm edits 裁决时已追加进 existing_edits（门视图），此处按
+    # source 收割供分区写回与指标（本轮 llm 分区：不混入磁盘旧 llm）
+    llm_edits = [e for e in existing_edits if e.source == "llm"]
+
+    # ---- 写回（E）：renumber -> annotations 全量 + edits/rejected 分区 ----
+    sentence_total_before = len({
+        a.sentence_id for a in original if a.sentence_id is not None})
+    sentence_total_after = renumber_sentences(annotations)
+    with annotations_path.open("w", encoding="utf-8") as f:
+        json.dump([a.to_dict() for a in annotations], f,
+                  ensure_ascii=False, indent=2)
+
+    final_edits = preserved_edits + llm_edits
+    with edits_path.open("w", encoding="utf-8") as f:
+        json.dump([e.to_dict() for e in final_edits], f,
+                  ensure_ascii=False, indent=2)
+
+    rejected_path = video_refine_dir / "rejected.json"
+    _dump_json(
+        rejected_path, _load_preserved_rejected(rejected_path) + rejected_records)
+
+    unresolved = []
+    for flag, record in adjudicated.values():
+        if record["status"] in _UNRESOLVED_STATUSES:
+            unresolved.append({
+                "type": flag["type"],
+                "sentence_id": flag.get("sentence_id"),
+                "word_span": flag["word_span"],
+                "context": flag.get("context", ""),
+                "evidence": flag["evidence"],
+                "reason": record.get("reason", record["status"]),
+            })
+    unresolved.sort(key=lambda u: (u["word_span"][0], u["word_span"][1]))
+    _dump_json(llm_dir / "unresolved.json", unresolved)
+
+    # ---- 指标（G）----
+    status_counts = Counter(record["status"] for _, record in adjudicated.values())
+    resolved_total = sum(status_counts[s] for s in _RESOLVED_STATUSES)
+    resolved_by_type = Counter(
+        flag["type"] for flag, record in adjudicated.values()
+        if record["status"] in _RESOLVED_STATUSES)
+    elapsed = round(time.perf_counter() - started, 3)
+    metrics = {
+        "video": video,
+        "passes": passes_used,
+        "flag_total": total_flags,
+        "flag_by_type": dict(sorted(Counter(
+            flag["type"] for flag, _ in adjudicated.values()).items())),
+        "resolved_total": resolved_total,
+        "resolved_by_type": dict(sorted(resolved_by_type.items())),
+        "status_counts": dict(sorted(status_counts.items())),
+        "unresolved_total": len(unresolved),
+        "edit_accepted": len(llm_edits),
+        "edit_rejected": len(rejected_records),
+        "llm_calls": client.calls,
+        "llm_retries": client.retries,
+        "sentence_total_before": sentence_total_before,
+        "sentence_total_after": sentence_total_after,
+        "elapsed_seconds": elapsed,
+    }
+    if total_flags and resolved_total == 0:
+        # 全部 flag 未解决（如 Ollama 中途失联）：不写 metrics 断点，保留重试机会
+        print("警告: 全部 flag 未解决，不写 llm/metrics.json（下次运行可重试）")
+    else:
+        _dump_json(metrics_path, metrics)
+
+    spotcheck = _build_spotcheck(
+        adjudicated, words, original, annotations, final_edits, disk_edits)
+    _dump_json(llm_dir / "spotcheck.json", spotcheck)
+
+    if unload_at_end:
+        client.unload()
+        print("模型已显式卸载（§11；CLI 独立运行）")
+
+    rate = resolved_total / total_flags if total_flags else 0.0
+    gate_rate = status_counts["gate_rejected"] / total_flags if total_flags else 0.0
+    print(f"LLM 仲裁完成: flags={total_flags} "
+          + " ".join(f"{k}={v}" for k, v in metrics["flag_by_type"].items()))
+    print(f"  解决 {resolved_total}/{total_flags} ({rate:.1%}) "
+          f"未解决={len(unresolved)}（门拒率 {gate_rate:.1%}；"
+          f"llm_failed={status_counts['llm_failed']} "
+          f"apply_failed={status_counts['apply_failed']}）")
+    print(f"  裁决分布: " + " ".join(
+        f"{k}={v}" for k, v in metrics["status_counts"].items()))
+    print(f"  LLM 调用={client.calls} 重试={client.retries} "
+          f"轮次={passes_used} 耗时={elapsed:.1f}s")
+    print(f"  句子数: {sentence_total_before} -> {sentence_total_after}")
+    print(f"  edit: accepted={len(llm_edits)} rejected={len(rejected_records)}")
+    print(f"  产物: {metrics_path} / unresolved.json / spotcheck.json / tasks/")
+    return metrics
+
+
+def _dump_json(path: Path, data) -> None:
+    """utf-8 + ensure_ascii=False 落盘（R12；父目录自动创建）。"""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="M10: LLM 仲裁 runner（Ollama；§8.3 顺序、<=2 轮、审计与抽检）")
+    parser.add_argument("--video", required=True,
+                        help="视频名（不含扩展名，即 alignment 子目录名）")
+    parser.add_argument("--force", action="store_true",
+                        help="忽略已存在产物，强制重算（清空 llm/tasks 审计）")
+    args = parser.parse_args()
+
+    try:
+        process_video(args.video, force=args.force, unload_at_end=True)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"错误: {exc}")
+        return 1
+    except RuntimeError as exc:  # 前置检查未通过（Ollama 不可达 / 模型未拉取）
+        print(f"错误: {exc}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
