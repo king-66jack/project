@@ -24,7 +24,7 @@ M8 术语匹配（运行期，§7.2/§7.4）：
   - 精确相等（含纯大小写差异）与形态/空格变体（去空格+剥尾 s）->
     matched-no-op 不产编辑：显示文本是 ASR 原文切片（§9.5），大小写与
     合法形态差异非 ASR 错误（M8 审核点 1 同守卫）；翻译期 zh 命中走
-    casefold，不受影响（§13）；
+    casefold，不受影响（§13）；例外见 M9 Part 0 缩写大小写恢复；
   - 短缩写（折叠串全大写且 <= glossary.acronym_max_len）：仅大小写敏感
     精确命中（AS ≠ as），其余差异不匹配、不打分；
   - fuzzy >= glossary.auto_apply_score 且 §6 同式 Levenshtein 归一距离
@@ -39,6 +39,20 @@ M8 术语匹配（运行期，§7.2/§7.4）：
     accept -> edit source=llm 过全部门。运行期自动 replace 收窄为
     Tier A 多词 surface 的偏差依据见 §13：审核点 1 实测纠错候选
     27/27 全为误报，且 "packed"/"packets" InDel 0.77 属合法形态）。
+
+M9 Part 0 降噪与缩写恢复（在 M8 扫描同一路径上收窄）：
+  - flag 抑制：单词 surface 且 policy=translate 静默 no-op（keep 的缩写/
+    人名/品牌仍可 flag）；score < glossary.flag_min_score 不产 flag
+    （0.65–0.75 命中仍匹配但不打标）；term 词数 > glossary.max_term_words
+    或以 "?" 结尾整个术语跳过（章节问句标题非术语）；同 term 保留分值
+    最高 glossary.max_occurrences_per_term 条、全视频截断
+    glossary.max_flags_per_video（依据：M8 实测 240 flag/1519 词 p50
+    0.69 全噪声，§13）；
+  - 缩写大小写恢复：casefold 精确相等且 raw 大小写不同且 surface 全大写
+    且 term 全大写或 type=acronym 且 surface 词形不在 mining.stopwords
+    -> replace edit 恢复规范大写（"bgp"->"BGP"）；stopword 守卫拦截
+    功能词重合（实测 "am"->"AM" 文本破坏，§13）；非全大写 surface 与
+    普通术语维持 no-op，禁止标题化。
 
 glossary_ambiguous 分区写回（flags.json，与 nlp_b 对称）：本步只替换
 glossary_ambiguous 条目、保留 nlp_b 产出的其余 4 类；nlp_b 重建 4 类时
@@ -182,19 +196,35 @@ def _glossary_value(cfg: dict, key: str):
             f"config 缺少 glossary.{key}（R9：数值参数必须来自 config.yaml）") from exc
 
 
-def _glossary_surfaces(glossary: dict, abbr_max: int) -> dict[int, list[dict]]:
+def _glossary_surfaces(
+    glossary: dict,
+    abbr_max: int,
+    *,
+    max_term_words: int | None = None,
+) -> dict[int, list[dict]]:
     """glossary terms -> 按 surface 词数分组的匹配表（joined 去重，首个胜出）。
 
     surface = term/alias 经 fold_abbreviations 折叠后的规范串（§7.4 匹配前
-    折叠），字段：term（canonical，reason/证据用）、tier、string（折叠形态，
-    即替换文本）、joined（空格连接的 casefold 词序）、morph（形态键）、
-    compact_len（去空格长度）、short_acro（全大写且 <= abbr_max）。
+    折叠），字段：term（canonical，reason/证据用）、tier、policy（flag 降噪
+    规则 a 用）、acro_case（term 全大写或 type=acronym，大小写恢复条件）、
+    string（折叠形态，即替换文本）、joined（空格连接的 casefold 词序）、
+    morph（形态键）、compact_len（去空格长度）、compact、short_acro（全大写
+    且 <= abbr_max）。
     同一 joined 串出现在多个术语时保留 glossary 顺序首个（确定性）。
+
+    整个术语跳过匹配（Part 0 降噪规则 c）：canonical term 词数 >
+    max_term_words（超长 fuzzy 窗口纯噪声）或 term 以 "?" 结尾（章节扫描
+    产生的问句式标题不是术语）。max_term_words 为 None 时不启用（R9：
+    由调用方从 config 传入）。
     """
     groups: dict[int, list[dict]] = {}
     seen: set[str] = set()
     for term in glossary.get("terms", []):
         name = term["term"]
+        if max_term_words is not None and (
+                len(str(name).split()) > max_term_words
+                or str(name).rstrip().endswith("?")):
+            continue
         tier = term.get("tier", "B")
         for string in [name, *term.get("aliases", [])]:
             folded = fold_abbreviations(str(string))
@@ -210,6 +240,9 @@ def _glossary_surfaces(glossary: dict, abbr_max: int) -> dict[int, list[dict]]:
             groups.setdefault(len(words), []).append({
                 "term": name,
                 "tier": tier,
+                "policy": term.get("policy", ""),
+                "acro_case": str(name).isupper()
+                or term.get("type") == "acronym",
                 "string": folded,
                 "joined": joined,
                 "morph": _morph_key(joined),
@@ -227,21 +260,53 @@ def scan_glossary(
 ) -> tuple[list[Edit], list[dict]]:
     """运行期术语扫描（§7.2/§7.4，纯函数）-> (replace edits, 灰区 flags)。
 
-    匹配与裁决规则见模块 docstring（M8 术语匹配节）。重叠消解按
-    （起点升、词数降、edit 先于 flag、分高者先、串字典序）贪心互斥：
-    先占者胜，后续重叠候选丢弃（含被丢弃 edit 压住的 flag）。
+    匹配与裁决规则见模块 docstring（M8 术语匹配节 + M9 Part 0 节）。
+    重叠消解按（起点升、词数降、edit 先于 flag、分高者先、串字典序）贪心
+    互斥：先占者胜，后续重叠候选丢弃（含被丢弃 edit 压住的 flag）。
+
+    Part 0 flag 降噪（R9 阈值）：
+      a. 单词 surface 且 policy=translate -> 不产 flag（静默 no-op）；
+         policy=keep（缩写/人名/品牌）的单词 surface 仍可 flag；
+      b. score < glossary.flag_min_score -> 不产 flag（0.65–0.75 命中仍
+         匹配但不打标）；
+      d. 同 term 保留分值最高的 glossary.max_occurrences_per_term 条；
+         全视频再按分值截断至 glossary.max_flags_per_video（输出按
+         word_span 升序，确定性）。
+      c（term 级，在 _glossary_surfaces 实现）：term 词数 > max_term_words
+         或以 "?" 结尾 -> 整个术语跳过匹配。
+
+    Part 0 缩写大小写恢复：casefold 精确相等且 raw 大小写不同且 surface
+    全大写且 term 全大写或 type=acronym 且 surface 词形不在
+    mining.stopwords -> 产出 replace edit 恢复规范大写（真实数据实测唯一
+    恢复命中 "am"->"AM" 属文本破坏，功能词重合由 stopword 守卫拦截，
+    §13；"as" 安全性：真实 glossary 的 AS 为 "Autonomous System"
+    type=term 的形态级命中，不满足 term 级条件）。
     """
     auto_score = float(_glossary_value(cfg, "auto_apply_score"))
     gray_score = float(_glossary_value(cfg, "gray_zone_low"))
     min_len = int(_glossary_value(cfg, "min_fuzzy_term_len"))
     abbr_max = int(_glossary_value(cfg, "acronym_max_len"))
+    flag_min = float(_glossary_value(cfg, "flag_min_score"))
+    max_term_words = int(_glossary_value(cfg, "max_term_words"))
+    max_per_term = int(_glossary_value(cfg, "max_occurrences_per_term"))
+    max_flags = int(_glossary_value(cfg, "max_flags_per_video"))
     gray_ceiling = 1.0 - gray_score  # Indel 距离下界对应的 score 上界预滤
+    # 大小写恢复的 stopword 守卫（R9 复用 mining.stopwords：英文封闭类
+    # 功能词小写形态禁止标题化，实测 "am"->"AM" 命中即此）
+    try:
+        stop_raw = cfg["mining"]["stopwords"]
+    except (KeyError, TypeError) as exc:
+        raise ValueError(
+            "config 缺少 mining.stopwords"
+            "（R9：参数必须来自 config.yaml）") from exc
+    stop_set = {normalize_text(str(w)) for w in stop_raw}
 
     texts = [word.text for word in words]
     n = len(texts)
-    groups = _glossary_surfaces(glossary, abbr_max)
+    groups = _glossary_surfaces(
+        glossary, abbr_max, max_term_words=max_term_words)
 
-    hits: list[tuple] = []  # (start, width, score, auto_edit, surface, raw)
+    hits: list[tuple] = []  # (start, width, score, kind, surface, raw)
     for width in sorted(groups):
         if width > n:
             continue
@@ -253,15 +318,25 @@ def scan_glossary(
                 continue  # 纯标点 token 归一为空，不参与匹配
             win_joined = " ".join(win_words)
             win_compact = win_joined.replace(" ", "")
-            if len(win_compact) < min_len:
-                continue  # 短窗口 fuzzy 打分无意义（"or"≈"Core" 噪声）；精确路径见下
             win_morph = _morph_key(win_joined)
+            raw = " ".join(window)
             for surface in surfaces:
-                # 精确相等（含纯大小写差异）与形态/空格变体 -> matched-no-op
-                if win_joined == surface["joined"] or win_morph == surface["morph"]:
+                if win_joined == surface["joined"]:
+                    # 精确 casefold 相等（含纯大小写差异）：默认 matched-
+                    # no-op；全大写缩写 surface 恢复规范大写（Part 0）。
+                    # 短窗口也进入本分支——缩写恢复的主场景（"bgp"->"BGP"）
+                    if (raw != surface["string"]
+                            and surface["string"].isupper()
+                            and surface["acro_case"]
+                            and surface["compact"] not in stop_set):
+                        hits.append((start, width, 1.0, "case", surface, raw))
                     continue
+                if win_morph == surface["morph"]:
+                    continue  # 形态/空格变体：合法英文形态，no-op
                 if surface["short_acro"]:
                     continue  # 短缩写仅大小写敏感精确命中（AS ≠ as）
+                if len(win_compact) < min_len:
+                    continue  # 短窗口 fuzzy 打分无意义（"or"≈"Core" 噪声）
                 # 长度预滤：Indel 距离 >= |len1-len2|，score 上界 < gray 即跳过
                 diff = abs(len(win_compact) - surface["compact_len"])
                 if diff / (len(win_compact) + surface["compact_len"]) > gray_ceiling:
@@ -283,26 +358,34 @@ def scan_glossary(
                     and surface["tier"] == "A"
                     and width >= 2
                 )
+                if not auto_edit:
+                    # Part 0 降噪规则 a/b：在命中构造期即抑制（不进重叠
+                    # 贪心、不产 flag；被抑制命中与其他候选互不遮挡）
+                    if width == 1 and surface["policy"] == "translate":
+                        continue
+                    if score < flag_min:
+                        continue
                 hits.append(
-                    (start, width, score, auto_edit, surface, " ".join(window)))
+                    (start, width, score,
+                     "edit" if auto_edit else "flag", surface, raw))
 
-    hits.sort(key=lambda h: (h[0], -h[1], not h[3], -h[2], h[4]["string"]))
+    hits.sort(key=lambda h: (h[0], -h[1], h[3] == "flag", -h[2], h[4]["string"]))
     edits: list[Edit] = []
-    flags: list[dict] = []
+    gray: list[tuple[str, float, dict]] = []  # (term, score, flag)
     occupied: list[tuple[int, int]] = []
-    for start, width, score, auto_edit, surface, raw in hits:
+    for start, width, score, kind, surface, raw in hits:
         end = start + width - 1
         if any(start <= o_end and o_start <= end for o_start, o_end in occupied):
             continue
         occupied.append((start, end))
-        if auto_edit:
+        if kind in ("edit", "case"):
             edits.append(Edit(
                 op="replace", span=(start, end), text=surface["string"],
                 source="glossary",
                 reason=f"glossary:{surface['tier']}:{surface['term']}"))
         else:
             context = " ".join(texts[max(0, start - 8):min(n, end + 9)])
-            flags.append({
+            gray.append((surface["term"], score, {
                 "type": "glossary_ambiguous",
                 "sentence_id": None,  # nlp_a 阶段句号未分配；定位靠 word_span
                 "word_span": [start, end],
@@ -311,7 +394,21 @@ def scan_glossary(
                     f"{raw!r} ≈ {surface['string']!r} "
                     f"(score {score:.2f}, tier {surface['tier']}, "
                     f"term {surface['term']!r})"),
-            })
+            }))
+
+    # Part 0 降噪规则 d：同 term 保留分值最高 max_occurrences_per_term 条，
+    # 全视频按分值截断 max_flags_per_video；平分按 word_span 升序（确定性），
+    # 输出最终按 word_span 升序排列
+    by_term: dict[str, list[tuple[float, dict]]] = {}
+    for term, score, flag in gray:
+        by_term.setdefault(term, []).append((score, flag))
+    kept: list[tuple[float, dict]] = []
+    for items in by_term.values():
+        items.sort(key=lambda x: (-x[0], x[1]["word_span"]))
+        kept.extend(items[:max_per_term])
+    kept.sort(key=lambda x: (-x[0], x[1]["word_span"]))
+    flags = [flag for _, flag in kept[:max_flags]]
+    flags.sort(key=lambda f: f["word_span"])
     return edits, flags
 
 

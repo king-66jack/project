@@ -49,6 +49,10 @@ EXPECTED_GLOSSARY = {
     "gray_zone_low": 0.65,
     "min_fuzzy_term_len": 4,
     "acronym_max_len": 4,
+    "flag_min_score": 0.75,
+    "max_occurrences_per_term": 3,
+    "max_flags_per_video": 80,
+    "max_term_words": 6,
 }
 
 EXPECTED_MINING = {

@@ -22,6 +22,10 @@ glossary:
   gray_zone_low: 0.65
   min_fuzzy_term_len: 4
   acronym_max_len: 4
+  flag_min_score: 0.75            # 低于此分的灰区命中不产 flag（0.65–0.75 命中仍匹配但静默，M9 Part 0）
+  max_occurrences_per_term: 3     # 同 term 保留分值最高的灰区 flag 条数（M9 Part 0）
+  max_flags_per_video: 80         # 全视频 glossary_ambiguous 总量上限（M9 Part 0）
+  max_term_words: 6               # 词数超过此值的 term 与以 ? 结尾的 term 跳过匹配（章节问句标题，M9 Part 0）
 
 mining:
   min_freq: 3   # ASR 侧候选挖掘频次阈值（M8：casefold 全量计数，大小写无关，§13）

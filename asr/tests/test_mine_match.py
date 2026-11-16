@@ -49,7 +49,18 @@ CFG = {
         "gray_zone_low": 0.65,
         "min_fuzzy_term_len": 4,
         "acronym_max_len": 4,
+        # M9 Part 0 降噪与恢复（与 config.yaml 基线一致）
+        "flag_min_score": 0.75,
+        "max_occurrences_per_term": 3,
+        "max_flags_per_video": 80,
+        "max_term_words": 6,
     },
+    # 大小写恢复的 stopword 守卫读 mining.stopwords（config 的缩影，
+    # 覆盖实测 "am"->"AM" 危险重合）
+    "mining": {"stopwords": ["am", "as", "is", "it", "at", "or", "so", "no",
+                             "do", "up", "if", "an", "be", "by", "of", "to",
+                             "in", "can", "may", "has", "was", "are", "did",
+                             "the", "a", "and", "we", "not"]},
 }
 
 # 测试用 stoplist（config mining.stopwords 的缩影；只挡纯频次记录）
@@ -941,14 +952,17 @@ def _glossary(*terms) -> dict:
 
 
 def test_scan_glossary_matched_no_op_paths():
-    """精确（raw 相等）/纯大小写差异/形态变体/短缩写 case 差异 -> 均不产行。
+    """精确（raw 相等）/纯大小写差异/形态变体 -> 维持 no-op；短缩写 case
+    差异在满足 Part 0 条件时恢复规范大写（bgp -> BGP）。
 
     运行期 no-op 依据：显示文本是 ASR 原文切片（§9.5），大小写与合法形态
     差异非 ASR 错误；翻译期 zh 命中走 casefold 不受影响（§13）。
     各用例独立词流：长多词 surface 的 InDel 距离对邻近窗口过宽（如
     "gateway protocol" 中缀），分组同流会互相落入灰区，与守卫语义无关。
     """
-    # W1 组：大小写差异 / 形态变体 / 短缩写 case 差异
+    # W1 组："berkeley"（surface 非全大写 -> 禁止标题化）、"networks"
+    # （形态变体）维持 no-op；"bgp"（surface "BGP" 全大写 + term "MTU"
+    # 全大写/type=acronym + 非 stopword）-> 恢复规范大写（Part 0）
     glossary = _glossary(
         _gterm("Berkeley"),
         _gterm("Network"),
@@ -956,8 +970,9 @@ def test_scan_glossary_matched_no_op_paths():
     )
     words = _words(["berkeley", "networks", "bgp"])
     edits, flags = scan_glossary(words, glossary, CFG)
-    assert edits == []
     assert flags == []
+    assert [(e.span, e.text) for e in edits] == [((2, 2), "BGP")]
+    assert edits[0].reason == "glossary:A:MTU"  # reason 记 canonical term
 
     # 多词精确：raw 与规范形态一致
     glossary = _glossary(_gterm("Border Gateway Protocol"))
@@ -1004,23 +1019,25 @@ def test_scan_glossary_single_word_and_tier_b_go_gray():
 
 
 def test_scan_glossary_gray_zone_and_tier_c_flags():
-    """0.65 <= fuzz < 0.85、短术语非精确命中与 tier C -> 恒只 flag。
+    """灰区 flag：短术语非精确命中与 tier C 仍只 flag；低于 flag_min_score
+    的命中被 Part 0 规则 b 抑制（"packag" 0.667 < 0.75 静默 no-op）。
 
     "hubb" 对短术语 "Hub"（去空格 3 < min_fuzzy_term_len）fuzz 0.86：
     短术语永不自动改写，非精确命中一律灰区（§7.4 短术语条款）。
     """
     glossary = _glossary(
-        _gterm("Packet", tier="B"),  # 0.667 灰区
-        _gterm("Hub", tier="A"),     # 短术语非精确命中 0.857
-        _gterm("Core", tier="C"),    # C tier 恒 flag
+        _gterm("Packet", tier="B"),  # 0.667 < flag_min_score -> 规则 b 抑制
+        _gterm("Hub", tier="A"),     # 短术语非精确命中 0.857，keep 可 flag
+        _gterm("Core", tier="C"),    # C tier 恒 flag（0.78 >= 0.75）
     )
     words = _words(["packag", "hubb", "corex"])
     edits, flags = scan_glossary(words, glossary, CFG)
     assert edits == []
-    assert len(flags) == 3
+    assert [f["word_span"] for f in flags] == [[1, 1], [2, 2]]
     evid = " | ".join(f["evidence"] for f in flags)
-    for name in ("Packet", "Hub", "Core"):
+    for name in ("Hub", "Core"):
         assert name in evid
+    assert "Packet" not in evid  # 规则 b：低于 flag_min_score 不产 flag
 
 
 def test_scan_glossary_levenshtein_guard_blocks_function_word_overlap():
@@ -1083,6 +1100,143 @@ def test_glossary_edit_passes_validate_edits_with_tier_a_spans():
     assert len(edits) == 1 and flags == []
     accepted, rejected = validate_edits(
         edits, words, tier_a_spans=glossary_tier_a_spans(edits), config=full)
+    assert accepted == edits
+    assert rejected == []
+
+
+# ---------------------------------------------------------------------------
+# M9 Part 0：flag 降噪（规则 a/b/c/d）与缩写大小写恢复
+# ---------------------------------------------------------------------------
+
+
+def test_part0_rule_a_single_word_translate_suppressed():
+    """规则 a：单词 surface 且 policy=translate -> 静默 no-op；keep 仍 flag。"""
+    glossary = _glossary(
+        _gterm("Berkeley", policy="translate"),
+        _gterm("Kahneman", policy="keep"),
+    )
+    words = _words(["berkelley", "kahnemann"])
+    edits, flags = scan_glossary(words, glossary, CFG)
+    assert edits == []
+    assert [f["word_span"] for f in flags] == [[1, 1]]
+    assert "Kahneman" in flags[0]["evidence"]
+    assert "Berkeley" not in flags[0]["evidence"]
+
+
+def test_part0_rule_a_multiword_translate_not_suppressed():
+    """规则 a 只抑制单词 surface：多词 translate 术语照常 flag。
+
+    tier=B 使其走灰区路径（Tier A 多词高分会被自动替换，与本测试无关）。
+    """
+    glossary = _glossary(_gterm("Slow Start", tier="B", policy="translate"))
+    words = _words(["slow", "startt"])
+    edits, flags = scan_glossary(words, glossary, CFG)
+    assert edits == []
+    assert [f["word_span"] for f in flags] == [[0, 1]]
+
+
+def test_part0_rule_b_flag_min_score():
+    """规则 b：score < flag_min_score（0.75）不产 flag；>= 0.75 保留。"""
+    glossary = _glossary(_gterm("Packet", tier="B"))  # "packag" 0.667
+    words = _words(["packag"])
+    assert scan_glossary(words, glossary, CFG) == ([], [])
+
+    glossary = _glossary(_gterm("Router", tier="B"))  # "routerr" 0.857
+    words = _words(["routerr"])
+    edits, flags = scan_glossary(words, glossary, CFG)
+    assert edits == []
+    assert len(flags) == 1
+
+
+def test_part0_rule_c_skips_question_and_long_terms():
+    """规则 c：以 ? 结尾或词数 > max_term_words 的整个术语跳过匹配。
+
+    "datacentr" 若问题式标题未被跳过必然命中灰区（同窗口形态），用对照
+    术语 "Router" 证明同一词流里扫描器仍在正常产 flag。
+    """
+    glossary = _glossary(
+        _gterm("What is a Datacenter?"),                        # 4 词 ? 结尾 -> 跳过
+        _gterm("Sharing Resources: Circuit Switching vs. Packet Switching"),
+        _gterm("Router"),                                       # 对照：正常产 flag
+    )
+    words = _words(["what", "is", "a", "datacentr", "routerr"])
+    edits, flags = scan_glossary(words, glossary, CFG)
+    assert edits == []
+    assert [f["word_span"] for f in flags] == [[4, 4]]
+    assert "Router" in flags[0]["evidence"]
+
+
+def test_part0_rule_d_per_term_cap():
+    """规则 d：同 term 保留分值最高的 max_occurrences_per_term=3 条。
+
+    四处对 "Berkeley" 的偏差分值各不相同：0.882 / 0.867 / 0.778 / 0.75
+    （0.75 恰在 flag_min_score 边界上，规则 b 不抑制），截断保留前三。
+    """
+    glossary = _glossary(_gterm("Berkeley", policy="keep"))
+    words = _words(["berkelley", "pad00",   # 0.882
+                    "berkley", "pad01",     # 0.867
+                    "berkeleley", "pad02",  # 0.778
+                    "berkelfy", "pad03"])   # 0.75 -> 最低被截断
+    edits, flags = scan_glossary(words, glossary, CFG)
+    assert edits == []
+    assert len(flags) == 3
+    assert [f["word_span"][0] for f in flags] == [0, 2, 4]
+
+
+def test_part0_rule_d_global_cap():
+    """规则 d：全视频按分值截断至 max_flags_per_video=80。"""
+    # 90 个互不相似的 1 词术语（policy=keep），各命中一次 -> 90 flag -> 截 80
+    terms = [_gterm(f"term{k:02d}", policy="keep") for k in range(90)]
+    glossary = _glossary(*terms)
+    texts = []
+    for k in range(90):
+        texts.append(f"tterm{k:02d}")
+        texts.append(f"pad{k:02d}")
+    edits, flags = scan_glossary(_words(texts), glossary, CFG)
+    assert edits == []
+    assert len(flags) == 80
+    # 截断保留分值最高者（exact-ish 0.846 全同分 -> 平分按 span 升序保留前 80）
+    spans = [tuple(f["word_span"]) for f in flags]
+    assert spans == sorted(spans)
+    assert (0, 0) in spans and (176, 176) not in spans
+
+
+def test_part0_acronym_casing_restore_paths():
+    """缩写大小写恢复矩阵（Part 0）：
+    - "mtu" -> "MTU"：term 全大写 + surface 全大写 + 非 stopword -> 恢复；
+    - "ack"（type=term 但 term 全大写）-> "ACK" 恢复；
+    - "maximum transmission unit"（别名全称 surface 非全大写）-> no-op；
+    - "am"（stopword 重合，实测文本破坏）-> no-op；
+    - "autonomous system"（term 非全大写且 type=term）-> no-op；
+    - "MTU"（raw 与规范形态一致）-> no-op。
+    """
+    glossary = _glossary(
+        _gterm("MTU", aliases=["Maximum Transmission Unit"],
+               policy="keep"),
+        _gterm("ACK", policy="keep"),
+        _gterm("AM", policy="keep"),
+        _gterm("Autonomous System", policy="translate"),
+    )
+    words = _words(["mtu", "ack", "am", "MTU"])
+    edits, flags = scan_glossary(words, glossary, CFG)
+    assert flags == []
+    assert [(e.span, e.text) for e in edits] == [((0, 0), "MTU"), ((1, 1), "ACK")]
+
+    # 别名全称 + 普通术语：散文维持 no-op
+    words = _words(["maximum", "transmission", "unit", "autonomous", "system"])
+    edits, flags = scan_glossary(words, glossary, CFG)
+    assert edits == []
+    assert flags == []
+
+
+def test_part0_restore_edit_passes_validate_edits():
+    """恢复 edit 过 M1 全部门（casefold 相等 -> 归一化距离 0，无需豁免）。"""
+    full = load_config()
+    glossary = _glossary(_gterm("BGP", policy="keep"))
+    words = _words(["bgp", "speaks"] + [f"pad{k:02d}" for k in range(28)])
+    edits, flags = scan_glossary(words, glossary, CFG)
+    assert len(edits) == 1 and flags == []
+    accepted, rejected = validate_edits(edits, words, config=full)
     assert accepted == edits
     assert rejected == []
 
