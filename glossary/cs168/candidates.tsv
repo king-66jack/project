@@ -1,0 +1,57 @@
+kind	asr_text	suggested_term	score	count	context	tier_proposed	decision
+correction	data center	Data Plane	0.667	23	Today I'll be talking about data center topologies.	C	n
+correction	data center	Datacenter Topology	0.667	23	Today I'll be talking about data center topologies.	C	n
+correction	network	Clos Networks	0.700	16	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
+correction	network	Local Networks	0.667	16	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
+correction	server	Name servers	0.667	11	And so far we have looked at you've looked at the model of the internet top to bottom end…	C	n
+correction	server	DHCP Servers	0.667	11	And so far we have looked at you've looked at the model of the internet top to bottom end…	C	n
+supplement	Facebook	Facebook	0.700	9	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	y
+supplement	YouTube	YouTube	0.700	8	So take the simple diagram where you send data from your computer, which goes through you…	A	y
+supplement	able	able	0.500	11	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+supplement	large	large	0.500	11	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+correction	networks	Network bits	0.800	6	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+correction	networks	Network mask	0.800	6	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+correction	networks	Network Stack	0.762	6	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+supplement	high	high	0.500	9	And the last point is data centers have very different requirements than what general pur…	A	n
+correction	internal	Internet	0.750	6	Okay, so we we we just talked about that the data center needs high performance, high net…	C	n
+correction	networks	ISP	0.737	6	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+correction	example	HTTP Examples	0.700	6	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
+correction	networks	Network Name	0.700	6	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+correction	request	HTTP Requests	0.700	6	So just to give an example, it's the same diagram that we've been using so far, where you…	C	n
+correction	request	RRTS	0.700	6	So just to give an example, it's the same diagram that we've been using so far, where you…	C	n
+correction	networks	Network Address	0.696	6	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+supplement	serve	serve	0.500	6	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+supplement	within	within	0.500	6	And this process results in a lot of internal traffic within the data center.	A	n
+correction	applications	Layer 7: Application	0.710	4	So a data center is essentially a building with these large interconnected machines that …	C	n
+correction	data center networks	Datacenters	0.710	4	So today we'll focus on data center networks, and as an example, we can take Google's dat…	C	n
+correction	data center networks	Datacenter Topology	0.667	4	So today we'll focus on data center networks, and as an example, we can take Google's dat…	C	n
+supplement	computer	computer	0.500	5	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
+supplement	take	take	0.500	5	So take the simple diagram where you send data from your computer, which goes through you…	A	n
+supplement	users	users	0.500	5	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+correction	UC Berkeley network	underlay network	0.743	3	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
+correction	UC Berkeley network	overlay network	0.706	3	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
+correction	routers	Robustness	0.706	3	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
+supplement	collect	collect	0.500	4	But inside the data center, Facebook will be connecting from this one server to a bunch o…	A	n
+correction	connecting	Short Connections	0.667	3	You can have people connecting from their servers, connecting from their mobiles, and so …	C	n
+correction	connecting	Cheating	0.667	3	You can have people connecting from their servers, connecting from their mobiles, and so …	C	n
+supplement	designed	designed	0.500	4	Now we'll be switching gears and seeing how data centers are designed.	A	n
+supplement	far	far	0.500	4	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
+supplement	internal traffic	internal traffic	0.500	4	Okay, so we we we just talked about that the data center needs high performance, high net…	A	y
+supplement	large number	large number	0.500	4	So today we'll focus on data center networks, and as an example, we can take Google's dat…	A	n
+supplement	lot	lot	0.500	4	Okay, so we we we just talked about that the data center needs high performance, high net…	A	n
+correction	routers	Edge Router	0.667	3	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
+correction	routers	Port (Router)	0.667	3	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
+correction	traffic within	Traffic Engineering	0.667	3	And this process results in a lot of internal traffic within the data center.	C	n
+supplement	trying	trying	0.500	4	So just to give an example, it's the same diagram that we've been using so far, where you…	A	n
+supplement	across	across	0.500	3	So take the simple diagram where you send data from your computer, which goes through you…	A	n
+supplement	another	another	0.500	3	For example, one server backing up data to another server.	A	n
+supplement	entire	entire	0.500	3	And Facebook might not be able to store that entire data on one machine.	A	n
+supplement	focus	focus	0.500	3	And that's that's what we're going to focus today is on how do we design a data center?	A	n
+supplement	general	general	0.500	3	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	A	n
+supplement	looked	looked	0.500	3	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
+supplement	millions	millions	0.500	3	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+supplement	move	move	0.500	3	You can run you can move across different buildings.	A	n
+supplement	put	put	0.500	3	So Google will bring all the large number of servers together, put them in one large buil…	A	n
+supplement	requirements	requirements	0.500	3	And one one of the key reasons for that is that data center networks have very different …	A	n
+supplement	small	small	0.500	3	But the concepts will be similar if you're building a small data center for for a smaller…	A	n
+supplement	smaller	smaller	0.500	3	But the concepts will be similar if you're building a small data center for for a smaller…	A	n

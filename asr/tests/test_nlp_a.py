@@ -212,6 +212,8 @@ def test_partition_merge_preserves_other_sources(tmp_path):
          "source": "llm", "reason": "llm:manual"},
         {"op": "delete", "span": [0, 0], "text": None,
          "source": "nlp", "reason": "filler:old"},
+        {"op": "replace", "span": [5, 6], "text": "stale",
+         "source": "glossary", "reason": "glossary:A:Stale"},
     ]
     edits_path.write_text(json.dumps(existing, ensure_ascii=False),
                           encoding="utf-8")
@@ -222,10 +224,12 @@ def test_partition_merge_preserves_other_sources(tmp_path):
 
     data = load_json(edits_path)
     assert len(data) == 2
-    assert data[0] == existing[0]  # 非 nlp 条目原样保留（含顺序）
+    assert data[0] == existing[0]  # 非 nlp/glossary 条目原样保留（含顺序）
     assert data[1]["source"] == "nlp"
     assert data[1]["span"] == [0, 0]
     assert data[1]["reason"] == "filler:um"  # 旧 nlp 条目被本次产出替换
+    # 旧 glossary 条目同样被替换（source ∈ {nlp, glossary} 均由本步全量重建）
+    assert all(e["reason"] != "glossary:A:Stale" for e in data)
 
 
 def test_all_written_edits_pass_validate(tmp_path):
@@ -300,7 +304,34 @@ def test_resolve_glossary_empty_courses(tmp_path, capsys):
     assert "警告" in capsys.readouterr().out
 
 
+def _valid_glossary() -> dict:
+    """最小合法 glossary.json（过 validate_glossary）。"""
+    return {
+        "course": "cs168",
+        "source_repo": "test",
+        "source_commit": "abc",
+        "terms": [{
+            "term": "MTU", "aliases": ["Maximum Transmission Unit"],
+            "type": "acronym", "source": "glossary.md", "tier": "A",
+            "definition": "", "zh": "MTU", "policy": "keep",
+        }],
+    }
+
+
 def test_resolve_glossary_returns_parsed_dict(tmp_path):
+    courses = tmp_path / "courses.yaml"
+    courses.write_text("courses:\n  cs168:\n    videos: [vid]\n", encoding="utf-8")
+    glossary_dir = tmp_path / "glossary" / "cs168"
+    glossary_dir.mkdir(parents=True)
+    glossary = _valid_glossary()
+    (glossary_dir / "glossary.json").write_text(
+        json.dumps(glossary), encoding="utf-8")
+    result = resolve_glossary(
+        "vid", courses_path=courses, glossary_dir=tmp_path / "glossary")
+    assert result == glossary
+
+
+def test_resolve_glossary_invalid_glossary_warns_and_skips(tmp_path, capsys):
     courses = tmp_path / "courses.yaml"
     courses.write_text("courses:\n  cs168:\n    videos: [vid]\n", encoding="utf-8")
     glossary_dir = tmp_path / "glossary" / "cs168"
@@ -309,14 +340,99 @@ def test_resolve_glossary_returns_parsed_dict(tmp_path):
         json.dumps({"terms": [{"term": "MTU"}]}), encoding="utf-8")
     result = resolve_glossary(
         "vid", courses_path=courses, glossary_dir=tmp_path / "glossary")
-    assert result == {"terms": [{"term": "MTU"}]}
+    assert result is None
+    assert "校验失败" in capsys.readouterr().out
 
 
-def test_build_glossary_edits_stub_returns_empty(tmp_path):
+def test_build_glossary_edits_empty_table_returns_empty():
     words = make_words(["hello"])
     annotations = [{"idx": 0, "text": "hello", "asr_span": [0, 1],
                     "punct_after": "", "match": "exact", "sentence_id": None}]
-    assert build_glossary_edits(words, annotations, {"any": "table"}, CFG) == []
+    assert build_glossary_edits(words, annotations, {"terms": []}, CFG) == []
+
+
+def _write_glossary_files(tmp_path):
+    """写 courses.yaml + 合法 glossary.json（含一个 Tier A 多词纠错术语）。"""
+    courses = tmp_path / "courses.yaml"
+    courses.write_text("courses:\n  cs168:\n    videos: [vid]\n", encoding="utf-8")
+    glossary_dir = tmp_path / "glossary" / "cs168"
+    glossary_dir.mkdir(parents=True)
+    (glossary_dir / "glossary.json").write_text(json.dumps({
+        "course": "cs168", "source_repo": "test", "source_commit": "abc",
+        "terms": [{
+            "term": "Congestion Control", "aliases": [],
+            "type": "term", "source": "glossary.md", "tier": "A",
+            "definition": "", "zh": "拥塞控制", "policy": "translate",
+        }],
+    }, ensure_ascii=False), encoding="utf-8")
+    return courses, tmp_path / "glossary"
+
+
+def test_process_video_glossary_edits_and_flags(tmp_path):
+    alignment_dir = tmp_path / "alignment"
+    refine_dir = tmp_path / "refine"
+    # "conestion control" 为 "Congestion Control" 的 ASR 变体（fuzz 0.97）
+    words = pad_words(make_words(["conestion", "control"]), 20)
+    write_nlp_fixtures(alignment_dir, refine_dir, [w.text for w in words])
+    courses, glossary_dir = _write_glossary_files(tmp_path)
+
+    summary = process_video(
+        "vid", force=True, alignment_dir=alignment_dir, refine_dir=refine_dir,
+        courses_path=courses, glossary_dir=glossary_dir)
+    assert summary["glossary_edit_candidates"] == 1
+    assert summary["glossary_flags"] == 0
+
+    data = load_json(refine_dir / "vid" / "edits.json")
+    glossary_edits = [e for e in data if e["source"] == "glossary"]
+    assert len(glossary_edits) == 1
+    assert glossary_edits[0]["span"] == [0, 1]
+    assert glossary_edits[0]["text"] == "Congestion Control"
+    assert glossary_edits[0]["reason"] == "glossary:A:Congestion Control"
+
+    # 无灰区 flag 也落盘（空列表），表示术语扫描已执行
+    assert load_json(refine_dir / "vid" / "flags.json") == []
+
+
+def test_process_video_glossary_rerun_force_partition(tmp_path):
+    alignment_dir = tmp_path / "alignment"
+    refine_dir = tmp_path / "refine"
+    words = pad_words(make_words(["conestion", "control"]), 20)
+    write_nlp_fixtures(alignment_dir, refine_dir, [w.text for w in words])
+    courses, glossary_dir = _write_glossary_files(tmp_path)
+
+    process_video("vid", force=True, alignment_dir=alignment_dir,
+                  refine_dir=refine_dir, courses_path=courses,
+                  glossary_dir=glossary_dir)
+
+    # 模拟后续阶段的分区内容：llm edits + nlp_b 的 4 类 flag 与旧 glossary_ambiguous
+    edits_path = refine_dir / "vid" / "edits.json"
+    old_edits = [
+        {"op": "delete", "span": [3, 3], "text": None,
+         "source": "llm", "reason": "llm:keep"},
+    ]
+    edits_path.write_text(json.dumps(old_edits, ensure_ascii=False),
+                          encoding="utf-8")
+    flags_path = refine_dir / "vid" / "flags.json"
+    flags_path.write_text(json.dumps([
+        {"type": "long_run_on", "sentence_id": 0, "word_span": [0, 1],
+         "context": "ctx", "evidence": "e"},
+        {"type": "glossary_ambiguous", "sentence_id": None, "word_span": [9, 9],
+         "context": "old", "evidence": "old"},
+    ], ensure_ascii=False), encoding="utf-8")
+
+    summary = process_video("vid", force=True, alignment_dir=alignment_dir,
+                            refine_dir=refine_dir, courses_path=courses,
+                            glossary_dir=glossary_dir)
+    assert summary["accepted"] == 1  # glossary replace（无 nlp 候选）
+
+    data = load_json(edits_path)
+    assert len(data) == 2
+    assert data[0] == old_edits[0]           # llm 原样保留
+    assert data[1]["source"] == "glossary"   # glossary 条目本次重建（防重跑重复）
+
+    flags = load_json(flags_path)
+    # 旧 glossary_ambiguous 被本次扫描替换清空；nlp_b 的 4 类原样保留
+    assert [f["type"] for f in flags] == ["long_run_on"]
 
 
 def test_process_video_skips_glossary_when_unmapped(tmp_path, capsys):

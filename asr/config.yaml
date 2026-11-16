@@ -23,6 +23,10 @@ glossary:
   min_fuzzy_term_len: 4
   acronym_max_len: 4
 
+mining:
+  min_freq: 3   # ASR 侧候选挖掘频次阈值（M8：casefold 全量计数，大小写无关，§13）
+  stopwords: ["a", "an", "the", "and", "or", "but", "nor", "so", "if", "then", "than", "because", "as", "of", "to", "in", "on", "at", "by", "for", "with", "from", "into", "onto", "about", "after", "before", "between", "during", "through", "under", "over", "above", "below", "up", "down", "out", "off", "again", "against", "once", "here", "there", "when", "where", "why", "how", "all", "any", "both", "each", "few", "more", "most", "other", "some", "such", "no", "not", "only", "own", "same", "too", "very", "can", "cannot", "could", "should", "would", "will", "shall", "may", "might", "must", "just", "now", "is", "are", "was", "were", "be", "been", "being", "am", "have", "has", "had", "having", "do", "does", "did", "doing", "done", "get", "gets", "got", "go", "goes", "gone", "going", "gonna", "wanna", "let", "lets", "let's", "make", "makes", "made", "i", "me", "my", "mine", "we", "us", "our", "ours", "you", "your", "yours", "he", "him", "his", "she", "her", "hers", "it", "its", "they", "them", "their", "theirs", "this", "that", "these", "those", "what", "which", "who", "whom", "whose", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "first", "second", "third", "also", "even", "still", "yet", "well", "oh", "yeah", "yes", "okay", "ok", "hi", "hello", "thanks", "thank", "please", "sorry", "maybe", "really", "actually", "basically", "probably", "quite", "pretty", "like", "right", "today", "tomorrow", "yesterday", "i'm", "i'll", "i've", "we're", "we'll", "we've", "you're", "you'll", "you've", "it's", "that's", "there's", "here's", "don't", "doesn't", "didn't", "can't", "won't", "isn't", "aren't", "wasn't", "weren't", "hasn't", "haven't", "couldn't", "wouldn't", "shouldn't"]   # 英文封闭类功能词（R9）：只挡纯频次记录，大写证据旁路（§13）
+
 split:
   en_max_chars_per_line: 42
   en_max_lines: 2
@@ -49,12 +53,15 @@ split:
     imbalance: 1.0       # 两行长度不均衡惩罚乘数
 
 llm:
-  model: "FILL_ME_OLLAMA_TAG"   # 由用户填写 Ollama 中的 Qwen3-4B-Instruct-2507 Q4_K_M tag，代码禁止硬编码
+  base_url: "http://localhost:11434"   # Ollama HTTP 端点（§11；M8 译名提案引入）
+  model: "qwen3:4b-instruct-2507-q4_K_M"   # 由用户填写 Ollama 中的 Qwen3-4B-Instruct-2507 Q4_K_M tag，代码禁止硬编码
   num_ctx: 4096
   temperature: 0
   seed: 42
   num_predict_arbitrate: 200
   num_predict_translate: 1500
+  num_predict_zh: 1200       # 译名提案单请求输出预算（M8：15 项美化 JSON ≈ 500 tokens，留余量，§13）
+  zh_batch_size: 15          # 译名提案每请求术语数（M8，§13）
   keep_alive: "5m"
   timeout_first: 120
   timeout_normal: 60

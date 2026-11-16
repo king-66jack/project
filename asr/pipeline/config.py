@@ -21,6 +21,9 @@ RESOURCE_DIR = PROJECT_ROOT / "resource"
 ALIGNMENT_DIR = RESOURCE_DIR / "alignment"
 # D:\you-can-do-it\resource\subtitle —— 字幕输出目录（旧 SRT 与预览共用）
 SUBTITLE_DIR = RESOURCE_DIR / "subtitle"
+# D:\you-can-do-it\resource\transcript —— 转写纯文本 full.txt（与 inference.py 的
+# TRANSCRIPT_DIR 同一语义；inference.py 自带常量，此处供 glossary_engine.mine 消费）
+TRANSCRIPT_DIR = RESOURCE_DIR / "transcript"
 # D:\you-can-do-it\refine —— 新：文本精修数据
 REFINE_DIR = PROJECT_ROOT / "refine"
 # D:\you-can-do-it\glossary —— 新：术语表数据

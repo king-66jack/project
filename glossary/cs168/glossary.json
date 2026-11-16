@@ -1,0 +1,5526 @@
+{
+  "course": "cs168",
+  "source_repo": "berkeley-cs168/textbook",
+  "source_commit": "0b8208742d31df7fc3d53a0cd94fdd4e04f8d47e",
+  "terms": [
+    {
+      "term": "ACK",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "TCP packet with ACK flag set, that indicates data has been received.",
+      "zh": "ACK",
+      "policy": "keep"
+    },
+    {
+      "term": "ARP",
+      "aliases": [
+        "Address Resolution Protocol"
+      ],
+      "type": "acronym",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Address Resolution Protocol. The protocol that allows devices to map MAC addresses to IP addresses. A device will send out (broadcast) an ARP Request message, to find out the MAC address corresponding to the IP Address. The device that is being queried will respond (unicast) with an ARP Response message. Mappings between MAC addresses and IP addresses are stored in the ARP table, which serves as a cache. Entries in the ARP table will time out (soft state).",
+      "zh": "ARP",
+      "policy": "keep"
+    },
+    {
+      "term": "Autonomous System",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "A network or set of networks that are all managed and supervised by a single entity or organization. A single ISP is often a single AS; however, some ISPs partition their network into multiple ASes. Each AS is assigned a number, which is used in BGP to identify paths.",
+      "zh": "自治系统",
+      "policy": "translate"
+    },
+    {
+      "term": "AXE",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "A proposed alternative to STP, where loops are prevented without the need for a spanning tree (by using duplicate suppression instead). Source of some of the finest poetry the world has ever seen.",
+      "zh": "AXE",
+      "policy": "keep"
+    },
+    {
+      "term": "Bad things that can happen to packets",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Lost, corrupted, reordered, delayed, duplicated.",
+      "zh": "数据包可能遭遇的问题",
+      "policy": "translate"
+    },
+    {
+      "term": "Bandwidth-Delay Product",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "This is the quantity (bandwidth)*(propagation delay) which represents the number of bits needed to “fill the pipe” (i.e., the number of bits that would have been sent but not yet received if the sender was sending at the bandwidth of the link).",
+      "zh": "带宽-延迟积",
+      "policy": "translate"
+    },
+    {
+      "term": "Bellman Ford Equation",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Equation that says your shortest distance to a destination is the minimum of your cost to a neighbour plus that neighbour’s distance to the link, for all neighbours. Or, more concretely, Node u’s cost to a given destination v is then: d(u,v) = min(nbrs w) [c(u,w) + d(w,v)]",
+      "zh": "贝尔曼-福特方程",
+      "policy": "translate"
+    },
+    {
+      "term": "Best Effort",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "On-demand delivery where the system provides no performance guarantees other than the system will try its best.",
+      "zh": "尽力而为",
+      "policy": "translate"
+    },
+    {
+      "term": "Border Router",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Routers that are connected to routers in another network.",
+      "zh": "边界路由器",
+      "policy": "translate"
+    },
+    {
+      "term": "Checksum",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "This is used to detect corruption, and is a number computed over some portion of the packet (which depends on which protocol).",
+      "zh": "校验和",
+      "policy": "translate"
+    },
+    {
+      "term": "CIDR",
+      "aliases": [
+        "Classless Interdomain Routing"
+      ],
+      "type": "acronym",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Short for Classless Interdomain Routing. Couples IP address with a network mask to determine which bits are the network bits. Far more flexible than the original IP addressing scheme, or classful addressing.",
+      "zh": "CIDR",
+      "policy": "keep"
+    },
+    {
+      "term": "Circuit Switching",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Method of data transfer in which an end system reserves BW along a path - sets up a circuit - for communication. No need for packets.",
+      "zh": "电路交换",
+      "policy": "translate"
+    },
+    {
+      "term": "Classful Addressing",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "A scheme for determining the network and host bits of an IP address. There are three classes (that we deal with): Class A addresses start with 0, and use the first 8 bits to identify the network. The last 24 bits identify the host. Class B addresses start with 10, and use the first 16 bits to identify the network. The last 16 bits identify the host. Class C addresses start with 110, and use the first 24 bits to identify the network. The last 8 bits identify the host.”",
+      "zh": "分类地址分配",
+      "policy": "translate"
+    },
+    {
+      "term": "Control Plane",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "This refers to the network mechanisms used to compute routing tables and other forwarding information.",
+      "zh": "控制平面",
+      "policy": "translate"
+    },
+    {
+      "term": "Convergence",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "We say that an algorithm has converged once all parties have up-to-date information and, barring a change in the topology of the network, all subsequent “updates” sent and received don’t affect the routing state.",
+      "zh": "收敛",
+      "policy": "translate"
+    },
+    {
+      "term": "Core/Backbone Router",
+      "aliases": [
+        "Core",
+        "Backbone Router"
+      ],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Routers that are connected to other internal routers.",
+      "zh": "核心/骨干路由器",
+      "policy": "translate"
+    },
+    {
+      "term": "Cost Table",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Data structure on routers that contains the set of costs to all neighbors.",
+      "zh": "成本表",
+      "policy": "translate"
+    },
+    {
+      "term": "Count-to-Infinity Problem",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The name for a certain type of routing loop that can occur due to the asynchronous nature of information propogation using Distance Vector. Usually caused by a link going down, a router, originally using a broken path to a certain destination, believes their neighbour has a valid path to said destination and adopts this path without knowing that it contains as subset of its original broken path. Both neighbours repeatedly receive updates from each other, adopting this broken path.",
+      "zh": "无穷计数问题",
+      "policy": "translate"
+    },
+    {
+      "term": "Cumulative ACK",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "ACK means “I have received all packets (or bytes) up until this one”.",
+      "zh": "累积确认",
+      "policy": "translate"
+    },
+    {
+      "term": "Data Plane",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "This refers to the network mechanisms used to forward data.",
+      "zh": "数据平面",
+      "policy": "translate"
+    },
+    {
+      "term": "Datacenters",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Massive collections of machines.",
+      "zh": "数据中心",
+      "policy": "translate"
+    },
+    {
+      "term": "David Clark",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The unsung hero of the Internet. He was the chief architect and authored the end-to-end principle.",
+      "zh": "David Clark",
+      "policy": "keep"
+    },
+    {
+      "term": "Dead End",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "When a packet arrives at a router or switch but the forwarding decision does not yield an outgoing port, forcing the packet to be dropped.",
+      "zh": "死胡同",
+      "policy": "translate"
+    },
+    {
+      "term": "Destination-Based Routing",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Routing that only depends on the destination. Paths from two difference sources to same destination must coincide once they overlap.",
+      "zh": "基于目的地的路由",
+      "policy": "translate"
+    },
+    {
+      "term": "DHCP",
+      "aliases": [
+        "Dynamic Host Configuration Protocol"
+      ],
+      "type": "acronym",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Dynamic Host Configuration Protocol. The protocol that provides a host with its IP address upon connecting to a network. When a host connects to a new network, it sends a DHCP Discovery message to notify the DHCP server(s) that it needs an IP address. The server sends an Offer message, containing an offered IP address, a subnet mask, the IP address of the first-hop router, and a lease time. The host will send a Request , corresponding to the offer it would like to accept. The server responds with an Acknowledgement/Acceptance message. All DHCP messages are broadcasted.",
+      "zh": "DHCP",
+      "policy": "keep"
+    },
+    {
+      "term": "Distance Vector Routing",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Distance vector routing is a scalable and distributed routing algorithm in which each router keeps a “vector” of distances as well the next-hop router to each destination. Each node floods its vector shortest distances to its neighbors and upon receiving a vector each router uses Bellman-Ford to update its own vector.",
+      "zh": "距离向量路由",
+      "policy": "translate"
+    },
+    {
+      "term": "DNS",
+      "aliases": [
+        "Domain Name Service"
+      ],
+      "type": "acronym",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Domain Name Service, a system which associates names with addresses and is commonly used to look up the address of a host given a name.",
+      "zh": "DNS",
+      "policy": "keep"
+    },
+    {
+      "term": "Dotted-quad notation",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "A notation that writes down IPv4 addresses as 4 numbers, one number per byte. For example, 12.34.158.5",
+      "zh": "点分四段表示法",
+      "policy": "translate"
+    },
+    {
+      "term": "Duplicate ACKs",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "A stream of cumulative ACKs that acknowledge the same received data multiple times: a sign of an isolated packet loss, because these additional ACKs show that data is still being received.",
+      "zh": "重复确认",
+      "policy": "translate"
+    },
+    {
+      "term": "Edge Router",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Routers to which end hosts are attached.",
+      "zh": "边缘路由器",
+      "policy": "translate"
+    },
+    {
+      "term": "End to End Principle",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Helps determine whether or not something should be implemented in the network, or only in the end hosts. This class presented three interpretations: Only-if-necessary : If a function can be implemented by the hosts, don’t implement it in the network. Only-if-sufficient : Only implement a function at this level if it can be completely implemented at this level and you can relieve burden from the hosts. Only-if-useful : Implement a function in the network if it can improve the performance of the funciton without burdening applications that don’t require it.",
+      "zh": "端到端原则",
+      "policy": "translate"
+    },
+    {
+      "term": "Enterprises",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Companies and universities.",
+      "zh": "企业",
+      "policy": "translate"
+    },
+    {
+      "term": "Fate Sharing",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Store state in the entities that rely on that state, such that that entity will not be affected by other failures.",
+      "zh": "命运共享",
+      "policy": "translate"
+    },
+    {
+      "term": "First-hop router",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The router that a host sends a packet to when it wants to send that packet to a destination outside its L2 network.",
+      "zh": "第一跳路由器",
+      "policy": "translate"
+    },
+    {
+      "term": "Flooding",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "In this class, we use flooding to refer to the act of sending a packet out all ports (excepting the incoming port) in a single switch.",
+      "zh": "泛洪",
+      "policy": "translate"
+    },
+    {
+      "term": "Flow",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "A stream of packets between two processes.",
+      "zh": "流量",
+      "policy": "translate"
+    },
+    {
+      "term": "Forwarding",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Sending a packet towards its destination. This is done by reading the address from the packet’s header, searching the routing state for the correct output port, and sending the packet out that port. This is a local process within a router, done in the data plane, and it must be done quickly.",
+      "zh": "转发",
+      "policy": "translate"
+    },
+    {
+      "term": "Forwarding Entry",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "An entry in the forwarding table that maps an address or set of addresses to an outgoing port.",
+      "zh": "转发条目",
+      "policy": "translate"
+    },
+    {
+      "term": "Forwarding Table",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "A table the router computes for itself to guide its forwarding decisions. The forwarding table is computer using the information in the peer and cost tables.",
+      "zh": "转发表",
+      "policy": "translate"
+    },
+    {
+      "term": "Fragmentation",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Dividing a packet into smaller packets to fit the maximum transmission unit (MTU) of a link.",
+      "zh": "分片",
+      "policy": "translate"
+    },
+    {
+      "term": "Full-information ACK",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "An ACK that describes all data received so far, and can take the form “I have received all packets up until this one, plus these additional ones”.",
+      "zh": "全信息确认",
+      "policy": "translate"
+    },
+    {
+      "term": "Hard State",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Systems in “hard state” do not time out their information – they assume once they have been given some knowledge, it remains true and valid until explicitly told otherwise.",
+      "zh": "硬状态",
+      "policy": "translate"
+    },
+    {
+      "term": "Host bits",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The part of the IP address that identifies the host inside its network.",
+      "zh": "主机位",
+      "policy": "translate"
+    },
+    {
+      "term": "Host/End System",
+      "aliases": [
+        "Host",
+        "End System"
+      ],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "End-points of a network. These entities are responsible for the generation of data packets that are then routed across the network.",
+      "zh": "主机/终端系统",
+      "policy": "translate"
+    },
+    {
+      "term": "Individual ACK",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "An ACK that means “I received this single, specific packet”.",
+      "zh": "单个确认",
+      "policy": "translate"
+    },
+    {
+      "term": "Internet",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The core network infrastructure that links all connected computing devices.",
+      "zh": "互联网",
+      "policy": "translate"
+    },
+    {
+      "term": "IP Address",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The addressing scheme used in layer 3.",
+      "zh": "IP地址",
+      "policy": "translate"
+    },
+    {
+      "term": "IPv4",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Version 4 of the IP protocol.",
+      "zh": "IPv4",
+      "policy": "keep"
+    },
+    {
+      "term": "ISP",
+      "aliases": [
+        "Internet Service Provider",
+        "ISP Network"
+      ],
+      "type": "acronym",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "A network of packet switches and communication links providing network access to end systems.",
+      "zh": "ISP",
+      "policy": "keep"
+    },
+    {
+      "term": "LAN",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Local area network, an L2 network that spans a small geographical area, for example a house.",
+      "zh": "LAN",
+      "policy": "keep"
+    },
+    {
+      "term": "Layering",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Generally, layering is splitting a complex system into separate levels that build upon/depend on each other. In the Internet context, this refers to a specific set of layers (physical = L1, datalink = L2, internetworking = L3, transport = L4) that only interact with the layers directly above or below.",
+      "zh": "分层",
+      "policy": "translate"
+    },
+    {
+      "term": "Layers",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Application (Network support for apps). 4: Transport (Reliable/Unreliable end-to-end delivery). 3: Network (Global best-effort delivery). 2: Datalink (local best-effort delivery). 1: Physical (bits being transmitted over some medium).",
+      "zh": "层次",
+      "policy": "translate"
+    },
+    {
+      "term": "Learning Switches",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Typically used at L2 in combination with the spanning tree protocol. Learning switches maintain a forwarding table mapping destination to output link. They learn from the “source” field of a packet. When a packet comes in, the switch checks if the destination is in it’s table. If it is, it forwards the packet down that link. If it isn’t, it floods the packet.",
+      "zh": "学习交换机",
+      "policy": "translate"
+    },
+    {
+      "term": "Linecard",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Piece of hardware (in a router) that receives/sends packets. They update various fields (checksum, TTL, etc.) and select outgoing port.",
+      "zh": "线路卡",
+      "policy": "translate"
+    },
+    {
+      "term": "Link",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The physical pieces of infrastructure that connects routers.",
+      "zh": "链路",
+      "policy": "translate"
+    },
+    {
+      "term": "Link-State Routing",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "In Link-State routing, each router sends (using a protocol-specific broadcast mechanism) its link state to all other routers in the network. This way, every router learns the entire network graph. Then, every router computes the least-cost paths from themselves to all other nodes using any valid algorithm (for example, Dijkstra’s).",
+      "zh": "链路状态路由",
+      "policy": "translate"
+    },
+    {
+      "term": "Loop",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "When a packet cycles around the same set of nodes forever.",
+      "zh": "环路",
+      "policy": "translate"
+    },
+    {
+      "term": "LPM",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Longest-prefix-match: When an IP Address matches multiple prefixes, select the longest match (Think of traversing the prefix tree until the address ‘falls off’).",
+      "zh": "LPM",
+      "policy": "keep"
+    },
+    {
+      "term": "MAC Address",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Used for L2 routing, a MAC Address is a 48 bit number burned into the network interface of hosts and routers. The MAC address is encoded in the physical hardware stored in Read-Only memory, making it a permanent identifier.",
+      "zh": "MAC地址",
+      "policy": "translate"
+    },
+    {
+      "term": "MTU",
+      "aliases": [
+        "Maximum Transmission Unit"
+      ],
+      "type": "acronym",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The largest number of bits a link can transfer as a single unit, the largest packet size that can be sent across a link.",
+      "zh": "MTU",
+      "policy": "keep"
+    },
+    {
+      "term": "Modularity",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Decomposing a problem into tasks or abstractions. Leads to the design principles of layering.",
+      "zh": "模块化",
+      "policy": "translate"
+    },
+    {
+      "term": "Multihoming",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Connecting one host to multiple, disparate networks, so that if one parent network goes offline, the host is still accessible. Prevents aggregation.",
+      "zh": "多宿主",
+      "policy": "translate"
+    },
+    {
+      "term": "NACK",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "“Non-acknowledgement” message – “I did not receive this data [that I was expecting to]”.",
+      "zh": "NACK",
+      "policy": "keep"
+    },
+    {
+      "term": "Network",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "When used informally, this refers to a system composing of end systems, routers/switches, and links that is able to transfer data between hosts (e.g. Berkeley’s campus network). When used formally, it refers to a set of network elements that share the same network address in IPv4, and is often used synonymously with subnet.",
+      "zh": "网络",
+      "policy": "translate"
+    },
+    {
+      "term": "Network Address",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The component of an IP address that refers to the network (or subnet), rather than the host.",
+      "zh": "网络地址",
+      "policy": "translate"
+    },
+    {
+      "term": "Network bits",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The part of the IP address that identifies the network the host is on.",
+      "zh": "网络位",
+      "policy": "translate"
+    },
+    {
+      "term": "Network mask",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "An IP-address-like string of bits used to identify the network portion of an IP Address. Made up of some set number of 1s (one per network address bit), followed by all 0s.",
+      "zh": "网络掩码",
+      "policy": "translate"
+    },
+    {
+      "term": "Network Name",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The name of a host (Something human-friendly).",
+      "zh": "网络名称",
+      "policy": "translate"
+    },
+    {
+      "term": "Network Stack",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The networking software on the host, it replicates some functionality found at the routers and also adds additional functionality (e.g. Sockets, TCP header, etc).",
+      "zh": "网络栈",
+      "policy": "translate"
+    },
+    {
+      "term": "Packet",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Bags of bits. Consists of: Header with meaningful information for network and network stack to make decisions. Body containing a payload. Ex. A file, imagine, an application header, etc.",
+      "zh": "数据包",
+      "policy": "translate"
+    },
+    {
+      "term": "Packet Switching",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Method of data transfer in which data is segmented into packets and routers/switches service each packet they receive independently by inspecting its header.",
+      "zh": "分组交换",
+      "policy": "translate"
+    },
+    {
+      "term": "Path Vector Routing",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Similar to distance vector routing, but when advertising to neighbors, instead of sending them your shortest distance, you send them your paths to destinations.",
+      "zh": "路径向量路由",
+      "policy": "translate"
+    },
+    {
+      "term": "Payload",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Data carried in packet.",
+      "zh": "有效载荷",
+      "policy": "translate"
+    },
+    {
+      "term": "Peer Table",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Data structure on routers that contains copies of the information each of the router’s “peers” or “neighbours” sent them.",
+      "zh": "对等表",
+      "policy": "translate"
+    },
+    {
+      "term": "Poison Reverse",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Method attempting to mitigate the count to infinity problem by not advertising the ability to reach a destination (i.e. advertising a distance of infinity) to a neighbour you use on the path to said destination. For example, router A creates a temporary copy of its vector to send to router C that advertises a distance of infinity for all destinations in which router A uses link AC.",
+      "zh": "毒性逆转",
+      "policy": "translate"
+    },
+    {
+      "term": "Port (Logical)",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "A number that an OS assigns to a socket that is used to identify the socket.",
+      "zh": "逻辑端口",
+      "policy": "translate"
+    },
+    {
+      "term": "Port (Router)",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The physical port which connects a router to another router through a link.",
+      "zh": "路由器端口",
+      "policy": "translate"
+    },
+    {
+      "term": "Prefix Aggregation",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Combining routing table entries into one entry by using a common prefix (i.e. combining 101 and 100 to 10*).",
+      "zh": "前缀聚合",
+      "policy": "translate"
+    },
+    {
+      "term": "Prefix Tree",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Binary tree that represents matching bits in IP address lookup (how the lookup table is traversed).",
+      "zh": "前缀树",
+      "policy": "translate"
+    },
+    {
+      "term": "Reliability",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Two interpretations: 1) The network recovers from failures quickly, allowing two, non-partitioned endpoints to communicate. 2) Network failures do not interfere with endpoint semantics.",
+      "zh": "可靠性",
+      "policy": "translate"
+    },
+    {
+      "term": "Reliable Delivery",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Building a reliable transport service on top of best-effort delivery.",
+      "zh": "可靠交付",
+      "policy": "translate"
+    },
+    {
+      "term": "Reliable Transport",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "A transport mechanism is “reliable” if and only if (a) it resends all dropped or corrupted packets, and (b) it attempts to make progress.",
+      "zh": "可靠传输",
+      "policy": "translate"
+    },
+    {
+      "term": "Resource Accountability",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The ability to know who is using what resources (bandwidth) so that you can hold them accountable to it. A failure in Internet architecture.",
+      "zh": "资源问责",
+      "policy": "translate"
+    },
+    {
+      "term": "Robustness",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "As long as the network is not partitioned, two hosts should be able to communicate enventually, AND failures should never interfere with application semantics.",
+      "zh": "健壮性",
+      "policy": "translate"
+    },
+    {
+      "term": "Route Aggregation",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Instead of having one forwarding entry per host, have one entry per set of hosts with the same prefix that all go out the same port.",
+      "zh": "路由聚合",
+      "policy": "translate"
+    },
+    {
+      "term": "Route Poisoning",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Procedure to mitigate network inconsistencies that says when a link goes down between A and B, router B should advertise to all its neighbours that it no longer has a link to router A (i.e. B advertises a distance of infinity), in order to signify that it can no longer reach A.",
+      "zh": "路由毒化",
+      "policy": "translate"
+    },
+    {
+      "term": "Routing",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Guiding packets from source to destination (can be done in many ways - see link-state, distance vector, spanning tree, etc). This is inherently a global process, so it must scale. This is done in the control plane, and may be done slowly.",
+      "zh": "路由",
+      "policy": "translate"
+    },
+    {
+      "term": "Routing Table",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "This is similar to the Forwarding Table, but can refer to all the information a router (including from other peers) rather than just the best forwarding entries.",
+      "zh": "路由表",
+      "policy": "translate"
+    },
+    {
+      "term": "Slash notation",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Notation for taking about a subnet. Looks like 1.2.0.0/10 where the first 10 bits of 1.2.0.0 are the subnet prefix.",
+      "zh": "斜线表示法",
+      "policy": "translate"
+    },
+    {
+      "term": "Sliding window",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "A finite number of un-acked packets allowed to be in flight (for efficiency purposes) before we stop sending more.",
+      "zh": "滑动窗口",
+      "policy": "translate"
+    },
+    {
+      "term": "Socket",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "An OS mechanism used to connect a process to the networking stack.",
+      "zh": "套接字",
+      "policy": "translate"
+    },
+    {
+      "term": "Soft State",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "The concept of allowing your stored knowledge to “time out”, under the assumption that it may have changed/no longer be valid/etc. Systems that operate under soft state will periodically “forget” what they know and need to “re-learn” it – by requesting the information again, waiting for new messages and information, etc. DHCP offers having a ‘lease time’, cached ARP entries timing out, and the periodic messages in Distance-Vector Routing are all examples of soft-state.",
+      "zh": "软状态",
+      "policy": "translate"
+    },
+    {
+      "term": "Spanning Tree Protocol",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "A distributed protocol in which switches send messages of the format (Y, d, X) from node X proposing Y as the root and advertising a distance of d to Y. This protocol identifies the node with the lowest ID and builds a spanning tree with that node as the root.",
+      "zh": "生成树协议",
+      "policy": "translate"
+    },
+    {
+      "term": "Split Horizon",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Split horizon provides the same functionality as poison reverse, but expresses the information differently. Split Horizon is used in the context of full updates, and the router does not advertise any route to destination X to the neighbor it uses to reach destination X.",
+      "zh": "水平分割",
+      "policy": "translate"
+    },
+    {
+      "term": "Statistical Multiplexing",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "Summing the maximum rate of flows is greater than combining the flows and finding the maximum.",
+      "zh": "统计复用",
+      "policy": "translate"
+    },
+    {
+      "term": "Subnet",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "In this class we use this term to refer to a portion of a network that is connected by L2 and shares the same network address.",
+      "zh": "子网",
+      "policy": "translate"
+    },
+    {
+      "term": "TTL",
+      "aliases": [
+        "Time to Live",
+        "In IP"
+      ],
+      "type": "acronym",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "In IP, this refers to the number of hops a packet can travel before being dropped, which is useful in preventing loops. More generally, TTL refers to the time until something expires (such as a cached entry).",
+      "zh": "TTL",
+      "policy": "keep"
+    },
+    {
+      "term": "Valid Routing State",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "A routing state is valid if an only if there are no loops and no deadends (assuming no packet replication). If there is packet replication, then this changes to saying at least one replica does not hit a deadend.",
+      "zh": "有效路由状态",
+      "policy": "translate"
+    },
+    {
+      "term": "WAN",
+      "aliases": [],
+      "type": "term",
+      "source": "glossary.md",
+      "tier": "A",
+      "definition": "This can refer to any L3 network (i.e., not just a local area network), or to networks that span large geographic distances (i.e., not a datacenter).",
+      "zh": "WAN",
+      "policy": "keep"
+    },
+    {
+      "term": "Design Paradigms",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/architecture.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "设计范式",
+      "policy": "translate"
+    },
+    {
+      "term": "Narrow Waist",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/architecture.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "窄腰",
+      "policy": "translate"
+    },
+    {
+      "term": "Demultiplexing",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/architecture.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "解复用",
+      "policy": "translate"
+    },
+    {
+      "term": "End-to-End Principle",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/architecture.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "端到端原则",
+      "policy": "translate"
+    },
+    {
+      "term": "Why Do We Need Headers?",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/headers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "为什么需要首部?",
+      "policy": "translate"
+    },
+    {
+      "term": "Headers are Standardized",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/headers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "首部是标准化的",
+      "policy": "translate"
+    },
+    {
+      "term": "What Should a Header Contain?",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/headers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "首部应包含什么?",
+      "policy": "translate"
+    },
+    {
+      "term": "Multiple Headers",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/headers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "多个首部",
+      "policy": "translate"
+    },
+    {
+      "term": "Addressing and Naming",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/headers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "寻址与命名",
+      "policy": "translate"
+    },
+    {
+      "term": "Layers at Hosts and Routers",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/headers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "主机和路由器的层次",
+      "policy": "translate"
+    },
+    {
+      "term": "Multiple Headers at Hosts and Routers: Analogy",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/headers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "主机和路由器的多个首部：类比",
+      "policy": "translate"
+    },
+    {
+      "term": "Multiple Headers at Hosts and Routers",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/headers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "主机和路由器的多个首部",
+      "policy": "translate"
+    },
+    {
+      "term": "What is the Internet?",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/intro.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "什么是互联网?",
+      "policy": "translate"
+    },
+    {
+      "term": "Why is the Internet Interesting?",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/intro.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "为什么互联网有趣?",
+      "policy": "translate"
+    },
+    {
+      "term": "The Internet is Federated",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/intro.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "互联网是联邦化的",
+      "policy": "translate"
+    },
+    {
+      "term": "The Internet is Scalable",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/intro.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "互联网是可扩展的",
+      "policy": "translate"
+    },
+    {
+      "term": "Protocols",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/intro.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "协议",
+      "policy": "translate"
+    },
+    {
+      "term": "Layer 1: Physical Layer",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/layers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "第一层：物理层",
+      "policy": "translate"
+    },
+    {
+      "term": "Layer 2: Link Layer",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/layers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "第二层：链路层",
+      "policy": "translate"
+    },
+    {
+      "term": "Layer 3: Internet Layer",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/layers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "第三层：互联网层",
+      "policy": "translate"
+    },
+    {
+      "term": "Network of Networks",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/layers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "网络的网络",
+      "policy": "translate"
+    },
+    {
+      "term": "Layers of Abstraction",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/layers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "抽象层",
+      "policy": "translate"
+    },
+    {
+      "term": "Layer 3: Best-Effort Service Model",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/layers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "第三层：尽力而为服务模型",
+      "policy": "translate"
+    },
+    {
+      "term": "Layer 3: Packets Abstraction",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/layers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "第三层：数据包抽象",
+      "policy": "translate"
+    },
+    {
+      "term": "Layer 4: Transport",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/layers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "第四层：传输",
+      "policy": "translate"
+    },
+    {
+      "term": "Layer 7: Application",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/layers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "第七层：应用",
+      "policy": "translate"
+    },
+    {
+      "term": "packets",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/layers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "数据包",
+      "policy": "translate"
+    },
+    {
+      "term": "end hosts",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/layers.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "端主机",
+      "policy": "translate"
+    },
+    {
+      "term": "Properties of Links",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "链路属性",
+      "policy": "translate"
+    },
+    {
+      "term": "Timing Diagram",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "时序图",
+      "policy": "translate"
+    },
+    {
+      "term": "Packet Delay",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "数据包延迟",
+      "policy": "translate"
+    },
+    {
+      "term": "Bandwidth and Propagation Delay Tradeoffs",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "带宽与传播延迟的权衡",
+      "policy": "translate"
+    },
+    {
+      "term": "Pipe Diagram",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "管道图",
+      "policy": "translate"
+    },
+    {
+      "term": "Overloaded Links",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "过载链路",
+      "policy": "translate"
+    },
+    {
+      "term": "Sharing Resources: Statistical Multiplexing",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/sharing-resources.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "资源共享：统计复用",
+      "policy": "translate"
+    },
+    {
+      "term": "Sharing Resources: Circuit Switching vs. Packet Switching",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/sharing-resources.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "资源共享：电路交换 vs. 分组交换",
+      "policy": "translate"
+    },
+    {
+      "term": "Circuit Switching vs. Packet Switching Trade-offs",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/sharing-resources.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "电路交换与分组交换的权衡",
+      "policy": "translate"
+    },
+    {
+      "term": "Circuit Switching vs. Packet Switching In Practice",
+      "aliases": [],
+      "type": "term",
+      "source": "intro/sharing-resources.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "实践中的电路交换与分组交换",
+      "policy": "translate"
+    },
+    {
+      "term": "Scaling Routing",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由可扩展性",
+      "policy": "translate"
+    },
+    {
+      "term": "IP Addressing",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IP 编址",
+      "policy": "translate"
+    },
+    {
+      "term": "Hierarchical Addressing",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "分层编址",
+      "policy": "translate"
+    },
+    {
+      "term": "Default Routes",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "默认路由",
+      "policy": "translate"
+    },
+    {
+      "term": "Assigning Hierarchical IP Addresses: Early Internet",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "分配分层 IP 地址：早期互联网",
+      "policy": "translate"
+    },
+    {
+      "term": "Assigning Hierarchical IP Addresses: Classful Addressing",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "分配分层 IP 地址：分类地址分配",
+      "policy": "translate"
+    },
+    {
+      "term": "Assigning Hierarchical IP Addresses: CIDR",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "分配分层 IP 地址：CIDR",
+      "policy": "translate"
+    },
+    {
+      "term": "Multi-Layered Hierarchical Assignment",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "多层分层地址分配",
+      "policy": "translate"
+    },
+    {
+      "term": "Writing IP Addresses",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IP 地址表示法",
+      "policy": "translate"
+    },
+    {
+      "term": "Aggregating Routes with CIDR",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "使用 CIDR 聚合路由",
+      "policy": "translate"
+    },
+    {
+      "term": "Multi-Homing",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "多宿主",
+      "policy": "translate"
+    },
+    {
+      "term": "Brief History of IPv6",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IPv6简史",
+      "policy": "translate"
+    },
+    {
+      "term": "IPv6 Address Notation",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IPv6地址表示法",
+      "policy": "translate"
+    },
+    {
+      "term": "default route",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "默认路由",
+      "policy": "translate"
+    },
+    {
+      "term": "Inter-Domain Routing",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "域间路由",
+      "policy": "translate"
+    },
+    {
+      "term": "Defining Autonomous Systems",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "定义自治系统",
+      "policy": "translate"
+    },
+    {
+      "term": "Brief History of Autonomous Systems",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "自治系统简史",
+      "policy": "translate"
+    },
+    {
+      "term": "Types of ASes",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "自治系统的类型",
+      "policy": "translate"
+    },
+    {
+      "term": "Inter-Domain Topology Is Defined by Business Relationships",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "域间拓扑由商业关系定义",
+      "policy": "translate"
+    },
+    {
+      "term": "AS Graph with Business Relationships",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "带商业关系的自治系统图",
+      "policy": "translate"
+    },
+    {
+      "term": "AS Graphs are Acyclic",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "自治系统图是无环的",
+      "policy": "translate"
+    },
+    {
+      "term": "Provider Hierarchy and Tier 1 ASes",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "提供商层级与一级自治系统",
+      "policy": "translate"
+    },
+    {
+      "term": "Policy-Based Routing",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "基于策略的路由",
+      "policy": "translate"
+    },
+    {
+      "term": "Gao-Rexford Rules for Routing Policies",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "Gao-Rexford 路由策略规则",
+      "policy": "translate"
+    },
+    {
+      "term": "Examples of Gao-Rexford Rules",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "Gao-Rexford 规则示例",
+      "policy": "translate"
+    },
+    {
+      "term": "Routes are Valley-Free",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由是谷自由的",
+      "policy": "translate"
+    },
+    {
+      "term": "ASes Want Autonomy and Privacy",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "AS 希望自治与隐私",
+      "policy": "translate"
+    },
+    {
+      "term": "Gao-Rexford rules",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "Gao-Rexford 规则",
+      "policy": "translate"
+    },
+    {
+      "term": "IANA",
+      "aliases": [
+        "Internet Assigned Numbers Authority"
+      ],
+      "type": "acronym",
+      "source": "routing/autonomous-systems.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IANA",
+      "policy": "keep"
+    },
+    {
+      "term": "Border and Interior Routers",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/bgp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "边界与内部路由器",
+      "policy": "translate"
+    },
+    {
+      "term": "External and Internal BGP Sessions",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/bgp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "外部与内部BGP会话",
+      "policy": "translate"
+    },
+    {
+      "term": "Multiple Links Between ASes: Hot Potato Routing",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/bgp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "多个AS间链路：热土豆路由",
+      "policy": "translate"
+    },
+    {
+      "term": "Multiple Links Between Routers: MED",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/bgp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "多个路由器间链路：MED",
+      "policy": "translate"
+    },
+    {
+      "term": "Import Policy Priority",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/bgp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "导入策略优先级",
+      "policy": "translate"
+    },
+    {
+      "term": "BGP Message Types and Route Attributes",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/bgp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "BGP消息类型与路由属性",
+      "policy": "translate"
+    },
+    {
+      "term": "Issues with BGP",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/bgp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "BGP问题",
+      "policy": "translate"
+    },
+    {
+      "term": "MED",
+      "aliases": [
+        "Multi-Exit Discriminator"
+      ],
+      "type": "acronym",
+      "source": "routing/bgp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "MED",
+      "policy": "keep"
+    },
+    {
+      "term": "Brief History of BGP",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/bgp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "BGP简史",
+      "policy": "translate"
+    },
+    {
+      "term": "BGP is based on Distance-Vector",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/bgp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "BGP基于距离向量",
+      "policy": "translate"
+    },
+    {
+      "term": "Policy-Based Importing and Exporting",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/bgp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "基于策略的导入与导出",
+      "policy": "translate"
+    },
+    {
+      "term": "Implementing Gao-Rexford Rules",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/bgp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "实施 Gao-Rexford 规则",
+      "policy": "translate"
+    },
+    {
+      "term": "Modification: BGP Aggregates Destinations",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/bgp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "修改：BGP聚合目的地",
+      "policy": "translate"
+    },
+    {
+      "term": "Modification: Path-Vector Protocol",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/bgp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "修改：路径向量协议",
+      "policy": "translate"
+    },
+    {
+      "term": "Stub ASes Use Default Routes",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/bgp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "桩 AS 使用默认路由",
+      "policy": "translate"
+    },
+    {
+      "term": "BGP",
+      "aliases": [
+        "Border Gateway Protocol"
+      ],
+      "type": "acronym",
+      "source": "routing/bgp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "BGP",
+      "policy": "keep"
+    },
+    {
+      "term": "Algorithm Sketch",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "算法概要",
+      "policy": "translate"
+    },
+    {
+      "term": "Direction of Announcements and Messages",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "公告与消息的方向",
+      "policy": "translate"
+    },
+    {
+      "term": "Rule 1: Bellman-Ford Updates",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "规则1：贝尔曼-福特更新",
+      "policy": "translate"
+    },
+    {
+      "term": "Rule 1: Distributed Bellman-Ford Algorithm",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "规则1：分布式贝尔曼-福特算法",
+      "policy": "translate"
+    },
+    {
+      "term": "Bellman-Ford Demo",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "贝尔曼-福特演示",
+      "policy": "translate"
+    },
+    {
+      "term": "Rule 2: Updates From Next-Hop",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "规则2：从下一跳获取更新",
+      "policy": "translate"
+    },
+    {
+      "term": "Rule 3: Resending",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "规则3：重传",
+      "policy": "translate"
+    },
+    {
+      "term": "Rule 4: Expiring",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "规则4：过期",
+      "policy": "translate"
+    },
+    {
+      "term": "Rule 5: Poisoning Expired Routes",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "规则5：毒化过期路由",
+      "policy": "translate"
+    },
+    {
+      "term": "Rule 6A: Split Horizon",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "规则6A：水平分割",
+      "policy": "translate"
+    },
+    {
+      "term": "Rule 6B: Poison Reverse",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "规则6B：毒性逆转",
+      "policy": "translate"
+    },
+    {
+      "term": "Rule 7: Count to Infinity",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "规则7：无穷计数",
+      "policy": "translate"
+    },
+    {
+      "term": "Eventful Updates",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "事件驱动更新",
+      "policy": "translate"
+    },
+    {
+      "term": "time to live (TTL)",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "生存时间（TTL）",
+      "policy": "translate"
+    },
+    {
+      "term": "RIP",
+      "aliases": [
+        "Routing Information Protocol"
+      ],
+      "type": "acronym",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "RIP",
+      "policy": "keep"
+    },
+    {
+      "term": "R2",
+      "aliases": [
+        "The router making the announcement"
+      ],
+      "type": "acronym",
+      "source": "routing/distance-vector.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "R2",
+      "policy": "keep"
+    },
+    {
+      "term": "What is Routing?",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/intro.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由是什么？",
+      "policy": "translate"
+    },
+    {
+      "term": "Inter-Domain and Intra-Domain Routing",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/intro.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "域间路由与域内路由",
+      "policy": "translate"
+    },
+    {
+      "term": "IP Header Design Goals",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/ip-header.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IP首部设计目标",
+      "policy": "translate"
+    },
+    {
+      "term": "IP Header Fields",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/ip-header.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IP首部字段",
+      "policy": "translate"
+    },
+    {
+      "term": "IP Error Handling",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/ip-header.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IP错误处理",
+      "policy": "translate"
+    },
+    {
+      "term": "IPv6 Header Changes",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/ip-header.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IPv6首部变化",
+      "policy": "translate"
+    },
+    {
+      "term": "IP Header Security",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/ip-header.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IP首部安全",
+      "policy": "translate"
+    },
+    {
+      "term": "DSCP",
+      "aliases": [
+        "Differentiated Services Code Point"
+      ],
+      "type": "acronym",
+      "source": "routing/ip-header.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DSCP",
+      "policy": "keep"
+    },
+    {
+      "term": "ECN",
+      "aliases": [
+        "Explicit Congestion Notification"
+      ],
+      "type": "acronym",
+      "source": "routing/ip-header.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "ECN",
+      "policy": "keep"
+    },
+    {
+      "term": "Introduction to Link-State Protocols",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/link-state.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "链路状态协议简介",
+      "policy": "translate"
+    },
+    {
+      "term": "Link-State Overview",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/link-state.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "链路状态概览",
+      "policy": "translate"
+    },
+    {
+      "term": "Computing Paths",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/link-state.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路径计算",
+      "policy": "translate"
+    },
+    {
+      "term": "Learning About Graph Topology",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/link-state.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "学习网络拓扑结构",
+      "policy": "translate"
+    },
+    {
+      "term": "Avoiding Infinite Flooding",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/link-state.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "避免无限泛洪",
+      "policy": "translate"
+    },
+    {
+      "term": "Link-State vs. Distance-Vector",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/link-state.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "链路状态 vs. 距离向量",
+      "policy": "translate"
+    },
+    {
+      "term": "Modeling the Network as a Graph",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "将网络建模为图",
+      "policy": "translate"
+    },
+    {
+      "term": "Full Mesh Network Topology",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "全网状网络拓扑",
+      "policy": "translate"
+    },
+    {
+      "term": "Single-Link Network Topology",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "单链路网络拓扑",
+      "policy": "translate"
+    },
+    {
+      "term": "Routers and Hosts",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由器和主机",
+      "policy": "translate"
+    },
+    {
+      "term": "Network Topologies with Routers",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "带路由器的网络拓扑",
+      "policy": "translate"
+    },
+    {
+      "term": "End Hosts in Routing",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由中的终端主机",
+      "policy": "translate"
+    },
+    {
+      "term": "Addressing",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "寻址",
+      "policy": "translate"
+    },
+    {
+      "term": "Network Topologies Change",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "网络拓扑变化",
+      "policy": "translate"
+    },
+    {
+      "term": "Routing Protocols are Distributed",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由协议是分布式的",
+      "policy": "translate"
+    },
+    {
+      "term": "Links are Best-Effort",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "链路是尽力而为的",
+      "policy": "translate"
+    },
+    {
+      "term": "What Do Routers Do?",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/router.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由器做什么？",
+      "policy": "translate"
+    },
+    {
+      "term": "Where Are Routers?",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/router.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由器在哪里？",
+      "policy": "translate"
+    },
+    {
+      "term": "Router Sizes and Capacities",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/router.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由器尺寸与容量",
+      "policy": "translate"
+    },
+    {
+      "term": "Data, Control, Management Planes",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/router.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "数据平面、控制平面、管理平面",
+      "policy": "translate"
+    },
+    {
+      "term": "What's Inside a Router?",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/router.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由器内部是什么？",
+      "policy": "translate"
+    },
+    {
+      "term": "Types of Packets",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/router.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "数据包类型",
+      "policy": "translate"
+    },
+    {
+      "term": "Scaling Routers",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/router.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由器的扩展",
+      "policy": "translate"
+    },
+    {
+      "term": "Linecard Functionality",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/router.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "线路卡功能",
+      "policy": "translate"
+    },
+    {
+      "term": "Packet Queuing",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/router.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "分组排队",
+      "policy": "translate"
+    },
+    {
+      "term": "Efficient Forwarding Table Lookup",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/router.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "高效转发表查找",
+      "policy": "translate"
+    },
+    {
+      "term": "Efficient Lookup with Tries",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/router.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "基于Trie的高效查找",
+      "policy": "translate"
+    },
+    {
+      "term": "Bad Routing Strategies",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/solutions.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "不良路由策略",
+      "policy": "translate"
+    },
+    {
+      "term": "Forwarding Tables",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/solutions.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "转发表",
+      "policy": "translate"
+    },
+    {
+      "term": "Destination-Based Forwarding",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/solutions.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "基于目的地的转发",
+      "policy": "translate"
+    },
+    {
+      "term": "Routing vs. Forwarding",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/solutions.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由与转发",
+      "policy": "translate"
+    },
+    {
+      "term": "Routing State Validity is Global",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/solutions.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由状态有效性是全局的",
+      "policy": "translate"
+    },
+    {
+      "term": "Routing State Validity Definition",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/solutions.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由状态有效性的定义",
+      "policy": "translate"
+    },
+    {
+      "term": "Directed Delivery Trees",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/solutions.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "定向交付树",
+      "policy": "translate"
+    },
+    {
+      "term": "Verifying Routing State Validity",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/solutions.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "验证路由状态有效性",
+      "policy": "translate"
+    },
+    {
+      "term": "Least-Cost Routing",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/solutions.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "最小代价路由",
+      "policy": "translate"
+    },
+    {
+      "term": "Static Routing",
+      "aliases": [],
+      "type": "term",
+      "source": "routing/solutions.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "静态路由",
+      "policy": "translate"
+    },
+    {
+      "term": "Host-Based Algorithm Sketch",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "基于主机的算法草图",
+      "policy": "translate"
+    },
+    {
+      "term": "Detecting Congestion",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "拥塞检测",
+      "policy": "translate"
+    },
+    {
+      "term": "Discovering Initial Rate",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "初始速率发现",
+      "policy": "translate"
+    },
+    {
+      "term": "Adjustments: Reacting to Congestion",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "调整：应对拥塞",
+      "policy": "translate"
+    },
+    {
+      "term": "Adjustments: Model",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "调整：模型",
+      "policy": "translate"
+    },
+    {
+      "term": "Adjustments: AIAD Dynamics",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "调整：AIAD动态",
+      "policy": "translate"
+    },
+    {
+      "term": "Adjustments: MIMD Dynamics",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "调整：MIMD动态",
+      "policy": "translate"
+    },
+    {
+      "term": "Adjustments: MIAD Dynamics",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "调整：MIAD动态",
+      "policy": "translate"
+    },
+    {
+      "term": "Adjustments: AIMD Dynamics",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "调整：AIMD动态",
+      "policy": "translate"
+    },
+    {
+      "term": "Recap: TCP Windows",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "回顾：TCP窗口",
+      "policy": "translate"
+    },
+    {
+      "term": "Windows and Rates",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "窗口与速率",
+      "policy": "translate"
+    },
+    {
+      "term": "Event-Driven Updates",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "事件驱动更新",
+      "policy": "translate"
+    },
+    {
+      "term": "Event-Driven Slow Start",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "事件驱动慢启动",
+      "policy": "translate"
+    },
+    {
+      "term": "Implementing Additive Increasing",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "实现加法增长",
+      "policy": "translate"
+    },
+    {
+      "term": "Implementing Multiplicative Decrease",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "实现乘法减少",
+      "policy": "translate"
+    },
+    {
+      "term": "TCP Sawtooth",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "TCP锯齿",
+      "policy": "translate"
+    },
+    {
+      "term": "Fast Recovery: Running Example",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "快速恢复：运行示例",
+      "policy": "translate"
+    },
+    {
+      "term": "Fast Recovery: The Problem",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "快速恢复：问题",
+      "policy": "translate"
+    },
+    {
+      "term": "Fast Recovery: The Idea",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "快速恢复：思路",
+      "policy": "translate"
+    },
+    {
+      "term": "Fast Recovery: The Solution",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "快速恢复：解决方案",
+      "policy": "translate"
+    },
+    {
+      "term": "Fast Recovery: Implementation",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "快速恢复：实现",
+      "policy": "translate"
+    },
+    {
+      "term": "TCP State Machine",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "TCP状态机",
+      "policy": "translate"
+    },
+    {
+      "term": "TCP Congestion Control Variants",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "TCP拥塞控制变体",
+      "policy": "translate"
+    },
+    {
+      "term": "MSS",
+      "aliases": [
+        "Maximum Segment Size"
+      ],
+      "type": "acronym",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "MSS",
+      "policy": "keep"
+    },
+    {
+      "term": "BSD",
+      "aliases": [
+        "Berkeley Software Distribution"
+      ],
+      "type": "acronym",
+      "source": "transport/cc-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "BSD",
+      "policy": "keep"
+    },
+    {
+      "term": "Confusing Corruption and Congestion",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-issues.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "混淆损坏与拥塞",
+      "policy": "translate"
+    },
+    {
+      "term": "Short Connections",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-issues.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "短连接",
+      "policy": "translate"
+    },
+    {
+      "term": "TCP Fills Up Queues",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-issues.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "TCP填满队列",
+      "policy": "translate"
+    },
+    {
+      "term": "Cheating",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-issues.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "作弊",
+      "policy": "translate"
+    },
+    {
+      "term": "Congestion Control and Reliability are Intertwined",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-issues.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "拥塞控制与可靠性相互交织",
+      "policy": "translate"
+    },
+    {
+      "term": "Congestion is Harmful",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-principles.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "拥塞是有害的",
+      "policy": "translate"
+    },
+    {
+      "term": "Brief History of Congestion",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-principles.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "拥塞的简史",
+      "policy": "translate"
+    },
+    {
+      "term": "Why is Congestion Control Hard?",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-principles.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "为什么拥塞控制很难？",
+      "policy": "translate"
+    },
+    {
+      "term": "Goals for a Good Congestion Control Algorithm",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-principles.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "良好拥塞控制算法的目标",
+      "policy": "translate"
+    },
+    {
+      "term": "Design Space of Solutions",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/cc-principles.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "解决方案的设计空间",
+      "policy": "translate"
+    },
+    {
+      "term": "Reliability Abstraction and Goals",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/reliability.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "可靠性抽象与目标",
+      "policy": "translate"
+    },
+    {
+      "term": "Transport Layer Goals",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/reliability.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "传输层目标",
+      "policy": "translate"
+    },
+    {
+      "term": "Demultiplexing with Ports",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/reliability.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "基于端口的解复用",
+      "policy": "translate"
+    },
+    {
+      "term": "Bytestream Abstraction",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/reliability.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "字节流抽象",
+      "policy": "translate"
+    },
+    {
+      "term": "UDP and Datagrams",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/reliability.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "UDP 与数据报",
+      "policy": "translate"
+    },
+    {
+      "term": "Other Reliability Designs",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/reliability.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "其他可靠性设计",
+      "policy": "translate"
+    },
+    {
+      "term": "Congestion Control with Routers",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/router-based-cc.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由器辅助的拥塞控制",
+      "policy": "translate"
+    },
+    {
+      "term": "Enforcing Fair Queuing",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/router-based-cc.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "实施公平队列",
+      "policy": "translate"
+    },
+    {
+      "term": "Fair Queuing in Practice",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/router-based-cc.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "实际中的公平队列",
+      "policy": "translate"
+    },
+    {
+      "term": "Router-Assisted Congestion Control",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/router-based-cc.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由器辅助的拥塞控制",
+      "policy": "translate"
+    },
+    {
+      "term": "Reliably Delivering a Single Packet",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "可靠地交付单个数据包",
+      "policy": "translate"
+    },
+    {
+      "term": "Reliably Delivering Multiple Packets",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "可靠地交付多个数据包",
+      "policy": "translate"
+    },
+    {
+      "term": "Window-Based Algorithms",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "基于窗口的算法",
+      "policy": "translate"
+    },
+    {
+      "term": "Window Size: Filling the Pipe",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "窗口大小：填满管道",
+      "policy": "translate"
+    },
+    {
+      "term": "Window Size: Flow Control",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "窗口大小：流量控制",
+      "policy": "translate"
+    },
+    {
+      "term": "Window Size: Congestion Control",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "窗口大小：拥塞控制",
+      "policy": "translate"
+    },
+    {
+      "term": "Smarter Acknowledgments",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "更智能的确认",
+      "policy": "translate"
+    },
+    {
+      "term": "Detecting Loss Early",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "早期检测丢失",
+      "policy": "translate"
+    },
+    {
+      "term": "sequence number",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-design.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "序列号",
+      "policy": "translate"
+    },
+    {
+      "term": "TCP Segments",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "TCP 数据段",
+      "policy": "translate"
+    },
+    {
+      "term": "Sequence Numbers",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "序列号",
+      "policy": "translate"
+    },
+    {
+      "term": "TCP State",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "TCP 状态",
+      "policy": "translate"
+    },
+    {
+      "term": "TCP is Full Duplex",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "TCP 是全双工",
+      "policy": "translate"
+    },
+    {
+      "term": "TCP Handshake",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "TCP 三次握手",
+      "policy": "translate"
+    },
+    {
+      "term": "Ending Connections",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "结束连接",
+      "policy": "translate"
+    },
+    {
+      "term": "Piggybacking",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "捎带",
+      "policy": "translate"
+    },
+    {
+      "term": "Detecting Loss and Re-Sending Data",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "检测丢失并重传数据",
+      "policy": "translate"
+    },
+    {
+      "term": "TCP Header",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/tcp-implementation.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "TCP 首部",
+      "policy": "translate"
+    },
+    {
+      "term": "Modeling Assumptions",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/throughput-model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "建模假设",
+      "policy": "translate"
+    },
+    {
+      "term": "Throughput in Terms of Window Size",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/throughput-model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "基于窗口大小的吞吐量",
+      "policy": "translate"
+    },
+    {
+      "term": "Throughput in Terms of Loss Rate",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/throughput-model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "基于丢包率的吞吐量",
+      "policy": "translate"
+    },
+    {
+      "term": "Implications of Equation",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/throughput-model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "方程的含义",
+      "policy": "translate"
+    },
+    {
+      "term": "Rate-Based Congestion Control",
+      "aliases": [],
+      "type": "term",
+      "source": "transport/throughput-model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "基于速率的拥塞控制",
+      "policy": "translate"
+    },
+    {
+      "term": "What is DNS For?",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DNS 是做什么的？",
+      "policy": "translate"
+    },
+    {
+      "term": "Brief History of DNS",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DNS 简史",
+      "policy": "translate"
+    },
+    {
+      "term": "DNS Design Goals",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DNS 设计目标",
+      "policy": "translate"
+    },
+    {
+      "term": "Name servers",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "名称服务器",
+      "policy": "translate"
+    },
+    {
+      "term": "Name server hierarchy",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "名称服务器层级",
+      "policy": "translate"
+    },
+    {
+      "term": "DNS Lookup (Conceptual)",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DNS 查询（概念性）",
+      "policy": "translate"
+    },
+    {
+      "term": "Stub Resolvers and Recursive Resolvers",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "Stub 解析器与递归解析器",
+      "policy": "translate"
+    },
+    {
+      "term": "Redundancy",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "冗余",
+      "policy": "translate"
+    },
+    {
+      "term": "DNS APIs",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DNS 接口",
+      "policy": "translate"
+    },
+    {
+      "term": "DNS uses UDP, Not TCP",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DNS 使用 UDP，而非 TCP",
+      "policy": "translate"
+    },
+    {
+      "term": "DNS Message Format",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DNS消息格式",
+      "policy": "translate"
+    },
+    {
+      "term": "DNS Lookup (Implementation)",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DNS查找（实现）",
+      "policy": "translate"
+    },
+    {
+      "term": "DNS Authority Hierarchy",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DNS权威层级",
+      "policy": "translate"
+    },
+    {
+      "term": "DNS Zones in Practice",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DNS区域在实际中的应用",
+      "policy": "translate"
+    },
+    {
+      "term": "Root Server Availability with Anycast",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "根服务器可用性与任意播",
+      "policy": "translate"
+    },
+    {
+      "term": "DNS for Email",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DNS用于邮件",
+      "policy": "translate"
+    },
+    {
+      "term": "DNS for Load Balancing",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/dns.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DNS用于负载均衡",
+      "policy": "translate"
+    },
+    {
+      "term": "Brief History of HTTP",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/http.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "HTTP简史",
+      "policy": "translate"
+    },
+    {
+      "term": "HTTP Basics",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/http.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "HTTP基础",
+      "policy": "translate"
+    },
+    {
+      "term": "HTTP Requests",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/http.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "HTTP请求",
+      "policy": "translate"
+    },
+    {
+      "term": "HTTP Responses",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/http.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "HTTP响应",
+      "policy": "translate"
+    },
+    {
+      "term": "HTTP Headers",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/http.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "HTTP首部",
+      "policy": "translate"
+    },
+    {
+      "term": "HTTP Examples",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/http.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "HTTP示例",
+      "policy": "translate"
+    },
+    {
+      "term": "Speeding Up HTTP with Pipelining",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/http.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "通过流水线加速HTTP",
+      "policy": "translate"
+    },
+    {
+      "term": "Speeding Up HTTP with Caching: Types",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/http.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "通过缓存加速HTTP：类型",
+      "policy": "translate"
+    },
+    {
+      "term": "Speeding Up HTTP with Caching: Benefits and Drawbacks",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/http.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "通过缓存加速 HTTP：利弊分析",
+      "policy": "translate"
+    },
+    {
+      "term": "Speeding Up HTTP with Caching: Implementation",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/http.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "通过缓存加速 HTTP：实现",
+      "policy": "translate"
+    },
+    {
+      "term": "Content Delivery Networks (CDNs)",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/http.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "内容分发网络（CDNs）",
+      "policy": "translate"
+    },
+    {
+      "term": "CDN Deployment",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/http.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "CDN 部署",
+      "policy": "translate"
+    },
+    {
+      "term": "Directing Clients to Caches",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/http.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "引导客户端至缓存",
+      "policy": "translate"
+    },
+    {
+      "term": "Newer HTTP Versions",
+      "aliases": [],
+      "type": "term",
+      "source": "applications/http.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "新版本 HTTP",
+      "policy": "translate"
+    },
+    {
+      "term": "Connecting Layers 2 and 3",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/arp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "连接第二层与第三层",
+      "policy": "translate"
+    },
+    {
+      "term": "ARP: Address Resolution Protocol",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/arp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "ARP：地址解析协议",
+      "policy": "translate"
+    },
+    {
+      "term": "Connecting ARP and Forwarding Tables",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/arp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "连接 ARP 表与转发表",
+      "policy": "translate"
+    },
+    {
+      "term": "Neighbor Discovery in IPv6",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/arp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IPv6 邻居发现",
+      "policy": "translate"
+    },
+    {
+      "term": "Joining Networks",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/dhcp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "加入网络",
+      "policy": "translate"
+    },
+    {
+      "term": "DHCP: Dynamic Host Configuration Protocol",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/dhcp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DHCP：动态主机配置协议",
+      "policy": "translate"
+    },
+    {
+      "term": "DHCP Servers",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/dhcp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DHCP 服务器",
+      "policy": "translate"
+    },
+    {
+      "term": "DHCP Implementation",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/dhcp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DHCP 实现",
+      "policy": "translate"
+    },
+    {
+      "term": "Autoconfiguration in IPv6",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/dhcp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IPv6 自动配置",
+      "policy": "translate"
+    },
+    {
+      "term": "SLAAC",
+      "aliases": [
+        "Stateless Address Autoconfiguration"
+      ],
+      "type": "acronym",
+      "source": "end-to-end/dhcp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "SLAAC",
+      "policy": "keep"
+    },
+    {
+      "term": "Motivation",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/end-to-end.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "动机",
+      "policy": "translate"
+    },
+    {
+      "term": "Step 1: DHCP",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/end-to-end.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "步骤1：DHCP",
+      "policy": "translate"
+    },
+    {
+      "term": "Step 2: Find Router at Layer 2",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/end-to-end.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "Step 2: 查找二层路由器",
+      "policy": "translate"
+    },
+    {
+      "term": "Step 3: DNS Lookup",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/end-to-end.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "Step 3: DNS 查询",
+      "policy": "translate"
+    },
+    {
+      "term": "Step 4: Connect to Website",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/end-to-end.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "Step 4: 连接到网站",
+      "policy": "translate"
+    },
+    {
+      "term": "Sockets",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/end-to-end.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "套接字",
+      "policy": "translate"
+    },
+    {
+      "term": "Layers in the OS",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/end-to-end.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "操作系统中的层次",
+      "policy": "translate"
+    },
+    {
+      "term": "Viewing Packets",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/end-to-end.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "查看数据包",
+      "policy": "translate"
+    },
+    {
+      "term": "Revisiting Layering",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/end-to-end.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "重新审视分层",
+      "policy": "translate"
+    },
+    {
+      "term": "NIC",
+      "aliases": [
+        "Network Interface Card"
+      ],
+      "type": "acronym",
+      "source": "end-to-end/end-to-end.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "NIC",
+      "policy": "keep"
+    },
+    {
+      "term": "Local Networks",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/ethernet.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "局域网",
+      "policy": "translate"
+    },
+    {
+      "term": "Connecting Local Hosts",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/ethernet.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "连接本地主机",
+      "policy": "translate"
+    },
+    {
+      "term": "Communicating over Shared Media: Coordinated Approaches",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/ethernet.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "在共享介质上通信：协调式方法",
+      "policy": "translate"
+    },
+    {
+      "term": "Communicating over Shared Media: Random Access Approaches",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/ethernet.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "在共享介质上通信：随机访问方法",
+      "policy": "translate"
+    },
+    {
+      "term": "Brief History of Layer 2: ALOHANet",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/ethernet.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "第二层简史：ALOHANet",
+      "policy": "translate"
+    },
+    {
+      "term": "LAN Communication: MAC Addresses",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/ethernet.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "局域网通信：MAC 地址",
+      "policy": "translate"
+    },
+    {
+      "term": "LAN Communication Types, Ethernet Packet Structure",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/ethernet.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "局域网通信类型，以太网帧结构",
+      "policy": "translate"
+    },
+    {
+      "term": "Ethernet Packet Structure",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/ethernet.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "以太网帧结构",
+      "policy": "translate"
+    },
+    {
+      "term": "Layer 2 Networks with Ethernet",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/ethernet.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "以太网局域网",
+      "policy": "translate"
+    },
+    {
+      "term": "CSMA",
+      "aliases": [
+        "Carrier Sense Multiple Access"
+      ],
+      "type": "acronym",
+      "source": "end-to-end/ethernet.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "CSMA",
+      "policy": "keep"
+    },
+    {
+      "term": "Layer 2 Network Topology",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/l2-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "第二层网络拓扑",
+      "policy": "translate"
+    },
+    {
+      "term": "Forwarding with Flooding",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/l2-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "泛洪转发",
+      "policy": "translate"
+    },
+    {
+      "term": "STP Motivation: Loops",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/l2-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "STP动因：环路",
+      "policy": "translate"
+    },
+    {
+      "term": "STP: Electing a Root",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/l2-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "STP：选举根桥",
+      "policy": "translate"
+    },
+    {
+      "term": "STP: Port States",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/l2-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "STP：端口状态",
+      "policy": "translate"
+    },
+    {
+      "term": "STP: Disabling Links",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/l2-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "STP：禁用链路",
+      "policy": "translate"
+    },
+    {
+      "term": "STP: Designated Ports",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/l2-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "STP：指定端口",
+      "policy": "translate"
+    },
+    {
+      "term": "STP: BPDU Exchanges",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/l2-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "STP：BPDU交换",
+      "policy": "translate"
+    },
+    {
+      "term": "STP: BPDU Exchanges Example",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/l2-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "STP：BPDU交换示例",
+      "policy": "translate"
+    },
+    {
+      "term": "STP",
+      "aliases": [
+        "Spanning Tree Protocol"
+      ],
+      "type": "acronym",
+      "source": "end-to-end/l2-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "STP",
+      "policy": "keep"
+    },
+    {
+      "term": "R1",
+      "aliases": [
+        "The advertised root"
+      ],
+      "type": "acronym",
+      "source": "end-to-end/l2-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "R1",
+      "policy": "keep"
+    },
+    {
+      "term": "Motivation: IPv4 Address Exhaustion",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/nat.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "动因：IPv4地址耗尽",
+      "policy": "translate"
+    },
+    {
+      "term": "NAT: Conceptual",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/nat.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "NAT：概念性",
+      "policy": "translate"
+    },
+    {
+      "term": "Rewriting Client Port Numbers",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/nat.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "重写客户端端口号",
+      "policy": "translate"
+    },
+    {
+      "term": "NAT: Implementation",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/nat.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "NAT：实现",
+      "policy": "translate"
+    },
+    {
+      "term": "Where is NAT Used?",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/nat.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "NAT 用于何处？",
+      "policy": "translate"
+    },
+    {
+      "term": "Inbound Connections",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/nat.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "入站连接",
+      "policy": "translate"
+    },
+    {
+      "term": "Security Implications of NAT",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/nat.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "NAT 的安全影响",
+      "policy": "translate"
+    },
+    {
+      "term": "PAT",
+      "aliases": [
+        "Port Address Translation"
+      ],
+      "type": "acronym",
+      "source": "end-to-end/nat.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "PAT",
+      "policy": "keep"
+    },
+    {
+      "term": "CGNAT",
+      "aliases": [
+        "NAT called Carrier Grade NAT"
+      ],
+      "type": "acronym",
+      "source": "end-to-end/nat.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "CGNAT",
+      "policy": "keep"
+    },
+    {
+      "term": "Secure Bytestreams",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/tls.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "安全字节流",
+      "policy": "translate"
+    },
+    {
+      "term": "TLS Handshake",
+      "aliases": [],
+      "type": "term",
+      "source": "end-to-end/tls.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "TLS 握手",
+      "policy": "translate"
+    },
+    {
+      "term": "TLS",
+      "aliases": [
+        "Transport Layer Security"
+      ],
+      "type": "acronym",
+      "source": "end-to-end/tls.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "TLS",
+      "policy": "keep"
+    },
+    {
+      "term": "Why are Datacenters Different?",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/datacenter-addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "为什么数据中心不同？",
+      "policy": "translate"
+    },
+    {
+      "term": "Topology-Aware Addressing",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/datacenter-addressing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "拓扑感知寻址",
+      "policy": "translate"
+    },
+    {
+      "term": "DCTCP: Feedback from Routers",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/datacenter-cc.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DCTCP：路由器反馈",
+      "policy": "translate"
+    },
+    {
+      "term": "pFabric: Packet Priorities",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/datacenter-cc.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "pFabric：数据包优先级",
+      "policy": "translate"
+    },
+    {
+      "term": "Equal Cost Multi-Path (ECMP) Routing",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/datacenter-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "等价多路径（ECMP）路由",
+      "policy": "translate"
+    },
+    {
+      "term": "Multi-Path Distance-Vector Protocols",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/datacenter-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "多路径距离向量协议",
+      "policy": "translate"
+    },
+    {
+      "term": "Multi-Path Link-State Protocols",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/datacenter-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "多路径链路状态协议",
+      "policy": "translate"
+    },
+    {
+      "term": "ECMP",
+      "aliases": [
+        "Equal Cost Multi-Path"
+      ],
+      "type": "acronym",
+      "source": "datacenter/datacenter-routing.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "ECMP",
+      "policy": "keep"
+    },
+    {
+      "term": "What is Host Networking?",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/host-networking.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "主机网络是什么？",
+      "policy": "translate"
+    },
+    {
+      "term": "Optimization: Shared Memory in User Space",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/host-networking.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "优化：用户空间共享内存",
+      "policy": "translate"
+    },
+    {
+      "term": "Optimization: Offloading to NIC",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/host-networking.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "优化：卸载至网卡",
+      "policy": "translate"
+    },
+    {
+      "term": "Brief History of Offloading: Epoch 0",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/host-networking.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "卸载历史：纪元0",
+      "policy": "translate"
+    },
+    {
+      "term": "Brief History of Offloading: Epoch 1",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/host-networking.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "卸载历史：纪元1",
+      "policy": "translate"
+    },
+    {
+      "term": "Brief History of Offloading: Epoch 2",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/host-networking.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "卸载历史：纪元2",
+      "policy": "translate"
+    },
+    {
+      "term": "Brief History of Offloading: Epoch 3",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/host-networking.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "卸载历史：纪元3",
+      "policy": "translate"
+    },
+    {
+      "term": "RDMA: Remote Direct Memory Access",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/host-networking.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "RDMA",
+      "policy": "keep"
+    },
+    {
+      "term": "RDMA Example",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/host-networking.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "RDMA 示例",
+      "policy": "translate"
+    },
+    {
+      "term": "RDMA Pros, Cons, Applications",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/host-networking.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "RDMA 优势、劣势、应用",
+      "policy": "translate"
+    },
+    {
+      "term": "Implementing RDMA",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/host-networking.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "实现 RDMA",
+      "policy": "translate"
+    },
+    {
+      "term": "CQE",
+      "aliases": [
+        "Completion Queue Element"
+      ],
+      "type": "acronym",
+      "source": "datacenter/host-networking.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "CQE",
+      "policy": "keep"
+    },
+    {
+      "term": "Why Software-Defined Networking?",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "为何采用软件定义网络？",
+      "policy": "translate"
+    },
+    {
+      "term": "Brief History of Software-Defined Networking",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "软件定义网络历史",
+      "policy": "translate"
+    },
+    {
+      "term": "Routers are Vertically Integrated and Standardized",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路由器是垂直集成且标准化的",
+      "policy": "translate"
+    },
+    {
+      "term": "Innovating Routers",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "创新路由器",
+      "policy": "translate"
+    },
+    {
+      "term": "Radical Idea: Disaggregating Routers",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "激进想法：解耦路由器",
+      "policy": "translate"
+    },
+    {
+      "term": "OpenFlow API Format",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "OpenFlow API 格式",
+      "policy": "translate"
+    },
+    {
+      "term": "Benefits of a Flexible Control Plane",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "灵活控制平面的优势",
+      "policy": "translate"
+    },
+    {
+      "term": "Traffic Engineering",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "流量工程",
+      "policy": "translate"
+    },
+    {
+      "term": "Centralized Traffic Engineering and Globally Optimal Decisions",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "集中式流量工程与全局最优决策",
+      "policy": "translate"
+    },
+    {
+      "term": "SDN in Datacenter Overlay",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "SDN 在数据中心覆盖层",
+      "policy": "translate"
+    },
+    {
+      "term": "Benefits of SDN in Datacenter Overlay",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "SDN 在数据中心覆盖层的优势",
+      "policy": "translate"
+    },
+    {
+      "term": "SDN in Datacenter Underlay",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "SDN 在数据中心底层",
+      "policy": "translate"
+    },
+    {
+      "term": "SDN in Wide Area Networks",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "SDN 在广域网",
+      "policy": "translate"
+    },
+    {
+      "term": "Drawbacks of Centralized Control",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "集中控制的缺点",
+      "policy": "translate"
+    },
+    {
+      "term": "SDN in the Management and Data Plane",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "SDN 在管理平面和数据平面",
+      "policy": "translate"
+    },
+    {
+      "term": "ONF",
+      "aliases": [
+        "Open Networking Foundation"
+      ],
+      "type": "acronym",
+      "source": "datacenter/sdn.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "ONF",
+      "policy": "keep"
+    },
+    {
+      "term": "What is a Datacenter?",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/topology.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "什么是数据中心？",
+      "policy": "translate"
+    },
+    {
+      "term": "Why is the Datacenter Different?",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/topology.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "为什么数据中心不同？",
+      "policy": "translate"
+    },
+    {
+      "term": "Datacenter Traffic Patterns",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/topology.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "数据中心流量模式",
+      "policy": "translate"
+    },
+    {
+      "term": "Racks",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/topology.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "机架",
+      "policy": "translate"
+    },
+    {
+      "term": "Bisection Bandwidth",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/topology.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "二分带宽",
+      "policy": "translate"
+    },
+    {
+      "term": "Datacenter Topology",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/topology.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "数据中心拓扑",
+      "policy": "translate"
+    },
+    {
+      "term": "Clos Networks",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/topology.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "Clos 网络",
+      "policy": "translate"
+    },
+    {
+      "term": "Fat-Tree Clos Topology",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/topology.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "Fat-Tree Clos 结构",
+      "policy": "translate"
+    },
+    {
+      "term": "Real-World Topologies",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/topology.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "实际网络拓扑",
+      "policy": "translate"
+    },
+    {
+      "term": "Physical Datacenter Limitations",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/virtualization.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "物理数据中心限制",
+      "policy": "translate"
+    },
+    {
+      "term": "Virtualization",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/virtualization.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "虚拟化",
+      "policy": "translate"
+    },
+    {
+      "term": "Virtual Switches",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/virtualization.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "虚拟交换机",
+      "policy": "translate"
+    },
+    {
+      "term": "Underlay and Overlay Network",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/virtualization.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "底层网络与覆盖网络",
+      "policy": "translate"
+    },
+    {
+      "term": "Encapsulation",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/virtualization.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "封装",
+      "policy": "translate"
+    },
+    {
+      "term": "Forwarding Tables with Encapsulation",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/virtualization.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "带封装的转发表",
+      "policy": "translate"
+    },
+    {
+      "term": "Multi-Tenancy and Private Networks",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/virtualization.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "多租户与私有网络",
+      "policy": "translate"
+    },
+    {
+      "term": "Encapsulation For Multi-Tenancy",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/virtualization.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "多租户的封装",
+      "policy": "translate"
+    },
+    {
+      "term": "Stacking Encapsulations",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/virtualization.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "封装堆叠",
+      "policy": "translate"
+    },
+    {
+      "term": "underlay network",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/virtualization.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "底层网络",
+      "policy": "translate"
+    },
+    {
+      "term": "overlay network",
+      "aliases": [],
+      "type": "term",
+      "source": "datacenter/virtualization.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "覆盖网络",
+      "policy": "translate"
+    },
+    {
+      "term": "AWS",
+      "aliases": [
+        "Amazon Web Services"
+      ],
+      "type": "acronym",
+      "source": "datacenter/virtualization.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "AWS",
+      "policy": "keep"
+    },
+    {
+      "term": "GCP",
+      "aliases": [
+        "Google Cloud Platform"
+      ],
+      "type": "acronym",
+      "source": "datacenter/virtualization.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "GCP",
+      "policy": "keep"
+    },
+    {
+      "term": "CBT Definition",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/cbt.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "CBT 定义",
+      "policy": "translate"
+    },
+    {
+      "term": "Building CBTs",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/cbt.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "构建 CBT",
+      "policy": "translate"
+    },
+    {
+      "term": "Using CBTs",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/cbt.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "使用 CBT",
+      "policy": "translate"
+    },
+    {
+      "term": "Benefit: Better Scaling",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/cbt.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "优势：更好的扩展性",
+      "policy": "translate"
+    },
+    {
+      "term": "Efficiency Analysis",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/cbt.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "效率分析",
+      "policy": "translate"
+    },
+    {
+      "term": "Other CBT Pros and Cons",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/cbt.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "其他 CBT 的优缺点",
+      "policy": "translate"
+    },
+    {
+      "term": "CBT",
+      "aliases": [
+        "Core-Based Trees",
+        "Core-Based Tree"
+      ],
+      "type": "acronym",
+      "source": "beyond-client-server/cbt.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "CBT",
+      "policy": "keep"
+    },
+    {
+      "term": "Motivation: Implementing AllReduce",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/collective-implementations.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "动机：实现 AllReduce",
+      "policy": "translate"
+    },
+    {
+      "term": "Approach 1: Full Mesh",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/collective-implementations.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "方法一：全网状",
+      "policy": "translate"
+    },
+    {
+      "term": "Approach 2: Reduce at One Node",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/collective-implementations.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "方法二：在单节点归约",
+      "policy": "translate"
+    },
+    {
+      "term": "Approach 3: Tree-Based",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/collective-implementations.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "方法三：基于树的",
+      "policy": "translate"
+    },
+    {
+      "term": "Approach 4: Ring-Based (Naive)",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/collective-implementations.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "方法四：基于环的（朴素）",
+      "policy": "translate"
+    },
+    {
+      "term": "Approach 5: Ring-Based (Optimized)",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/collective-implementations.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "方法五：基于环的（优化）",
+      "policy": "translate"
+    },
+    {
+      "term": "Overlay and Underlay Topologies",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/collective-implementations.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "覆盖与底层拓扑",
+      "policy": "translate"
+    },
+    {
+      "term": "Motivation: AI Training",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/collective-operations.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "动机：AI 训练",
+      "policy": "translate"
+    },
+    {
+      "term": "Distributed Training",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/collective-operations.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "分布式训练",
+      "policy": "translate"
+    },
+    {
+      "term": "Distributed Training Infrastructure",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/collective-operations.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "分布式训练基础设施",
+      "policy": "translate"
+    },
+    {
+      "term": "Collective Communication: Definition",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/collective-operations.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "集体通信：定义",
+      "policy": "translate"
+    },
+    {
+      "term": "Duals",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/collective-operations.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "对偶",
+      "policy": "translate"
+    },
+    {
+      "term": "Compositing Operations",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/collective-operations.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "组合操作",
+      "policy": "translate"
+    },
+    {
+      "term": "Naive Algorithm: Flooding",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/dvmrp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "朴素算法：泛洪",
+      "policy": "translate"
+    },
+    {
+      "term": "Reverse Path Broadcasting (RPB)",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/dvmrp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "反向路径广播（RPB）",
+      "policy": "translate"
+    },
+    {
+      "term": "RPM: Learning Your Parent and Children",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/dvmrp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "RPM: 学习你的父节点和子节点",
+      "policy": "translate"
+    },
+    {
+      "term": "Reverse Path Multicasting (RPM): Pruning",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/dvmrp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "反向路径组播（RPM）：剪枝",
+      "policy": "translate"
+    },
+    {
+      "term": "Summary of DVMRP Rules",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/dvmrp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DVMRP规则总结",
+      "policy": "translate"
+    },
+    {
+      "term": "DVMRP Pros and Cons",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/dvmrp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DVMRP优缺点",
+      "policy": "translate"
+    },
+    {
+      "term": "RPB",
+      "aliases": [
+        "Reverse Path Broadcasting"
+      ],
+      "type": "acronym",
+      "source": "beyond-client-server/dvmrp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "RPB",
+      "policy": "keep"
+    },
+    {
+      "term": "RPM",
+      "aliases": [
+        "Reverse Path Multicasting"
+      ],
+      "type": "acronym",
+      "source": "beyond-client-server/dvmrp.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "RPM",
+      "policy": "keep"
+    },
+    {
+      "term": "Motivation: Multicast",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/intro.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "动机：组播",
+      "policy": "translate"
+    },
+    {
+      "term": "Multicast Definitions",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/intro.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "组播定义",
+      "policy": "translate"
+    },
+    {
+      "term": "IP vs. Overlay Multicast",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/intro.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IP组播 vs. 覆盖组播",
+      "policy": "translate"
+    },
+    {
+      "term": "Charging",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/ip-multicast-challenges.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "计费",
+      "policy": "translate"
+    },
+    {
+      "term": "Congestion Control",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/ip-multicast-challenges.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "拥塞控制",
+      "policy": "translate"
+    },
+    {
+      "term": "Security",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/ip-multicast-challenges.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "安全",
+      "policy": "translate"
+    },
+    {
+      "term": "IP Multicast in Practice",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/ip-multicast-challenges.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IP 组播在实践中的应用",
+      "policy": "translate"
+    },
+    {
+      "term": "Brief History of IP Multicast",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/ip-multicast-service-model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IP 组播简史",
+      "policy": "translate"
+    },
+    {
+      "term": "IP Multicast Service Model",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/ip-multicast-service-model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IP 组播服务模型",
+      "policy": "translate"
+    },
+    {
+      "term": "Implementing Multicast",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/ip-multicast-service-model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "组播实现",
+      "policy": "translate"
+    },
+    {
+      "term": "IGMP: Directly-Connected Hosts",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/ip-multicast-service-model.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "IGMP：直接连接的主机",
+      "policy": "translate"
+    },
+    {
+      "term": "Brief History of Overlay Multicast",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/overlay-multicast.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "覆盖组播简史",
+      "policy": "translate"
+    },
+    {
+      "term": "Overlay Multicast: Definition",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/overlay-multicast.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "覆盖组播：定义",
+      "policy": "translate"
+    },
+    {
+      "term": "Implementing Overlay Networks",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/overlay-multicast.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "实现覆盖网络",
+      "policy": "translate"
+    },
+    {
+      "term": "Benefits of Overlay Multicast",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/overlay-multicast.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "覆盖组播的优势",
+      "policy": "translate"
+    },
+    {
+      "term": "Overlay Multicast Performance",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/overlay-multicast.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "覆盖组播性能",
+      "policy": "translate"
+    },
+    {
+      "term": "Drawbacks of Overlay Multicast",
+      "aliases": [],
+      "type": "term",
+      "source": "beyond-client-server/overlay-multicast.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "覆盖组播的缺点",
+      "policy": "translate"
+    },
+    {
+      "term": "Why Study Cellular?",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "为何研究蜂窝网络？",
+      "policy": "translate"
+    },
+    {
+      "term": "Brief History of Cellular Networks",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "蜂窝网络简史",
+      "policy": "translate"
+    },
+    {
+      "term": "Cellular Standards",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "蜂窝标准",
+      "policy": "translate"
+    },
+    {
+      "term": "Key Challenge: Mobility",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "关键挑战：移动性",
+      "policy": "translate"
+    },
+    {
+      "term": "Infrastructure Components: Radio Towers",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "基础设施组件：无线电塔",
+      "policy": "translate"
+    },
+    {
+      "term": "Infrastructure Components: Cellular Core",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "基础设施组件：蜂窝核心网",
+      "policy": "translate"
+    },
+    {
+      "term": "High-Level Steps of Cellular Operation",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "蜂窝网络操作的高层步骤",
+      "policy": "translate"
+    },
+    {
+      "term": "Step 0: Registration",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "步骤0：注册",
+      "policy": "translate"
+    },
+    {
+      "term": "Step 1: Discovery",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "步骤1：发现",
+      "policy": "translate"
+    },
+    {
+      "term": "Step 2: Attachment",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "步骤2：附着",
+      "policy": "translate"
+    },
+    {
+      "term": "Step 3: Data Exchange",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "步骤3：数据交换",
+      "policy": "translate"
+    },
+    {
+      "term": "Step 4: Handover",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "步骤4：切换",
+      "policy": "translate"
+    },
+    {
+      "term": "Roaming",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "漫游",
+      "policy": "translate"
+    },
+    {
+      "term": "Additional Operations",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "其他操作",
+      "policy": "translate"
+    },
+    {
+      "term": "Cellular Network Design Reflections",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "蜂窝网络设计反思",
+      "policy": "translate"
+    },
+    {
+      "term": "RAN",
+      "aliases": [
+        "Radio Access Network"
+      ],
+      "type": "acronym",
+      "source": "wireless/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "RAN",
+      "policy": "keep"
+    },
+    {
+      "term": "Introduction to Wireless Technologies",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "无线技术简介",
+      "policy": "translate"
+    },
+    {
+      "term": "Difference: Wireless is a Shared Medium",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "差异：无线是共享介质",
+      "policy": "translate"
+    },
+    {
+      "term": "Encoding Data over Wireless Link",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "无线链路上的数据编码",
+      "policy": "translate"
+    },
+    {
+      "term": "Noise and Interference",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "噪声与干扰",
+      "policy": "translate"
+    },
+    {
+      "term": "Difference: Attenuation",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "差异：衰减",
+      "policy": "translate"
+    },
+    {
+      "term": "Free Space Model",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "自由空间模型",
+      "policy": "translate"
+    },
+    {
+      "term": "Link Budget",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "链路预算",
+      "policy": "translate"
+    },
+    {
+      "term": "Difference: Environments Change",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "差异：环境变化",
+      "policy": "translate"
+    },
+    {
+      "term": "Approximating Path Loss",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "路径损耗近似",
+      "policy": "translate"
+    },
+    {
+      "term": "Difference: Detecting Collisions",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "差异：碰撞检测",
+      "policy": "translate"
+    },
+    {
+      "term": "Problems with CSMA",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "CSMA 问题",
+      "policy": "translate"
+    },
+    {
+      "term": "MACA for Collision Avoidance",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "MACA 用于碰撞避免",
+      "policy": "translate"
+    },
+    {
+      "term": "MACAW Feature: ACK (For Reliability)",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "MACAW 特性：确认（用于可靠性）",
+      "policy": "translate"
+    },
+    {
+      "term": "MACAW Feature: Better Backoff (For Fairness)",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "MACAW 特性：更优退避（用于公平性）",
+      "policy": "translate"
+    },
+    {
+      "term": "MACAW Feature: DS (For Exposed Terminals)",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "MACAW 特性：DS（用于暴露终端）",
+      "policy": "translate"
+    },
+    {
+      "term": "MACAW Feature: DS (For Synchronization)",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "MACAW 特性：DS（用于同步）",
+      "policy": "translate"
+    },
+    {
+      "term": "MACAW Feature: RRTS (For Synchronization)",
+      "aliases": [],
+      "type": "term",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "MACAW 特性：RRTS（用于同步）",
+      "policy": "translate"
+    },
+    {
+      "term": "AM",
+      "aliases": [
+        "In amplitude modulation"
+      ],
+      "type": "acronym",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "AM",
+      "policy": "keep"
+    },
+    {
+      "term": "FM",
+      "aliases": [
+        "In frequency modulation"
+      ],
+      "type": "acronym",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "FM",
+      "policy": "keep"
+    },
+    {
+      "term": "RTS",
+      "aliases": [
+        "Request To Send"
+      ],
+      "type": "acronym",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "RTS",
+      "policy": "keep"
+    },
+    {
+      "term": "CTS",
+      "aliases": [
+        "Clear To Send"
+      ],
+      "type": "acronym",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "CTS",
+      "policy": "keep"
+    },
+    {
+      "term": "MILD",
+      "aliases": [
+        "Linear Decrease"
+      ],
+      "type": "acronym",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "MILD",
+      "policy": "keep"
+    },
+    {
+      "term": "DS",
+      "aliases": [
+        "Data Sending"
+      ],
+      "type": "acronym",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "DS",
+      "policy": "keep"
+    },
+    {
+      "term": "RRTS",
+      "aliases": [
+        "Request-for-RTS"
+      ],
+      "type": "acronym",
+      "source": "wireless/wireless-links.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "RRTS",
+      "policy": "keep"
+    },
+    {
+      "term": "This page has been moved.",
+      "aliases": [],
+      "type": "term",
+      "source": "special-topics/cellular.md",
+      "tier": "B",
+      "definition": "",
+      "zh": "该页面已移动。",
+      "policy": "translate"
+    },
+    {
+      "term": "Facebook",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "Facebook",
+      "policy": "keep"
+    },
+    {
+      "term": "YouTube",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "YouTube",
+      "policy": "keep"
+    },
+    {
+      "term": "internal traffic",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "内部流量",
+      "policy": "translate"
+    }
+  ]
+}

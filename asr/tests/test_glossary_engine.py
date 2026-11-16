@@ -425,16 +425,24 @@ def test_cli_fetch_then_extract(tmp_path, capsys):
     assert "extract 完成" in capsys.readouterr().out
 
 
-def test_cli_future_steps_raise(tmp_path):
+def test_cli_step_guards(tmp_path):
+    """M8 Phase 2 起 mine/match/compile 全部实现：缺输入显式报错
+   （compile 缺 candidates.tsv -> 提示先跑 match 完成审核点 1；
+    mine 缺 --video / match 缺 mine_candidates.json 同理）。"""
     _write_fake_plugin(tmp_path)
-    for step in ("mine", "match", "compile"):
-        with pytest.raises(NotImplementedError, match="M8"):
-            main([
-                "--course", "fake",
-                "--step", step,
-                "--plugins-root", str(tmp_path / "plugins"),
-                "--glossary-root", str(tmp_path / "glossary"),
-            ])
+    glossary_root = tmp_path / "glossary"
+    common = ["--course", "fake",
+              "--plugins-root", str(tmp_path / "plugins"),
+              "--glossary-root", str(glossary_root)]
+
+    with pytest.raises(FileNotFoundError, match="candidates.tsv"):
+        main(["--step", "compile", *common])
+
+    with pytest.raises(ValueError, match="--video"):
+        main(["--step", "mine", *common])
+
+    with pytest.raises(FileNotFoundError, match="mine_candidates.json"):
+        main(["--step", "match", *common])
 
 
 def test_cli_missing_course_clear_error(tmp_path):

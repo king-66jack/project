@@ -365,3 +365,13 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 语气词占比诊断 | 阈值硬编码 → **edits.filler_warn_ratio（R9；M3 仅告警不中断，不转移标点）** |
 | CPS 达标方式   | 切分硬约束达标 → **时长规整静音延展（封顶下条 start − min_gap 与 start + max_duration）；无空间时超限保留 + 警告，属已知限制（M5 实测，§9.4 第 6 条）** |
 | Term.policy 生命周期 | 恒枚举 → **term_pool（中间态）允许空串表示未定；glossary.json（运行期）由 validate_glossary 强制 keep\|translate。与 zh 的既有分层一致** |
+| ASR 候选挖掘 OOV | 大写/频次/n-gram + OOV 字典比对 → **OOV 本期不实现（M8 卡片批准的范围简化）：大写非句首 token / 大写多词 n-gram / 单大写字母段折叠三信号 + mining.min_freq 频次阈值覆盖；ASR 小写与低频文本漏挖由 candidates.tsv 人工审核兜底** |
+| 挖掘频次阈值 | 代码内定 → **config mining.min_freq = 3（R9，M8）** |
+| 挖掘频次信号 | 仅大写信号 → **casefold 全量计数（大小写无关，覆盖 ASR 小写转写）；mining.stopwords（config，R9）排除英文封闭类功能词防止人审表被虚词淹没；大写证据旁路 stoplist 交人审裁决（M8）** |
+| 形态/空格变体 | fuzzy ≥0.85 即自动 apply → **去空格+剥尾 s 形态键相等（networks/Network、data center/Datacenters）视为已命中不产纠错行——合法英文形态差异非 ASR 错误，运行期匹配器同规则禁止自动改写（M8）** |
+| LLM 端点与译名提案参数 | 代码内定 → **llm.base_url / llm.num_predict_zh = 1200 / llm.zh_batch_size = 15 入 config（R9，M8 译名提案）；提示词外置 templates/zh_proposal.md（R10 首建）；模板须以显式「术语批次（JSON）：」标记结尾注入 {{terms}}——缺失标记时模型自造术语列表并截断（M8 实测）** |
+| 运行期术语匹配范围 | §7.2 字面（A/B 自动 apply）→ **运行期自动 replace 收窄为 Tier A 且多词 surface；Tier B/C 与单词 surface 的 fuzzy 命中一律 glossary_ambiguous flag 走 §8.2 仲裁（accept → edit source=llm 过全部门）。依据：审核点 1 实测纠错候选 27/27 全为误报；单词 surface（"packed"≈"packets" 等 InDel 近邻）在无人工门下不可靠（M8 Phase 3）** |
+| 运行期自动改写守卫 | 仅 fuzz ≥ auto_apply_score → **追加 §6 同式 Levenshtein 归一距离 ≤ 1−auto_apply_score（fuzz 的 InDel 度量对功能词重合过宽，实测 "this network"≈"ISP Network" 0.87 触发误替换；与相似度门同式度量收紧自洽），且窗口去空格长度 ≥ min_fuzzy_term_len（"or"≈"Core" 短窗口纯噪声）（M8 Phase 3）** |
+| 运行期大小写差异 | casefold 匹配即替换（match.py 旧表述）→ **运行期 matched-no-op 不改写：显示文本是 ASR 原文切片（§9.5），大小写属 ASR 原文风格非错误（"the Router forwards" 类中句大写化即文本破坏）；翻译期 zh 命中走 casefold 不受影响；match.py 文档串同步澄清（M8 Phase 3）** |
+| glossary_ambiguous 产出方 | nlp_b 恒空占位 → **由 nlp_a 术语扫描产出并分区写回 flags.json（只替换本类、保留其余 4 类；sentence_id=None，定位靠 word_span）；nlp_b 重建 4 类时对称保留本类（M8 Phase 3）** |
+| 灰区 flag 密度 | 未预估 → **真实转写实测 240/1519 词（~16%），p50 分 0.69，绝大多数为功能词/中缀重合噪声（如 "can start"≈"TCP State"）；flag 为建议性产物不改文本，M10 仲裁按 evidence 分数排序优先处理高分项或批量拒绝（M8 Phase 3 实测观察，交 M10 消化）** |

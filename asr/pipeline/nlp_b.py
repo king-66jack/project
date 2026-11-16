@@ -36,7 +36,7 @@ flags（卡片 G，§8.1；每条 {"type", "sentence_id", "word_span" 闭区间,
   case_conflict   句首显示词 text[0].islower()（允许误报，LLM 仲裁）
   tiny_sentence   显示词数 <= nlp.tiny_sentence_words 且句文本以 . 结尾
   unmapped_region 句内含 match="fallback" 的词
-  glossary_ambiguous 恒为空列表（M8 实现）
+  glossary_ambiguous 由 nlp_a 术语匹配写入（M8 分区合并）；本步不产出该类，
 
 写回（卡片 F）：annotations.json 全量覆盖写回（Annotation.to_dict，
 保留其他字段）；full.json 与 edits.json 只读不改（R2/R3/硬约束）。
@@ -261,7 +261,7 @@ def build_flags(
                 f"idx={k} {text!r}" for k, text in fallbacks)
             flags.append(flag("unmapped_region", f"fallback 词: {evidence}"))
 
-    # glossary_ambiguous：M8 实现，本步恒为空（不产出条目）
+    # glossary_ambiguous：M8 由 nlp_a 写入，本步恒不产出（分区合并见下）
     return flags
 
 
@@ -323,6 +323,27 @@ def process_video(
         )
 
     flags = build_flags(units, sentence_infos, annotations, cfg)
+
+    # 分区合并（与 nlp_a 对称，M8）：保留 nlp_a 写入的 glossary_ambiguous，
+    # 本步只重建其余 4 类（R6：禁止整文件覆盖丢失其他阶段成果）
+    preserved: list[dict] = []
+    if flags_path.exists():
+        try:
+            with flags_path.open("r", encoding="utf-8") as f:
+                existing = json.load(f)
+        except json.JSONDecodeError as exc:
+            print(f"警告: flags.json 解析失败，忽略既有内容重建: {flags_path} ({exc})")
+            existing = None
+        if existing is None:
+            pass  # 损坏文件按空处理（本步重建全部 4 类，可由重跑恢复）
+        elif not isinstance(existing, list):
+            raise ValueError(f"flags.json 顶层必须是数组: {flags_path}")
+        else:
+            preserved = [
+                item for item in existing
+                if isinstance(item, dict) and item.get("type") == "glossary_ambiguous"
+            ]
+    flags = preserved + flags
     with flags_path.open("w", encoding="utf-8") as f:
         json.dump(flags, f, ensure_ascii=False, indent=2)
 

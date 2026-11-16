@@ -409,3 +409,28 @@ def test_integration_mixed_fixture(tmp_path, capsys):
     assert "句子总数" in out
     for flag_type in FLAG_TYPES:
         assert flag_type in out  # 各类 flag 计数逐行打印（含 0）
+
+
+def test_process_video_preserves_glossary_ambiguous_flags(tmp_path):
+    """M8 分区合并：nlp_a 写入的 glossary_ambiguous 保留，本步只重建其余 4 类。"""
+    alignment_dir = tmp_path / "alignment"
+    refine_dir = tmp_path / "refine"
+    texts = ["Okay.", "Next.", "word", "here.", "lower", "start."]
+    write_b_fixtures(alignment_dir, refine_dir, texts)
+    flags_path = refine_dir / "vid" / "flags.json"
+    flags_path.write_text(json.dumps([
+        {"type": "glossary_ambiguous", "sentence_id": None, "word_span": [2, 2],
+         "context": "ctx", "evidence": "nlp_a"},
+        {"type": "tiny_sentence", "sentence_id": 0, "word_span": [0, 0],
+         "context": "ctx", "evidence": "stale"},
+    ], ensure_ascii=False), encoding="utf-8")
+
+    summary = process_video("vid", force=True,
+                            alignment_dir=alignment_dir, refine_dir=refine_dir)
+    flags = load_json(flags_path)
+    # nlp_a 成果保留在最前（word_span 原样）；旧 4 类条目被本步重建替换
+    assert flags[0]["type"] == "glossary_ambiguous"
+    assert flags[0]["word_span"] == [2, 2]
+    assert flags[0]["evidence"] == "nlp_a"
+    assert all(f["type"] in FLAG_TYPES for f in flags)
+    assert summary["flag_counts"]["glossary_ambiguous"] == 1

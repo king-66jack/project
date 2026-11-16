@@ -51,6 +51,11 @@ EXPECTED_GLOSSARY = {
     "acronym_max_len": 4,
 }
 
+EXPECTED_MINING = {
+    "min_freq": 3,
+    # stopwords 为长列表（英文封闭类功能词），锚点与去重由 test_mining_stopwords_baseline 守护
+}
+
 EXPECTED_SPLIT = {
     "en_max_chars_per_line": 42,
     "en_max_lines": 2,
@@ -75,11 +80,14 @@ EXPECTED_SPLIT = {
 }
 
 EXPECTED_LLM = {
+    "base_url": "http://localhost:11434",
     "num_ctx": 4096,
     "temperature": 0,
     "seed": 42,
     "num_predict_arbitrate": 200,
     "num_predict_translate": 1500,
+    "num_predict_zh": 1200,
+    "zh_batch_size": 15,
     "keep_alive": "5m",
     "timeout_first": 120,
     "timeout_normal": 60,
@@ -106,6 +114,7 @@ EXPECTED_SECTIONS = {
     "edits": EXPECTED_EDITS,
     "nlp": EXPECTED_NLP,
     "glossary": EXPECTED_GLOSSARY,
+    "mining": EXPECTED_MINING,
     "split": EXPECTED_SPLIT,
     "llm": EXPECTED_LLM,
     "translate": EXPECTED_TRANSLATE,
@@ -155,6 +164,20 @@ def test_nlp_section(config):
 
 def test_glossary_section(config):
     _assert_section(config, "glossary", EXPECTED_GLOSSARY)
+
+
+def test_mining_section(config):
+    # stopwords 键由专用测试守护（长列表不在本处逐项复制）
+    _assert_section(config, "mining", EXPECTED_MINING,
+                    extra_allowed=frozenset({"stopwords"}))
+
+
+def test_mining_stopwords_baseline(config):
+    stopwords = config["mining"]["stopwords"]
+    assert isinstance(stopwords, list) and len(stopwords) >= 100
+    assert all(isinstance(item, str) and item for item in stopwords)
+    assert stopwords[0] == "a" and stopwords[-1] == "shouldn't"   # 首尾锚点防意外改写
+    assert len({item.casefold() for item in stopwords}) == len(stopwords)  # 无重复
 
 
 def test_split_section(config):
