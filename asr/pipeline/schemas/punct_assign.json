@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "punct_assign": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "idx": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "p": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1
+          }
+        },
+        "required": ["idx", "p"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["punct_assign"],
+  "additionalProperties": false
+}

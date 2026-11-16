@@ -49,7 +49,7 @@
 - [x] M6 glossary 引擎
 - [x] M7 cs168 插件
 - [x] M8 挖掘 + 审核 + 译名编译
-- [ ] M9 仲裁协议 + 校验
+- [x] M9 仲裁协议 + 校验
 - [ ] M10 Ollama 仲裁 runner
 - [ ] M11 翻译块 + 校验
 - [ ] M12 翻译 runner + 双语 SRT
