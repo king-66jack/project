@@ -53,6 +53,8 @@ EXPECTED_GLOSSARY = {
     "max_occurrences_per_term": 3,
     "max_flags_per_video": 80,
     "max_term_words": 6,
+    "flag_max_distance": 0.15,      # M10 修正 A1：flag 通道 lev 门
+    "correction_tiers": ["A"],      # M10 修正 A2：纠错通道 Tier 限定
 }
 
 EXPECTED_MINING = {
@@ -85,7 +87,7 @@ EXPECTED_SPLIT = {
 
 EXPECTED_LLM = {
     "base_url": "http://localhost:11434",
-    "num_ctx": 4096,
+    "num_ctx": 8192,     # M10 修正：候选集 payload 后提示词超出 4096 token（§13）
     "temperature": 0,
     "seed": 42,
     "num_predict_arbitrate": 200,

@@ -170,6 +170,27 @@ def test_cut_levels_and_forbidden():
     assert split._cut_level(units3, 2) is None  # is,|gone：左末词 is 功能词（标点不豁免）
 
 
+def test_is_forbidden_cut_shared_predicate():
+    """M10 修正 B1：禁止切点共享谓词（cue 界与句界同一套规则）。
+
+    覆盖 M10 抽检实证的两种违规形态：助动词后（"can can | take"）与
+    介词/功能词后（"as high as | fifteen"）；以及冠词/否定词孤立与
+    标点不豁免。谓词输入为切点两侧单元/单词文本。
+    """
+    assert split.is_forbidden_cut("can", "take")           # 助动词悬挂
+    assert split.is_forbidden_cut("can,", "take")          # 标点不隐藏违规
+    assert split.is_forbidden_cut("as high as", "fifteen packets")
+    assert split.is_forbidden_cut("the", "network")        # 冠词悬挂
+    assert split.is_forbidden_cut("of", "packets")         # 介词悬挂
+    assert split.is_forbidden_cut("and", "it")             # 连词悬挂
+    assert split.is_forbidden_cut("not", "the cause")      # 左孤立 not
+    assert split.is_forbidden_cut("end", "not")            # 右孤立 not
+    assert split.is_forbidden_cut("end, not", "the cause")  # 左末词 not
+    assert not split.is_forbidden_cut("packets", "drop")   # 实词边界合法
+    assert not split.is_forbidden_cut("network.", "Next we")  # 标点剥净
+    assert not split.is_forbidden_cut("", "")              # 空文本不误判
+
+
 def test_segmentation_avoids_forbidden_cuts():
     units = make_units(["the", "network", "is", "down", "again,", "so", "we", "wait."])
     cfg = cfg_with(max_words=4)  # 迫使切分

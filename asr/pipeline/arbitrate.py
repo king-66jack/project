@@ -11,9 +11,13 @@
 - validate_response: §8.2 语义门逐条执行，返回 (ok, reason)：
   * sentence_ends（边界三类）：索引在 flag.word_span 内、严格递增、
     新插边界两侧各 >= nlp.min_new_sentence_words 词、不切原子 span
-    （atomic_spans 来自 replace edits）；已有边界可保留/删除、不受 3 词
-    限制；省略句末边界 = 与后一句合并（合并区域延伸到后一句句末，
-    故其右侧词数按合并后计）；最后一词的句末边界不可删除；
+    （atomic_spans 来自 replace edits）、新插边界必须落在合法候选位
+    （_boundary_candidates 与 build_task payload 的 candidates 同源：
+    split.is_forbidden_cut §9.2 禁止切点共享谓词——冠词/助动词/介词/
+    连词/否定词后与孤立 not 不可切——+ 不切原子 + 最大视野两侧词数，
+    M10 修正）；已有边界可保留/删除、不受 3 词/候选位限制；省略句末
+    边界 = 与后一句合并（合并区域延伸到后一句句末，故其右侧词数按
+    合并后计）；最后一词的句末边界不可删除；
   * punct_assign（unmapped_region）：idx 在 span 内、p ∈
     llm.punct_whitelist、idx 不重复；目标词不得为 fallback /
     asr_span=None（R5 宁缺勿错），已有标点的位置不得覆写（只填空位，
@@ -70,6 +74,7 @@ from pipeline.edits import validate_edits
 from pipeline.nlp_a import glossary_tier_a_spans, resolve_glossary
 from pipeline.render import render_units
 from pipeline.schema import Annotation, Edit, Word
+from pipeline.split import is_forbidden_cut
 
 SCHEMAS_DIR = Path(__file__).resolve().parent / "schemas"
 TEMPLATES_DIR = SCRIPT_DIR / "templates"
@@ -206,6 +211,48 @@ def _region_end(annotations: list[Annotation], e: int) -> int:
     return j - 1
 
 
+def _boundary_candidates(
+    flag: dict,
+    annotations: list[Annotation],
+    *,
+    cfg: dict | None = None,
+    atomic_spans=frozenset(),
+) -> list[int]:
+    """边界类新增句末候选位枚举（M10 修正，§9.2 禁止切点共享谓词）。
+
+    只枚举合法切点（逐位必要条件，响应级成对约束仍由 validate_response
+    把关）：非已有句末、非全局末词、切点两侧词不触发
+    split.is_forbidden_cut（冠词/助动词/介词/连词/否定词悬挂与孤立 not，
+    句界与 cue 界共用同一谓词，禁止两处各写一份）、不切原子 span（与
+    语义门同式 a <= idx < b）、左侧距 span 起点与右侧距合并区域终点各
+    >= nlp.min_new_sentence_words 词（左右均按最大视野计：全部已有边界
+    删除 / 后续不再插边界的上界，实际响应可能更紧）。
+    build_task 与 validate_response 必须经由本函数取同一候选集。
+    """
+    s, e = _flag_span(flag)
+    n = len(annotations)
+    if e >= n:
+        raise ValueError(f"flag.word_span 越界: [{s},{e}] >= {n}")
+    existing = _existing_ends(annotations, s, e)
+    region_end = e if e in existing else _region_end(annotations, e)
+    min_words = int(_cfg_value(
+        cfg if cfg is not None else load_config(),
+        "nlp", "min_new_sentence_words"))
+    candidates: list[int] = []
+    for idx in range(s, e + 1):
+        if idx in existing:
+            continue
+        if idx + 1 >= n:
+            continue  # 全局末词无右词，不构成新切点
+        if is_forbidden_cut(annotations[idx].text, annotations[idx + 1].text):
+            continue
+        if any(a <= idx < b for a, b in atomic_spans):
+            continue
+        if idx - (s - 1) >= min_words and region_end - idx >= min_words:
+            candidates.append(idx)
+    return candidates
+
+
 # ---------------------------------------------------------------------------
 # 任务构造（build_task）
 # ---------------------------------------------------------------------------
@@ -219,6 +266,7 @@ def build_task(
     *,
     cfg: dict | None = None,
     templates_dir: Path | None = None,
+    atomic_spans=frozenset(),
 ) -> dict:
     """构造单个 flag 的仲裁任务（纯函数，不写文件、不联网）。
 
@@ -233,6 +281,12 @@ def build_task(
                       tier}（查不到为 None）；其余类别恒 None
       schema          输出 JSON Schema（Ollama format 用，M10 直传）
       prompt          模板渲染后的完整提示词（{{payload}} 已注入）
+
+    边界类 payload 另含 candidates（M10 修正）：只枚举合法新增句末
+    候选位（_boundary_candidates，§9.2 共享谓词 + 两侧词数 + 原子
+    span），编号并附切点左右各 3 词上下文；既有句末经 existing_ends
+    单列（可保留/删除）。atomic_spans 为 replace edits 的 span 集合
+    （runner 传入，缺省视为无原子约束）。
 
     words/annotations 为 pipeline.schema 对象列表（Word/Annotation，与
     nlp_b 写回一致）；flag 结构非法或类型未知抛 ValueError。
@@ -281,6 +335,20 @@ def build_task(
     if kind == "boundary":
         payload["target_span"] = [s, e]
         payload["existing_ends"] = sorted(_existing_ends(annotations, s, e))
+        candidates = _boundary_candidates(
+            flag, annotations, cfg=cfg, atomic_spans=atomic_spans)
+        payload["candidates"] = [
+            {
+                "no": k + 1,
+                "idx": c,
+                "left": " ".join(
+                    words[i].text for i in range(max(t_first, c - 2), c + 1)),
+                "right": " ".join(
+                    words[i].text
+                    for i in range(c + 1, min(t_last, c + 3) + 1)),
+            }
+            for k, c in enumerate(candidates)
+        ]
     elif kind == "punct":
         payload["target_span"] = [s, e]
         payload["punct"] = [[i, annotations[i].punct_after]
@@ -398,6 +466,14 @@ def validate_response(
                 return False, (
                     f"new_boundary_side_under_{min_words}_words: "
                     f"idx {idx} left {left} right {right}")
+        # M10 修正：新插边界必须落在合法候选位内（§9.2 禁止切点共享谓词
+        # + 候选枚举同门，与 build_task payload 的 candidates 同源）
+        allowed = frozenset(_boundary_candidates(
+            flag, annotations, cfg=cfg if cfg is not None else load_config(),
+            atomic_spans=atomic_spans))
+        for idx in new_ends:
+            if idx not in allowed:
+                return False, f"new_end_not_in_candidates: {idx}"
         return True, ""
 
     if kind == "punct":
@@ -851,7 +927,8 @@ def _adjudicate_flag(
         return record
 
     try:
-        task = build_task(flag, words, annotations, glossary, cfg=cfg)
+        task = build_task(flag, words, annotations, glossary, cfg=cfg,
+                          atomic_spans=atomic_spans)
     except ValueError as exc:
         return finish("task_failed", reason=f"task_failed: {exc}")
     record["payload"] = task["payload"]

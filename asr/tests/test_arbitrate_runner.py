@@ -224,8 +224,8 @@ def test_end_to_end_reject_and_boundary_split(tmp_path, monkeypatch):
     ])
     calls, unloads = install_llm(monkeypatch, responder_of(
         glossary_ambiguous={"verdict": "reject"},
-        long_run_on={"sentence_ends": [4, 9]},
-        case_conflict=keep_ends,  # 轮间重建：句 2 以 "network" 小写开头
+        long_run_on={"sentence_ends": [5, 9]},
+        case_conflict=keep_ends,  # 轮间重建：新句以 "and" 小写开头
     ))
     summary = run(tmp_path)
 
@@ -238,7 +238,7 @@ def test_end_to_end_reject_and_boundary_split(tmp_path, monkeypatch):
     assert summary["sentence_total_after"] == 3
     assert unloads == []                     # 默认保温（卡片 I）
 
-    assert disk_sids(tmp_path) == [0] * 5 + [1] * 5 + [2] * 3  # 重编号
+    assert disk_sids(tmp_path) == [0] * 6 + [1] * 4 + [2] * 3  # 重编号
     assert read_json(refine_dir_of(tmp_path) / "edits.json") == []
     assert read_json(llm_dir_of(tmp_path) / "unresolved.json") == []
 
@@ -249,8 +249,8 @@ def test_end_to_end_reject_and_boundary_split(tmp_path, monkeypatch):
         assert key in record
     assert record["payload"]["flag_type"] == "long_run_on"
     assert record["gate_result"] == {"ok": True, "reason": ""}
-    assert record["parsed"] == {"sentence_ends": [4, 9]}
-    assert record["applied"]["inserted"] == [4]
+    assert record["parsed"] == {"sentence_ends": [5, 9]}
+    assert record["applied"]["inserted"] == [5]
     glossary_record = read_json(task_paths(tmp_path, "glossary_ambiguous")[0])
     assert glossary_record["parsed"] == {"verdict": "reject"}
     assert glossary_record["applied"] == {"verdict": "reject"}

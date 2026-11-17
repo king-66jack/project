@@ -54,6 +54,10 @@ CFG = {
         "max_occurrences_per_term": 3,
         "max_flags_per_video": 80,
         "max_term_words": 6,
+        # M10 修正（与 config.yaml 基线一致）：A1 flag 通道 lev 门 +
+        # A2 纠错通道 Tier 限定
+        "flag_max_distance": 0.15,
+        "correction_tiers": ["A"],
     },
     # 大小写恢复的 stopword 守卫读 mining.stopwords（config 的缩影，
     # 覆盖实测 "am"->"AM" 危险重合）
@@ -999,55 +1003,61 @@ def test_scan_glossary_tier_a_multiword_fuzzy_replaces():
     assert glossary_tier_a_spans(edits) == {(1, 2)}
 
 
-def test_scan_glossary_single_word_and_tier_b_go_gray():
-    """单词 surface 与 Tier B fuzzy 命中不自动改写 -> glossary_ambiguous（§13）。"""
+def test_scan_glossary_single_word_tier_a_flags_tier_b_silent():
+    """A2 纠错通道 Tier 限定（R9）：Tier B/C fuzzy 命中一律静默（不产
+    flag、不产 replace）；Tier A 单词 surface（policy=keep）在 lev 门内
+    仍产 glossary_ambiguous（§13 M10 修正前 Tier B 照常 flag，现收紧）。
+
+    "berkelley"≈"Berkeley" lev 1/9≈0.111 ≤ flag_max_distance；
+    "slow startt"≈"Slow Start" tier B 命中分值充足但被 A2 抑制。
+    """
     glossary = _glossary(
         _gterm("Berkeley"),              # tier A 但单词 surface
-        _gterm("Slow Start", tier="B"),  # tier B 多词
+        _gterm("Slow Start", tier="B"),  # tier B 多词：A2 静默
     )
     words = _words(["berkelley", "slow", "startt"])
     edits, flags = scan_glossary(words, glossary, CFG)
     assert edits == []
-    assert [f["word_span"] for f in flags] == [[0, 0], [1, 2]]
+    assert [f["word_span"] for f in flags] == [[0, 0]]
     assert all(f["type"] == "glossary_ambiguous" for f in flags)
     assert all(f["sentence_id"] is None for f in flags)
-    evid = " | ".join(f["evidence"] for f in flags)
-    assert "Berkeley" in evid and "Slow Start" in evid
-    assert all("tier A" in f["evidence"] or "tier B" in f["evidence"]
-               for f in flags)
-    assert all(f["context"] for f in flags)
+    assert "Berkeley" in flags[0]["evidence"]
+    assert "tier A" in flags[0]["evidence"]
+    assert flags[0]["context"]
 
 
-def test_scan_glossary_gray_zone_and_tier_c_flags():
-    """灰区 flag：短术语非精确命中与 tier C 仍只 flag；低于 flag_min_score
-    的命中被 Part 0 规则 b 抑制（"packag" 0.667 < 0.75 静默 no-op）。
+def test_scan_glossary_flag_lev_gate_and_tier_c_silent():
+    """M10 修正 A1/A2：flag 通道 lev 门 + Tier 限定。
 
-    "hubb" 对短术语 "Hub"（去空格 3 < min_fuzzy_term_len）fuzz 0.86：
-    短术语永不自动改写，非精确命中一律灰区（§7.4 短术语条款）。
+    "routerr"≈"Router"（tier A keep，lev 1/7≈0.143 ≤ 0.15）仍产 flag；
+    "hubb"≈"Hub"（lev 1/4=0.25 > 0.15，M10 修正前产 flag）被 A1 抑制；
+    "corex"≈"Core"（tier C，分值 0.889 ≥ flag_min_score）被 A2 抑制；
+    "packag" 0.667 < flag_min_score 维持规则 b 抑制。
     """
     glossary = _glossary(
-        _gterm("Packet", tier="B"),  # 0.667 < flag_min_score -> 规则 b 抑制
-        _gterm("Hub", tier="A"),     # 短术语非精确命中 0.857，keep 可 flag
-        _gterm("Core", tier="C"),    # C tier 恒 flag（0.78 >= 0.75）
+        _gterm("Packet", tier="B"),  # 0.667 < flag_min_score -> 规则 b
+        _gterm("Hub", tier="A"),     # lev 0.25 > flag_max_distance -> A1
+        _gterm("Core", tier="C"),    # tier C -> A2
+        _gterm("Router", tier="A"),  # 对照：lev 门内正常产 flag
     )
-    words = _words(["packag", "hubb", "corex"])
+    words = _words(["packag", "hubb", "corex", "routerr"])
     edits, flags = scan_glossary(words, glossary, CFG)
     assert edits == []
-    assert [f["word_span"] for f in flags] == [[1, 1], [2, 2]]
-    evid = " | ".join(f["evidence"] for f in flags)
-    for name in ("Hub", "Core"):
-        assert name in evid
-    assert "Packet" not in evid  # 规则 b：低于 flag_min_score 不产 flag
+    assert [f["word_span"] for f in flags] == [[3, 3]]
+    assert "Router" in flags[0]["evidence"]
+    for name in ("Hub", "Core", "Packet"):
+        assert name not in flags[0]["evidence"]
 
 
 def test_scan_glossary_levenshtein_guard_blocks_function_word_overlap():
-    """fuzz >= auto 但 §6 同式 Levenshtein > 1-auto -> 降级灰区（真实误替换回归）。"""
+    """fuzz >= auto 但 §6 同式 Levenshtein > 1-auto -> 禁止自动改写；
+    M10 修正 A1 后该命中 lev 同样超出 flag_max_distance，flag 通道同门
+    抑制（真实误替换回归："this network"≈"ISP Network" lev 0.27）。"""
     glossary = _glossary(_gterm("ISP Network"))
     words = _words(["this", "network"])
     edits, flags = scan_glossary(words, glossary, CFG)
     assert edits == []  # "this network"≈"ISP Network"（fuzz 0.87 / lev 0.27）不得自动改写
-    assert len(flags) == 1
-    assert flags[0]["word_span"] == [0, 1]
+    assert flags == []  # A1：lev 0.27 > 0.15，flag 通道同门抑制（M10 修正前产 flag）
 
 
 def test_scan_glossary_short_window_not_scored():
@@ -1124,24 +1134,27 @@ def test_part0_rule_a_single_word_translate_suppressed():
 
 
 def test_part0_rule_a_multiword_translate_not_suppressed():
-    """规则 a 只抑制单词 surface：多词 translate 术语照常 flag。
-
-    tier=B 使其走灰区路径（Tier A 多词高分会被自动替换，与本测试无关）。
-    """
-    glossary = _glossary(_gterm("Slow Start", tier="B", policy="translate"))
+    """规则 a 只抑制单词 surface：多词 translate 术语走自动 replace
+    （M10 修正 A2 后 Tier A 多词 fuzzy ≥ auto 且 lev 门内直接改写，
+    不再产 flag；"slow startt" lev 1/10 = 0.1 ≤ 0.15）。"""
+    glossary = _glossary(_gterm("Slow Start", policy="translate"))
     words = _words(["slow", "startt"])
     edits, flags = scan_glossary(words, glossary, CFG)
-    assert edits == []
-    assert [f["word_span"] for f in flags] == [[0, 1]]
+    assert flags == []
+    assert len(edits) == 1
+    assert edits[0].span == (0, 1)
+    assert edits[0].text == "Slow Start"
 
 
 def test_part0_rule_b_flag_min_score():
-    """规则 b：score < flag_min_score（0.75）不产 flag；>= 0.75 保留。"""
-    glossary = _glossary(_gterm("Packet", tier="B"))  # "packag" 0.667
+    """规则 b：score < flag_min_score（0.75）不产 flag；>= 0.75 且过
+    A1/A2 门（tier A、lev ≤ 0.15）保留（M10 修正后正例改用 tier A，
+    tier B 命中被 A2 静默）。"""
+    glossary = _glossary(_gterm("Packet", tier="A"))  # "packag" 0.667
     words = _words(["packag"])
     assert scan_glossary(words, glossary, CFG) == ([], [])
 
-    glossary = _glossary(_gterm("Router", tier="B"))  # "routerr" 0.857
+    glossary = _glossary(_gterm("Router", tier="A"))  # "routerr" 0.857, lev 0.143
     words = _words(["routerr"])
     edits, flags = scan_glossary(words, glossary, CFG)
     assert edits == []
@@ -1169,14 +1182,16 @@ def test_part0_rule_c_skips_question_and_long_terms():
 def test_part0_rule_d_per_term_cap():
     """规则 d：同 term 保留分值最高的 max_occurrences_per_term=3 条。
 
-    四处对 "Berkeley" 的偏差分值各不相同：0.882 / 0.867 / 0.778 / 0.75
-    （0.75 恰在 flag_min_score 边界上，规则 b 不抑制），截断保留前三。
+    四处对 "Berkeley" 的偏差均在 A1 lev 门内（dist ≤ 1，lev ≤ 0.125）：
+    "berkelley" 0.941 / "berkley" 0.933 / "berkelfy" 0.875 / "berkelay"
+    0.875（与 berkelfy 同分，平分按 word_span 升序 -> 后者被截断，
+    保留前三）；对照："berkeleley" lev 2/10=0.2 超 A1 门直接抑制。
     """
     glossary = _glossary(_gterm("Berkeley", policy="keep"))
-    words = _words(["berkelley", "pad00",   # 0.882
-                    "berkley", "pad01",     # 0.867
-                    "berkeleley", "pad02",  # 0.778
-                    "berkelfy", "pad03"])   # 0.75 -> 最低被截断
+    words = _words(["berkelley", "pad00",   # 0.941
+                    "berkley", "pad01",     # 0.933
+                    "berkelfy", "pad02",    # 0.875
+                    "berkelay", "pad03"])   # 0.875 同分靠后被截断
     edits, flags = scan_glossary(words, glossary, CFG)
     assert edits == []
     assert len(flags) == 3
@@ -1184,21 +1199,24 @@ def test_part0_rule_d_per_term_cap():
 
 
 def test_part0_rule_d_global_cap():
-    """规则 d：全视频按分值截断至 max_flags_per_video=80。"""
-    # 90 个互不相似的 1 词术语（policy=keep），各命中一次 -> 90 flag -> 截 80
-    terms = [_gterm(f"term{k:02d}", policy="keep") for k in range(90)]
+    """规则 d：全视频按分值截断至 max_flags_per_video=80。
+
+    90 个互不相似的 7 字符 1 词术语（policy=keep），各命中一次
+    （"tterm000"≈"term000" lev 1/7≈0.143 过 A1 门）-> 90 flag -> 截 80。
+    """
+    terms = [_gterm(f"term{k:03d}", policy="keep") for k in range(90)]
     glossary = _glossary(*terms)
     texts = []
     for k in range(90):
-        texts.append(f"tterm{k:02d}")
+        texts.append(f"tterm{k:03d}")
         texts.append(f"pad{k:02d}")
     edits, flags = scan_glossary(_words(texts), glossary, CFG)
     assert edits == []
     assert len(flags) == 80
-    # 截断保留分值最高者（exact-ish 0.846 全同分 -> 平分按 span 升序保留前 80）
+    # 截断保留分值最高者（1/15 InDel 同分 -> 平分按 span 升序保留前 80）
     spans = [tuple(f["word_span"]) for f in flags]
     assert spans == sorted(spans)
-    assert (0, 0) in spans and (176, 176) not in spans
+    assert (0, 0) in spans and (178, 178) not in spans
 
 
 def test_part0_acronym_casing_restore_paths():
@@ -1239,6 +1257,23 @@ def test_part0_restore_edit_passes_validate_edits():
     accepted, rejected = validate_edits(edits, words, config=full)
     assert accepted == edits
     assert rejected == []
+
+
+def test_m10_correction_tier_gate_case_restore():
+    """A2：Tier B 术语的缩写大小写恢复被关闭（纠错通道 Tier 限定）。
+
+    "mtu" 对 tier B "MTU"：casefold 精确相等但 tier ∉ correction_tiers
+    -> 不产 replace（M10 修正前产），也不产 flag（精确分支无 flag）；
+    tier A 对照恢复规范大写。
+    """
+    words = _words(["mtu"])
+    glossary_b = _glossary(_gterm("MTU", tier="B"))
+    assert scan_glossary(words, glossary_b, CFG) == ([], [])
+
+    glossary_a = _glossary(_gterm("MTU", tier="A"))
+    edits, flags = scan_glossary(words, glossary_a, CFG)
+    assert flags == []
+    assert [(e.span, e.text) for e in edits] == [((0, 0), "MTU")]
 
 
 # ---------------------------------------------------------------------------

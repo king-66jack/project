@@ -118,17 +118,30 @@ def _dp_weight(cfg: dict, key: str) -> float:
 # ---------------------------------------------------------------------------
 
 
+def is_forbidden_cut(left_text: str, right_text: str) -> bool:
+    """禁止切点判定（§9.2，共享谓词）：cue 界（M5 切分/折行）与句界
+    （M10 边界仲裁候选位）共用同一套规则，禁止两处各写一份。
+
+    左侧末词 ∈ 冠词/助动词/介词/连词/否定词集合（功能词悬挂），或任一
+    侧出现孤立 not，均为禁止切点。输入为单元/单词文本；首末词经去标点
+    小写提取，句内标点不隐藏违规（"can," 仍判悬挂）。
+    """
+    left_last = _last_word(left_text)
+    right_first = _first_word(right_text)
+    if left_last == _NOT_WORD or right_first == _NOT_WORD:
+        return True  # 否定词孤立
+    return left_last in _FORBIDDEN_LEFT_WORDS
+
+
 def _cut_level(units: list[DisplayUnit], k: int) -> int | None:
     """切在 units[k] 之前的切点等级；None = 禁止切点（卡片 C，硬排除）。"""
     left_text = units[k - 1].text
-    left_last = _last_word(left_text)
-    right_first = _first_word(units[k].text)
-    if left_last == _NOT_WORD or right_first == _NOT_WORD:
-        return None  # 否定词孤立
-    if left_last in _FORBIDDEN_LEFT_WORDS:
-        return None  # 功能词悬挂（冠词/助动词/介词/连词/否定词）
+    right_text = units[k].text
+    if is_forbidden_cut(left_text, right_text):
+        return None  # 禁止切点（共享谓词，句界与 cue 界同一套规则）
     if left_text and left_text[-1] in _SENTENCE_INNER_PUNCT:
         return 1
+    right_first = _first_word(right_text)
     if right_first in _CONJ_WORDS:
         return 2
     if right_first in _PREP_WORDS:

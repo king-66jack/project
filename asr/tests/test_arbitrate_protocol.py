@@ -111,6 +111,33 @@ def test_build_task_boundary_payload_and_prompt():
         json.dumps(payload, ensure_ascii=False, indent=2).rstrip())
 
 
+def test_build_task_boundary_candidates_payload():
+    """M10 修正 B2：边界 payload 只列合法新增候选位（编号 + 左右 3 词）。
+
+    _std_annotations 句界 0..5/6..8/9..11：已有句末 {5, 8, 11}（可保留
+    /删除，不进候选）；4 "the" 冠词悬挂被共享谓词排除，1/9/10 词数
+    不足被排除；候选仅 2/3/6/7。
+    """
+    words = make_words(TEXTS)
+    flag = boundary_flag((0, 11))
+    task = arbitrate.build_task(flag, words, _std_annotations(), None, cfg=CFG)
+    payload = json.loads(task["prompt"].split("仲裁材料（JSON）：", 1)[1])
+    assert payload["candidates"] == [
+        {"no": 1, "idx": 2, "left": "we send it", "right": "into the network"},
+        {"no": 2, "idx": 3, "left": "send it into", "right": "the network so"},
+        {"no": 3, "idx": 6, "left": "the network so",
+         "right": "packets drop next"},
+        {"no": 4, "idx": 7, "left": "network so packets",
+         "right": "drop next we"},
+    ]
+    # atomic_spans 排除候选位 2（与语义门同式 a <= idx < b）
+    task2 = arbitrate.build_task(
+        flag, words, _std_annotations(), None, cfg=CFG,
+        atomic_spans=frozenset({(2, 3)}))
+    payload2 = json.loads(task2["prompt"].split("仲裁材料（JSON）：", 1)[1])
+    assert [c["idx"] for c in payload2["candidates"]] == [3, 6, 7]
+
+
 def test_build_task_glossary_term_and_definition():
     words = make_words(TEXTS)
     anns = make_annotations(TEXTS, [0] * 9 + [1] * 3)
@@ -235,7 +262,7 @@ def test_validate_boundary_accepts_new_boundaries():
         flag, {"sentence_ends": [5, 11]}, anns, cfg=CFG)
     assert (ok, reason) == (True, "")
     ok, _ = arbitrate.validate_response(
-        flag, {"sentence_ends": [4, 8, 11]}, anns, cfg=CFG)
+        flag, {"sentence_ends": [2, 8, 11]}, anns, cfg=CFG)
     assert ok
 
 
@@ -277,8 +304,8 @@ def test_validate_boundary_rejects_atomic_cut():
             cfg=CFG, atomic_spans=atomic)
         assert not ok and "cuts_atomic_span" in reason
     ok, _ = arbitrate.validate_response(
-        flag, {"sentence_ends": [6, 11]}, anns, cfg=CFG, atomic_spans=atomic)
-    assert ok  # 边界在原子 span 右端点之后不构成切分
+        flag, {"sentence_ends": [7, 11]}, anns, cfg=CFG, atomic_spans=atomic)
+    assert ok  # 7 在原子 span (4,6) 之外，且 "packets" 后是合法切点
 
 
 def test_validate_boundary_keeps_existing_end():
@@ -295,9 +322,10 @@ def test_validate_boundary_delete_existing_merges_forward():
     ok, _ = arbitrate.validate_response(
         flag, {"sentence_ends": []}, anns, cfg=CFG)
     assert ok  # 省略句末边界 = 与后一句合并
-    # 合并后新插边界右侧按合并区域计（[3] 右侧延伸到后一句句末 11）
+    # 合并后新插边界右侧按合并区域计（[2] 右侧延伸到后一句句末 11；
+    # 2 = "it" 是合法切点，3 = "into" 介词悬挂已被候选位门排除）
     ok, reason = arbitrate.validate_response(
-        flag, {"sentence_ends": [3]}, anns, cfg=CFG)
+        flag, {"sentence_ends": [2]}, anns, cfg=CFG)
     assert (ok, reason) == (True, "")
 
 
@@ -307,6 +335,40 @@ def test_validate_boundary_cannot_remove_final_boundary():
     ok, reason = arbitrate.validate_response(
         flag, {"sentence_ends": []}, anns, cfg=CFG)
     assert not ok and reason == "cannot_remove_final_boundary"
+
+
+def test_validate_boundary_rejects_forbidden_cut_points():
+    """M10 修正候选位门：新插边界必须落在合法候选位（§9.2 共享谓词）。
+
+    TEXTS = we send it into the network so packets drop next we talk：
+    4 "the"（冠词）之后为禁止切点（两侧词数满足，集外仍拒绝）；另以
+    M10 抽检真实违规形态验证："can can | take"（助动词悬挂）与
+    "as high as | fifteen"（介词悬挂）均不在候选位。
+    """
+    anns = make_annotations(TEXTS, [0] * 12)
+    flag = boundary_flag((0, 11))
+    ok, reason = arbitrate.validate_response(
+        flag, {"sentence_ends": [4, 11]}, anns, cfg=CFG)
+    assert not ok and reason == "new_end_not_in_candidates: 4"
+    # can can | take
+    texts2 = ["the", "queue", "can", "can", "take", "up", "to", "five"]
+    flag2 = boundary_flag((0, 7))
+    ok, reason = arbitrate.validate_response(
+        flag2, {"sentence_ends": [3, 7]},
+        make_annotations(texts2, [0] * 8), cfg=CFG)
+    assert not ok and reason == "new_end_not_in_candidates: 3"
+    # as high as | fifteen
+    texts3 = ["routers", "queue", "as", "high", "as", "fifteen",
+              "items", "arrive"]
+    flag3 = boundary_flag((0, 7))
+    ok, reason = arbitrate.validate_response(
+        flag3, {"sentence_ends": [4, 7]},
+        make_annotations(texts3, [0] * 8), cfg=CFG)
+    assert not ok and reason == "new_end_not_in_candidates: 4"
+    # 已有句末不受候选位限制（保留/删除语义不变）
+    ok, _ = arbitrate.validate_response(
+        flag, {"sentence_ends": [11]}, anns, cfg=CFG)
+    assert ok
 
 
 def test_validate_boundary_rejects_shape_violations():
@@ -462,10 +524,10 @@ def test_validate_cfg_injection_changes_threshold():
     strict = {"nlp": {"min_new_sentence_words": 7},
               "llm": {"punct_whitelist": CFG["llm"]["punct_whitelist"]}}
     ok, reason = arbitrate.validate_response(
-        flag, {"sentence_ends": [4, 8, 11]}, anns, cfg=strict)
+        flag, {"sentence_ends": [2, 8, 11]}, anns, cfg=strict)
     assert not ok and "under_7_words" in reason
     ok, _ = arbitrate.validate_response(
-        flag, {"sentence_ends": [4, 8, 11]}, anns, cfg=CFG)
+        flag, {"sentence_ends": [2, 8, 11]}, anns, cfg=CFG)
     assert ok
 
 
@@ -477,17 +539,17 @@ def test_validate_cfg_injection_changes_threshold():
 def test_apply_sentence_ends_split_assigns_new_ids():
     anns = make_annotations(TEXTS, [5] * 12)
     flag = boundary_flag((0, 11))
-    resp = {"sentence_ends": [4, 8, 11]}  # 末句句末边界须显式保留
+    resp = {"sentence_ends": [2, 8, 11]}  # 末句句末边界须显式保留
     ok, _ = arbitrate.validate_response(flag, resp, anns, cfg=CFG)
     assert ok
     summary = arbitrate.apply_sentence_ends(flag, resp, anns)
-    assert summary == {"inserted": [4, 8], "removed": [], "kept": [11],
+    assert summary == {"inserted": [2, 8], "removed": [], "kept": [11],
                        "region_end": 11}
-    # 新 id 从现最大 id+1 递增（此处最大为 5）；段划分 0..4 / 5..8 / 9..11
-    assert [a.sentence_id for a in anns] == [5] * 5 + [6] * 4 + [7] * 3
+    # 新 id 从现最大 id+1 递增（此处最大为 5）；段划分 0..2 / 3..8 / 9..11
+    assert [a.sentence_id for a in anns] == [5] * 3 + [6] * 6 + [7] * 3
     # 重编号收敛 + 幂等 + 数据仍合法（to_dict 走全字段校验）
     assert arbitrate.renumber_sentences(anns) == 3
-    assert [a.sentence_id for a in anns] == [0] * 5 + [1] * 4 + [2] * 3
+    assert [a.sentence_id for a in anns] == [0] * 3 + [1] * 6 + [2] * 3
     assert arbitrate.renumber_sentences(anns) == 3
     for a in anns:
         a.to_dict()

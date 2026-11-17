@@ -29,16 +29,25 @@ M8 术语匹配（运行期，§7.2/§7.4）：
     精确命中（AS ≠ as），其余差异不匹配、不打分；
   - fuzzy >= glossary.auto_apply_score 且 §6 同式 Levenshtein 归一距离
     <= 1-auto_apply_score 且 surface 去空格长度 >= min_fuzzy_term_len
-    且 tier=A 且 surface >= 2 词 -> replace edit（替换文本=命中 pool 串；
-    reason="glossary:A:<term>"，validate_edits 经 glossary_tier_a_spans
-    豁免相似度）。Levenshtein 守卫依据 §13：fuzz 的 InDel 度量对功能词
-    重合过宽（实测 "this network"≈"ISP Network" 0.87 触发误替换），
-    与相似度门同式度量 <= 0.15 自洽收紧；
-  - 其余 fuzzy >= glossary.gray_zone_low（含短术语非精确命中、Tier B/C
-    全部 fuzzy 命中）-> 只产 glossary_ambiguous flag（§8.1；M10 仲裁
-    accept -> edit source=llm 过全部门。运行期自动 replace 收窄为
-    Tier A 多词 surface 的偏差依据见 §13：审核点 1 实测纠错候选
-    27/27 全为误报，且 "packed"/"packets" InDel 0.77 属合法形态）。
+    且 tier ∈ glossary.correction_tiers 且 surface >= 2 词 -> replace
+    edit（替换文本=命中 pool 串；reason="glossary:<tier>:<term>"，
+    validate_edits 经 glossary_tier_a_spans 豁免相似度）。Levenshtein
+    守卫依据 §13：fuzz 的 InDel 度量对功能词重合过宽（实测
+    "this network"≈"ISP Network" 0.87 触发误替换），与相似度门同式
+    度量 <= 0.15 自洽收紧；
+  - 其余 fuzzy >= glossary.gray_zone_low -> 只产 glossary_ambiguous
+    flag（§8.1；M10 仲裁 accept -> edit source=llm 过全部门），但必须
+    同时满足 M10 修正两道门（§13）：
+    * A1 lev 守卫扩展到 flag 通道：归一化 Levenshtein 距离（与自动
+      replace 同式同度量）<= glossary.flag_max_distance（0.15）——
+      真错拼 conestion→congestion 为 0.059，M10 抽检假命中
+      "be switching"≈"Packet Switching" 等 0.26–0.36 一律不进仲裁；
+    * A2 纠错通道 Tier 限定：surface tier ∉ glossary.correction_tiers
+      （默认仅 ["A"]）不产 flag、不产 replace——Tier B/C 为自动挖掘
+      未审核项，只保留 zh 供翻译期命中（§10），纠错一律静默。
+  - 运行期自动 replace 收窄的偏差依据见 §13：审核点 1 实测纠错候选
+    27/27 全为误报，且 "packed"/"packets" InDel 0.77 属合法形态；
+    M10 抽检实证 glossary 通道 8/8 accept 全为假接受（详见 §13）。
 
 M9 Part 0 降噪与缩写恢复（在 M8 扫描同一路径上收窄）：
   - flag 抑制：单词 surface 且 policy=translate 静默 no-op（keep 的缩写/
@@ -274,10 +283,18 @@ def scan_glossary(
          word_span 升序，确定性）。
       c（term 级，在 _glossary_surfaces 实现）：term 词数 > max_term_words
          或以 "?" 结尾 -> 整个术语跳过匹配。
+      e（M10 修正 A1，R9）：归一化 Levenshtein 距离 >
+         glossary.flag_max_distance 的命中不产 flag（lev 守卫从自动
+         replace 扩展到 flag 通道，同式同度量；真错拼
+         conestion→congestion 0.059，抽检假命中 0.26–0.36）。
+      f（M10 修正 A2，R9）：surface tier ∉ glossary.correction_tiers
+         的命中不产 flag、不产 replace（Tier B/C 只保留 zh 供翻译，
+         纠错一律静默），同样在命中构造期抑制。
 
     Part 0 缩写大小写恢复：casefold 精确相等且 raw 大小写不同且 surface
     全大写且 term 全大写或 type=acronym 且 surface 词形不在
-    mining.stopwords -> 产出 replace edit 恢复规范大写（真实数据实测唯一
+    mining.stopwords 且 surface tier ∈ glossary.correction_tiers
+    （M10 修正 A2）-> 产出 replace edit 恢复规范大写（真实数据实测唯一
     恢复命中 "am"->"AM" 属文本破坏，功能词重合由 stopword 守卫拦截，
     §13；"as" 安全性：真实 glossary 的 AS 为 "Autonomous System"
     type=term 的形态级命中，不满足 term 级条件）。
@@ -290,6 +307,10 @@ def scan_glossary(
     max_term_words = int(_glossary_value(cfg, "max_term_words"))
     max_per_term = int(_glossary_value(cfg, "max_occurrences_per_term"))
     max_flags = int(_glossary_value(cfg, "max_flags_per_video"))
+    # M10 修正（R9）：flag 通道 lev 门阈值 + 纠错通道 Tier 限定集合
+    flag_max_dist = float(_glossary_value(cfg, "flag_max_distance"))
+    correction_tiers = frozenset(
+        str(t) for t in _glossary_value(cfg, "correction_tiers"))
     gray_ceiling = 1.0 - gray_score  # Indel 距离下界对应的 score 上界预滤
     # 大小写恢复的 stopword 守卫（R9 复用 mining.stopwords：英文封闭类
     # 功能词小写形态禁止标题化，实测 "am"->"AM" 命中即此）
@@ -328,7 +349,8 @@ def scan_glossary(
                     if (raw != surface["string"]
                             and surface["string"].isupper()
                             and surface["acro_case"]
-                            and surface["compact"] not in stop_set):
+                            and surface["compact"] not in stop_set
+                            and surface["tier"] in correction_tiers):
                         hits.append((start, width, 1.0, "case", surface, raw))
                     continue
                 if win_morph == surface["morph"]:
@@ -355,7 +377,7 @@ def scan_glossary(
                     score >= auto_score
                     and lev <= 1.0 - auto_score
                     and surface["compact_len"] >= min_len
-                    and surface["tier"] == "A"
+                    and surface["tier"] in correction_tiers
                     and width >= 2
                 )
                 if not auto_edit:
@@ -364,6 +386,17 @@ def scan_glossary(
                     if width == 1 and surface["policy"] == "translate":
                         continue
                     if score < flag_min:
+                        continue
+                    # M10 修正 A1：lev 守卫扩展到 flag 通道（R9：与自动
+                    # replace 同式同度量，阈值 glossary.flag_max_distance；
+                    # 真错拼 conestion→congestion 0.059，抽检假命中
+                    # "be switching"≈"Packet Switching" 等 0.26–0.36）
+                    if lev > flag_max_dist:
+                        continue
+                    # M10 修正 A2：纠错通道 Tier 限定（R9：
+                    # glossary.correction_tiers，默认 ["A"]）——Tier B/C
+                    # 为自动挖掘未审核项，只保留 zh 供翻译，不产 flag
+                    if surface["tier"] not in correction_tiers:
                         continue
                 hits.append(
                     (start, width, score,

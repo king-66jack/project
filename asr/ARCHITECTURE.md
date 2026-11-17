@@ -195,6 +195,8 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | **B** | 自动挖掘高分未审核                           | 自动 apply，**不豁免**，照常过全部门 |
 | **C** | 灰区                                         | 只打 `glossary_ambiguous` flag，不改 |
 
+运行期（视频管线）纠错通道另行收窄：仅 `glossary.correction_tiers`（默认 ["A"]）参与 replace/flag，Tier B/C 只保留 zh 供翻译（§7.4 flag 附加门、§13 M10 修正）。
+
 ### 7.3 插件边界
 
 - 接口：`CoursePlugin.extract(materials_dir) -> list[Term]` **必选**；`fetch(dest) -> str` **可选**（默认返回 `"manual"`）。
@@ -209,6 +211,7 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | ------------ | --------------------------------------------------------- |
 | 自动 apply   | 分数 ≥ **0.85** 且术语长度 ≥ 4 字符                       |
 | 灰区 → flag  | **0.65–0.85**，或短术语非精确命中                         |
+| flag 附加门  | 归一化 Levenshtein 距离 ≤ **glossary.flag_max_distance（0.15）**，且 tier ∈ glossary.correction_tiers（默认 ["A"]）；超出/不满足一律静默（M10 修正：真错拼 conestion→congestion 为 0.059，抽检假命中 0.26–0.36） |
 | 缩写折叠     | 匹配前 `B G P` → `BGP`                                    |
 | 短缩写       | 全大写且 ≤ 4 字符 → **大小写敏感精确匹配**（`AS` ≠ `as`） |
 | 纯大小写差异 | 自动 apply，不进审核队列                                  |
@@ -240,7 +243,7 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 
 | flag                 | 输出                                         | 语义门                                                       |
 | -------------------- | -------------------------------------------- | ------------------------------------------------------------ |
-| 边界三类             | `{"sentence_ends": [141, 163]}`              | 索引在 span 内、严格递增、**新插边界两侧各 ≥ 3 词**、不切原子 span |
+| 边界三类             | `{"sentence_ends": [141, 163]}`              | 索引在 span 内、严格递增、**新插边界两侧各 ≥ 3 词**、不切原子 span、**仅限 build_task 枚举的候选位（M10 修正）** |
 | `unmapped_region`    | `{"punct_assign": [{"idx": 201, "p": "."}]}` | `p ∈ . , ? ! ; :`                                            |
 | `glossary_ambiguous` | `{"verdict": "accept"}` \| `"reject"`        | accept → edit（`source=llm`，**不豁免**，过全部门）          |
 
@@ -281,6 +284,7 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 4    | 任意词间（兜底）                               | 5    |
 
 **禁止切点**：原子 span 内部、术语内部、冠词/助动词/介词与其宾语之间、否定词孤立。
+**共享谓词（M10 修正）**：禁止切点判定实现为 `split.is_forbidden_cut`，cue 界（本节 DP/折行）与句界（M9 边界仲裁的候选位枚举 + 语义门）共用同一函数，禁止两处各写一份。
 **质量指标**：等级 4 兜底切分占比 **< 10%**。
 
 ### 9.3 算法
@@ -325,14 +329,14 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | ------------ | ------------------------------------------------------------ |
 | 模型         | `Qwen3-4B-Instruct-2507` GGUF **Q4_K_M**，Ollama             |
 | 设备         | RTX 4060 **8GB**                                             |
-| `num_ctx`    | **4096，每请求 `options` 覆写**；禁止改全局设置，禁止擅自升高 |
+| `num_ctx`    | **8192，每请求 `options` 覆写**；禁止改全局设置（M10 修正：候选集 payload 后边界类提示词超出 4096，§13）；不得再擅自升高 |
 | 采样         | `temperature=0`，`seed` 固定；`num_predict` 仲裁 ≈ 200 / 翻译 ≈ 1500 |
 | 结构化输出   | `format` 传 JSON Schema                                      |
 | `keep_alive` | 仲裁与翻译期间 `"5m"` 保温                                   |
 | 卸载         | 翻译结束**显式** `POST /api/generate {"keep_alive": 0}`      |
 | 超时/重试    | 首次调用 timeout 120s（含冷加载）；解析失败重试 ≤ 2          |
 
-**显存预算**：Q4 权重 ≈ 2.5GB + 4096 KV ≈ 0.6GB ≈ 3.1GB。
+**显存预算**：Q4 权重 ≈ 2.5GB + 8192 KV ≈ 1.2GB ≈ 3.7GB（8GB 卡内安全）。
 **禁止 32k 上下文**（KV ≈ 4.5GB，会与 ASR 争抢导致 OOM 或静默 CPU offload）。
 
 ## 12. 依赖与工程纪律
@@ -385,3 +389,6 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | LLM 仲裁断点续跑 | 未细化 → **llm/metrics.json 存在且未 --force 时整段跳过；--force 清空 llm/tasks 旧审计后全量重裁；全部 flag 未解决（解决数=0）时不写 metrics.json 保留重试机会；写回分区幂等：edits.json/rejected.json 按 source≠"llm" 保留、本轮 llm 替换（M10）** |
 | LLM 仲裁审计产物 | 未细化 → **llm/tasks/&lt;flag_id&gt;.json（flag_id={type}_{s}_{e}_{sha1(evidence)[:8]} 跨轮稳定）逐 flag 存 payload/raw_output/parsed/gate_result/applied/status；llm/unresolved.json 残余清单 + llm/spotcheck.json ≤20 条已裁决 before/after（applied 优先）；CLI 独立运行结束显式卸载模型（keep_alive=0），inference 3.4 保温供 M12 共用；指标 flag_total 按全部轮次去重签名数计（M10）** |
 | glossary edit 跨句守卫 | 未细化 → **nlp_a 造 flag 早于句界（sentence_id=None 期），glossary span 可能横跨句末；accept 产出的 replace 若跨句会产生跨句原子单元令下游 cue 跨句（R7 被打破）——runner 在提交 §6 门前拒绝该 edit 入 rejected.json（edit_rejected 可人工兜底）。实测：lecture18_10min_test flag [663,664]（"control"+"Now"）无守卫时引入跨句 cue=1，加守卫后恢复 0（M10）** |
+| glossary flag 通道 lev 门 | 仅自动 replace 过 lev 门 → **M10 抽检实证 8/8 glossary accept 全为假接受（"be switching"→"Packet Switching"、"data and"→"Data Plane" 等，归一化 lev 0.26–0.36；真错拼 conestion→congestion 仅 0.059）——lev 守卫（§6 同式归一距离）扩展到 flag 通道：glossary_ambiguous 仅在 lev ≤ glossary.flag_max_distance=0.15（R9，入 config + 基线测试）时产生；同时纠错通道 Tier 限定 glossary.correction_tiers=["A"]（R9）：Tier B/C 只保留 zh 供翻译，不产 flag、不产 replace（含缩写大小写恢复通道）；arbitrate_glossary.md 模板收紧（窗口构成合语法英文 → reject、不确定 → reject，few-shot 用真实反例 be switching/data being）（M10 修正）** |
+| 边界候选位门 | §9.2 禁止切点仅约束 cue 界 → **M10 抽检实证 2/2 边界 accept 为 §9.2 违规切点（"can can\|take" 助动词后、"as high as\|fifteen" 介词后）——禁止切点判定抽为共享谓词 split.is_forbidden_cut（句界与 cue 界同一函数，禁止两处各写一份）；边界类 build_task 只枚举合法新增候选位（_boundary_candidates：共享谓词 + 不切原子 + 最大视野两侧 ≥ min_new_sentence_words）并编号入 payload；validate_response 新增候选位门（新插边界集外一律拒绝，既有门全部保留）；arbitrate_boundary.md 同步收紧（只能从候选位中选，few-shot 增真实反例；规则 6 按 flag_type 分支——long_run_on 通常需切分且右句首词应为连接词/主语、tiny_sentence 保持独立碎句、case_conflict 通常保留；示例四由"合并碎句"改为"保留碎句"正例）（M10 修正）** |
+| llm.num_ctx | 4096 → **8192**（M10 修正）：候选集 payload 使边界类提示词约 10.5K 字符超出 4096 token 窗口，指令被截断后模型退化为无界索引回声（温度 0 确定性复现，json_decode_error 于 char ≈212 截断）；实测同提示词 4096 输出回声、8192 输出干净可解析。属仲裁容量适配，不涉及任何守卫/阈值放宽 |
