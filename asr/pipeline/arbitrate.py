@@ -74,7 +74,7 @@ from pipeline.edits import validate_edits
 from pipeline.nlp_a import glossary_tier_a_spans, resolve_glossary
 from pipeline.render import render_units
 from pipeline.schema import Annotation, Edit, Word
-from pipeline.split import is_forbidden_cut
+from pipeline.split import is_forbidden_cut, word_cut_grade
 
 SCHEMAS_DIR = Path(__file__).resolve().parent / "schemas"
 TEMPLATES_DIR = SCRIPT_DIR / "templates"
@@ -211,6 +211,13 @@ def _region_end(annotations: list[Annotation], e: int) -> int:
     return j - 1
 
 
+def _candidate_grade(annotations: list[Annotation], idx: int) -> int:
+    """候选位切点等级（§9.2 词级，split.word_cut_grade 同一函数）：
+    1 左词句内标点后 / 2 右词连接词 / 3 右词介词 / 4 兜底。"""
+    return word_cut_grade(
+        annotations[idx].punct_after, annotations[idx + 1].text)
+
+
 def _boundary_candidates(
     flag: dict,
     annotations: list[Annotation],
@@ -220,13 +227,17 @@ def _boundary_candidates(
 ) -> list[int]:
     """边界类新增句末候选位枚举（M10 修正，§9.2 禁止切点共享谓词）。
 
-    只枚举合法切点（逐位必要条件，响应级成对约束仍由 validate_response
-    把关）：非已有句末、非全局末词、切点两侧词不触发
-    split.is_forbidden_cut（冠词/助动词/介词/连词/否定词悬挂与孤立 not，
-    句界与 cue 界共用同一谓词，禁止两处各写一份）、不切原子 span（与
-    语义门同式 a <= idx < b）、左侧距 span 起点与右侧距合并区域终点各
-    >= nlp.min_new_sentence_words 词（左右均按最大视野计：全部已有边界
-    删除 / 后续不再插边界的上界，实际响应可能更紧）。
+    逐位必要条件（响应级成对约束仍由 validate_response 把关）：非已有
+    句末、非全局末词、切点两侧词不触发 split.is_forbidden_cut（冠词/
+    助动词/介词/连词/否定词悬挂与孤立 not，句界与 cue 界共用同一谓词，
+    禁止两处各写一份）、不切原子 span（与语义门同式 a <= idx < b）、
+    左侧距 span 起点与右侧距合并区域终点各 >= nlp.min_new_sentence_words
+    词（左右均按最大视野计：全部已有边界删除 / 后续不再插边界的上界，
+    实际响应可能更紧）。
+
+    分级优先（M10b）：先只列等级 1–2（句内标点后 / 连接词前），为空才
+    降级到等级 3，再为空才等级 4——禁止切点与既有全部门不放宽，仅把
+    候选集合收窄到最高可用质量组。
     build_task 与 validate_response 必须经由本函数取同一候选集。
     """
     s, e = _flag_span(flag)
@@ -238,7 +249,7 @@ def _boundary_candidates(
     min_words = int(_cfg_value(
         cfg if cfg is not None else load_config(),
         "nlp", "min_new_sentence_words"))
-    candidates: list[int] = []
+    graded: dict[int, list[int]] = {1: [], 2: [], 3: [], 4: []}
     for idx in range(s, e + 1):
         if idx in existing:
             continue
@@ -249,8 +260,12 @@ def _boundary_candidates(
         if any(a <= idx < b for a, b in atomic_spans):
             continue
         if idx - (s - 1) >= min_words and region_end - idx >= min_words:
-            candidates.append(idx)
-    return candidates
+            graded[_candidate_grade(annotations, idx)].append(idx)
+    for grades in ((1, 2), (3,), (4,)):
+        group = sorted(i for g in grades for i in graded[g])
+        if group:
+            return group
+    return []
 
 
 # ---------------------------------------------------------------------------
@@ -282,9 +297,10 @@ def build_task(
       schema          输出 JSON Schema（Ollama format 用，M10 直传）
       prompt          模板渲染后的完整提示词（{{payload}} 已注入）
 
-    边界类 payload 另含 candidates（M10 修正）：只枚举合法新增句末
-    候选位（_boundary_candidates，§9.2 共享谓词 + 两侧词数 + 原子
-    span），编号并附切点左右各 3 词上下文；既有句末经 existing_ends
+    边界类 payload 另含 candidates（M10 修正；M10b 瘦身）：只枚举合法
+    新增句末候选位（_boundary_candidates，§9.2 共享谓词 + 两侧词数 +
+    原子 span + 分级优先），编号并附切点前词（含句内标点）/ 切点后词 /
+    §9.2 等级，不为每个候选重复整句上下文；既有句末经 existing_ends
     单列（可保留/删除）。atomic_spans 为 replace edits 的 span 集合
     （runner 传入，缺省视为无原子约束）。
 
@@ -341,11 +357,9 @@ def build_task(
             {
                 "no": k + 1,
                 "idx": c,
-                "left": " ".join(
-                    words[i].text for i in range(max(t_first, c - 2), c + 1)),
-                "right": " ".join(
-                    words[i].text
-                    for i in range(c + 1, min(t_last, c + 3) + 1)),
+                "left": words[c].text + annotations[c].punct_after,
+                "right": words[c + 1].text,
+                "level": _candidate_grade(annotations, c),
             }
             for k, c in enumerate(candidates)
         ]
@@ -380,7 +394,12 @@ def build_task(
     template_path = base / f"arbitrate_{kind}.md"
     with template_path.open("r", encoding="utf-8") as f:
         template = f.read()
-    payload_json = json.dumps(payload, ensure_ascii=False, indent=2)
+    # M10b C2：boundary 类 payload 以 compact 序列化注入（真实 prompt token
+    # 实测 2495 -> 1805，达成边界类 ≤2000 token 目标）；glossary/punct 通道
+    # 维持 indent=2 原渲染（收紧成果冻结，不改其提示词形态）。
+    payload_json = json.dumps(
+        payload, ensure_ascii=False,
+        indent=None if kind == "boundary" else 2)
 
     return {
         "type": flag["type"],

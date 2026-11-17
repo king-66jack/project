@@ -133,20 +133,31 @@ def is_forbidden_cut(left_text: str, right_text: str) -> bool:
     return left_last in _FORBIDDEN_LEFT_WORDS
 
 
-def _cut_level(units: list[DisplayUnit], k: int) -> int | None:
-    """切在 units[k] 之前的切点等级；None = 禁止切点（卡片 C，硬排除）。"""
-    left_text = units[k - 1].text
-    right_text = units[k].text
-    if is_forbidden_cut(left_text, right_text):
-        return None  # 禁止切点（共享谓词，句界与 cue 界同一套规则）
-    if left_text and left_text[-1] in _SENTENCE_INNER_PUNCT:
+def word_cut_grade(left_punct_after: str, right_text: str) -> int:
+    """§9.2 切点等级（词级输入）：1 左词句内标点后 / 2 右词为连接词 /
+    3 右词为介词 / 4 兜底。
+
+    与 _cut_level 同一语义（M10b：句界候选位分级枚举与 payload 等级
+    标注共用，禁止两处各写一份）；禁止切点判定不在此函数（先经
+    is_forbidden_cut 过滤，None 语义保留在 _cut_level）。
+    """
+    if left_punct_after in _SENTENCE_INNER_PUNCT:
         return 1
     right_first = _first_word(right_text)
     if right_first in _CONJ_WORDS:
         return 2
     if right_first in _PREP_WORDS:
         return 3
-    return 4  # 兜底
+    return 4
+
+
+def _cut_level(units: list[DisplayUnit], k: int) -> int | None:
+    """切在 units[k] 之前的切点等级；None = 禁止切点（卡片 C，硬排除）。"""
+    left_text = units[k - 1].text
+    right_text = units[k].text
+    if is_forbidden_cut(left_text, right_text):
+        return None  # 禁止切点（共享谓词，句界与 cue 界同一套规则）
+    return word_cut_grade(left_text[-1] if left_text else "", right_text)
 
 
 # ---------------------------------------------------------------------------

@@ -87,7 +87,7 @@ EXPECTED_SPLIT = {
 
 EXPECTED_LLM = {
     "base_url": "http://localhost:11434",
-    "num_ctx": 8192,     # M10 修正：候选集 payload 后提示词超出 4096 token（§13）
+    "num_ctx": 4096,     # M10b：payload 瘦身后边界类实测 1805 token，4096 干净可解析（§13）
     "temperature": 0,
     "seed": 42,
     "num_predict_arbitrate": 200,

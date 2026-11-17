@@ -105,30 +105,32 @@ def test_build_task_boundary_payload_and_prompt():
     assert payload["existing_ends"] == [8]
     assert payload["flag_type"] == "long_run_on"
     assert [x[0] for x in payload["target"]] == [6, 7, 8]
-    # 提示词以注入数据收尾（M8 教训：显式批次标记 + 末尾注入）
+    # 提示词以注入数据收尾（M8 教训：显式批次标记 + 末尾注入；
+    # M10b：boundary 类 payload compact 序列化）
     assert "仲裁材料（JSON）：" in task["prompt"]
     assert task["prompt"].rstrip().endswith(
-        json.dumps(payload, ensure_ascii=False, indent=2).rstrip())
+        json.dumps(payload, ensure_ascii=False, indent=None).rstrip())
 
 
 def test_build_task_boundary_candidates_payload():
-    """M10 修正 B2：边界 payload 只列合法新增候选位（编号 + 左右 3 词）。
+    """M10 修正 B2 + M10b C1/C2：边界 payload 只列合法新增候选位，
+    每项仅 编号 / idx / 切点前词（含句内标点）/ 切点后词 / §9.2 等级，
+    不为每个候选重复整句上下文。
 
     _std_annotations 句界 0..5/6..8/9..11：已有句末 {5, 8, 11}（可保留
     /删除，不进候选）；4 "the" 冠词悬挂被共享谓词排除，1/9/10 词数
-    不足被排除；候选仅 2/3/6/7。
+    不足被排除；候选仅 2/3/6/7（无句内标点、右词非连接词/介词 ->
+    均为等级 4 兜底组）。
     """
     words = make_words(TEXTS)
     flag = boundary_flag((0, 11))
     task = arbitrate.build_task(flag, words, _std_annotations(), None, cfg=CFG)
     payload = json.loads(task["prompt"].split("仲裁材料（JSON）：", 1)[1])
     assert payload["candidates"] == [
-        {"no": 1, "idx": 2, "left": "we send it", "right": "into the network"},
-        {"no": 2, "idx": 3, "left": "send it into", "right": "the network so"},
-        {"no": 3, "idx": 6, "left": "the network so",
-         "right": "packets drop next"},
-        {"no": 4, "idx": 7, "left": "network so packets",
-         "right": "drop next we"},
+        {"no": 1, "idx": 2, "left": "it", "right": "into", "level": 4},
+        {"no": 2, "idx": 3, "left": "into", "right": "the", "level": 4},
+        {"no": 3, "idx": 6, "left": "so", "right": "packets", "level": 4},
+        {"no": 4, "idx": 7, "left": "packets", "right": "drop", "level": 4},
     ]
     # atomic_spans 排除候选位 2（与语义门同式 a <= idx < b）
     task2 = arbitrate.build_task(
@@ -136,6 +138,34 @@ def test_build_task_boundary_candidates_payload():
         atomic_spans=frozenset({(2, 3)}))
     payload2 = json.loads(task2["prompt"].split("仲裁材料（JSON）：", 1)[1])
     assert [c["idx"] for c in payload2["candidates"]] == [3, 6, 7]
+
+
+def test_boundary_candidates_tier_prefers_levels_1_2():
+    """M10b C1 分级优先：等级 1–2 组非空时候选集不含等级 3/4 位。"""
+    anns = make_annotations(
+        TEXTS, [0] * 12,
+        puncts=["", "", ",", "", "", "", "", "", "", "", "", ""])
+    flag = boundary_flag((0, 11))
+    # 2 = "it" 句内逗号后（等级 1）、5 = "network" 连接词 so 前（等级 2）；
+    # 等级 4 位 3/6/7/8 不进候选集
+    assert arbitrate._boundary_candidates(flag, anns, cfg=CFG) == [2, 5]
+
+
+def test_boundary_candidates_tier_downgrades_to_level_3():
+    """等级 1–2 组为空才降级到等级 3（介词前）。"""
+    texts = ["packets", "may", "arrive", "from", "the", "sender", "side",
+             "queue"]
+    anns = make_annotations(texts, [0] * 8)
+    flag = boundary_flag((0, 7))
+    # 2 = "arrive" 介词 from 前（等级 3）；无句内标点、右词非连接词
+    assert arbitrate._boundary_candidates(flag, anns, cfg=CFG) == [2]
+
+
+def test_boundary_candidates_tier_downgrades_to_level_4():
+    """等级 1–3 组全空才降级到等级 4（兜底）。"""
+    anns = make_annotations(TEXTS, [0] * 6 + [1] * 3 + [2] * 3)
+    flag = boundary_flag((0, 11))
+    assert arbitrate._boundary_candidates(flag, anns, cfg=CFG) == [2, 3, 6, 7]
 
 
 def test_build_task_glossary_term_and_definition():
@@ -258,12 +288,21 @@ def test_kind_schema_mapping():
 def test_validate_boundary_accepts_new_boundaries():
     anns = make_annotations(TEXTS, [0] * 12)
     flag = boundary_flag((0, 11))
+    # 5 = "network" 连接词 so 前（等级 2）：无更高等级候选时为唯一候选位
     ok, reason = arbitrate.validate_response(
         flag, {"sentence_ends": [5, 11]}, anns, cfg=CFG)
     assert (ok, reason) == (True, "")
+    # M10b 分级：puncts[2]="," 使 2 升为等级 1，候选集 = 等级 1–2 组 {2, 5}
+    anns2 = make_annotations(
+        TEXTS, [0] * 12,
+        puncts=["", "", ",", "", "", "", "", "", "", "", "", ""])
     ok, _ = arbitrate.validate_response(
-        flag, {"sentence_ends": [2, 8, 11]}, anns, cfg=CFG)
+        flag, {"sentence_ends": [2, 5, 11]}, anns2, cfg=CFG)
     assert ok
+    # 等级 1–2 组非空时等级 4 位（8 = "drop" 后）收窄出局，集外拒绝
+    ok, reason = arbitrate.validate_response(
+        flag, {"sentence_ends": [2, 8, 11]}, anns2, cfg=CFG)
+    assert not ok and reason == "new_end_not_in_candidates: 8"
 
 
 def test_validate_boundary_rejects_out_of_span():
@@ -295,7 +334,9 @@ def test_validate_boundary_rejects_sides_under_three_words():
 
 
 def test_validate_boundary_rejects_atomic_cut():
-    anns = make_annotations(TEXTS, [0] * 12)
+    anns = make_annotations(
+        TEXTS, [0] * 12,
+        puncts=["", "", "", "", "", "", "", ",", "", "", "", ""])
     flag = boundary_flag((0, 11))
     atomic = frozenset({(4, 6)})
     for ends in ([4, 11], [5, 11]):
@@ -305,7 +346,7 @@ def test_validate_boundary_rejects_atomic_cut():
         assert not ok and "cuts_atomic_span" in reason
     ok, _ = arbitrate.validate_response(
         flag, {"sentence_ends": [7, 11]}, anns, cfg=CFG, atomic_spans=atomic)
-    assert ok  # 7 在原子 span (4,6) 之外，且 "packets" 后是合法切点
+    assert ok  # 7 在原子 span (4,6) 之外；puncts[7]="," 使 7 为等级 1 候选位
 
 
 def test_validate_boundary_keeps_existing_end():
@@ -526,8 +567,12 @@ def test_validate_cfg_injection_changes_threshold():
     ok, reason = arbitrate.validate_response(
         flag, {"sentence_ends": [2, 8, 11]}, anns, cfg=strict)
     assert not ok and "under_7_words" in reason
+    # M10b 分级：puncts[2]="," 使 2 为等级 1 候选位，[2,5,11] 在默认阈值下合法
+    anns2 = make_annotations(
+        TEXTS, [0] * 12,
+        puncts=["", "", ",", "", "", "", "", "", "", "", "", ""])
     ok, _ = arbitrate.validate_response(
-        flag, {"sentence_ends": [2, 8, 11]}, anns, cfg=CFG)
+        flag, {"sentence_ends": [2, 5, 11]}, anns2, cfg=CFG)
     assert ok
 
 
@@ -537,7 +582,10 @@ def test_validate_cfg_injection_changes_threshold():
 
 
 def test_apply_sentence_ends_split_assigns_new_ids():
-    anns = make_annotations(TEXTS, [5] * 12)
+    # puncts[2]/puncts[8]="," 使 2/8 为等级 1 候选位（M10b 分级候选集）
+    anns = make_annotations(
+        TEXTS, [5] * 12,
+        puncts=["", "", ",", "", "", "", "", "", ",", "", "", ""])
     flag = boundary_flag((0, 11))
     resp = {"sentence_ends": [2, 8, 11]}  # 末句句末边界须显式保留
     ok, _ = arbitrate.validate_response(flag, resp, anns, cfg=CFG)
@@ -747,4 +795,4 @@ def test_template_payload_marker_renders_as_trailing_data():
     rendered = task["prompt"]
     assert rendered.rstrip().endswith(
         json.dumps(json.loads(rendered.split("仲裁材料（JSON）：", 1)[1]),
-                   ensure_ascii=False, indent=2).rstrip())
+                   ensure_ascii=False, indent=None).rstrip())

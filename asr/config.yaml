@@ -61,7 +61,7 @@ split:
 llm:
   base_url: "http://localhost:11434"   # Ollama HTTP 端点（§11；M8 译名提案引入）
   model: "qwen3:4b-instruct-2507-q4_K_M"   # 由用户填写 Ollama 中的 Qwen3-4B-Instruct-2507 Q4_K_M tag，代码禁止硬编码
-  num_ctx: 8192             # M10 修正：边界候选集 payload 使提示词约 10.5K 字符超出 4096 token 窗口，指令被截断后模型退化为索引回声（实测 4096 回声 / 8192 正常，§13）
+  num_ctx: 4096             # M10b：边界候选分级 + payload 瘦身后边界类实测 1805 token（4096/8192 同 seed 输出一致，无索引回声，§13）
   temperature: 0
   seed: 42
   num_predict_arbitrate: 200
