@@ -8,7 +8,7 @@ import soundfile as sf
 import re
 
 # M5/M10：文本精修与切分阶段（3.1/3.2/3.3/3.5 纯 CPU；3.4 LLM 仲裁走 Ollama；§5 插入点）
-from pipeline import arbitrate, mapping, nlp_a, nlp_b, split
+from pipeline import arbitrate, mapping, nlp_a, nlp_b, split, translate
 from pipeline.config import load_config
 
 # D:\you-can-do-it\asr
@@ -1091,6 +1091,14 @@ def main():
             except RuntimeError as exc:
                 print(f"警告：3.4 LLM 仲裁跳过（R12 降级，不中断管线）: {video_name}: {exc}")
             split.process_video(video_name)
+            # 3.6 LLM 翻译（§10/§11）：translation.json 缓存 + blocks 审计 +
+            # 指标 + <video>.srt 双语产物；此处不卸载（Stage 4 双语写出后
+            # 统一显式卸载）；前置检查未通过按 R12 降级跳过，其余异常由
+            # 外层 R12 兜底（合并断言例外不变）
+            try:
+                translate.process_video(video_name)
+            except RuntimeError as exc:
+                print(f"警告：3.6 LLM 翻译跳过（R12 降级，不中断管线）: {video_name}: {exc}")
         except ValueError as exc:
             if "合并断言" in str(exc):
                 raise  # §2.2 合并断言：R12 唯一允许中断的例外
@@ -1117,7 +1125,18 @@ def main():
             print(f"{video_name} -> {path}")
     else:
         print("\nconfig pipeline.use_legacy_grouping=false：跳过旧版 Stage 4 词级分组")
-        print("英文 en.srt 已由精修阶段（split）产出；双语 SRT 由 M12 交付")
+        print("英文 en.srt 已由精修阶段（split）产出；双语 <video>.srt 由 3.6 翻译缓存产出")
+        for video_name in sorted(alignment_paths):
+            try:
+                path = translate.write_bilingual_srt_for_video(video_name)
+                print(f"{video_name} -> {path}")
+            except (FileNotFoundError, ValueError) as exc:
+                print(f"警告：双语 SRT 跳过（R12 降级，不中断管线）: {video_name}: {exc}")
+        # 翻译结束显式卸载（§11：翻译是最后一个 Ollama 阶段）
+        try:
+            translate.unload_model()
+        except (RuntimeError, ValueError) as exc:
+            print(f"警告：翻译模型卸载跳过（R12 降级，不影响产物）: {exc}")
 
 
 if __name__ == "__main__":

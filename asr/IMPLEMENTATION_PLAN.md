@@ -52,7 +52,7 @@
 - [x] M9 仲裁协议 + 校验
 - [x] M10 Ollama 仲裁 runner
 - [x] M11 翻译块 + 校验
-- [ ] M12 翻译 runner + 双语 SRT
+- [x] M12 翻译 runner + 双语 SRT
 
 ## 4. 里程碑卡片
 

@@ -109,6 +109,7 @@ EXPECTED_TRANSLATE = {
     "block_max_words": 250,
     "anchor_sentences": 2,
     "compress_max_retries": 2,
+    "spotcheck_size": 20,   # 人工抽检样本数（M12，均匀抽样）
 }
 
 EXPECTED_MAPPING = {

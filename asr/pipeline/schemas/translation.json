@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "translations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "cue_id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "zh": {
+            "type": "string"
+          }
+        },
+        "required": ["cue_id", "zh"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["translations"],
+  "additionalProperties": false
+}
