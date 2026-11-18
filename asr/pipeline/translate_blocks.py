@@ -22,15 +22,32 @@ E. 上下文锚：前块尾部 translate.anchor_sentences(2) 句的双语（en+z
 F. payload 以 compact JSON 注入（M10b 实证 indent 显著膨胀）。
 
 术语匹配复用 pipeline.nlp_a._glossary_surfaces（§7.4 surface 构建单源：
-折叠/去重/超长与问句 term 跳过），只取 casefold 精确命中（nlp_a 的
-fuzzy/morph/lev 是纠错语义，注入只认原文出现）；短缩写（全大写且去
-空格 <= glossary.acronym_max_len）额外要求原文大小写敏感相等（AS ≠ as、
-bgp ≠ BGP），避免功能词 casefold 重合造成的假注入。术语窗口不跨 cue
-（多词术语跨 cue 拆分时不注入也不校验，见 translate_validate docstring）。
+折叠/去重/超长与问句 term 跳过），命中判定（M12 Part 0 修正）：
+- **全部 tier（A/B/C）**的术语均可注入——correction_tiers 只约束英文
+  纠错通道（replace/flag），对翻译注入不生效（实测 Tier B "packets"
+  在 M11 即已命中，Tier 过滤不存在；此前 Tier B 零命中的根因是下两条）；
+- 精确 casefold 词序相等（同 nlp_a 精确分支）+ **形态/空格变体**
+  （_morph_key 相等：复数/连写/分词，"data center"/"data centers" →
+  "Datacenters"）。morph 比较用**跨宽度索引**：窗口宽与 surface 宽可以
+  不同（2-token 窗口 "data centers" 命中 1 词 surface "Datacenters"）——
+  nlp_a 纠错通道按宽度分组、对合法英文变体本就 no-op，无需跨宽度；
+  翻译注入侧需要它才能把变体归到同一术语。英文 no-op ≠ 翻译不注入，
+  两条通道判定分离；
+- 短缩写（全大写且去空格 <= glossary.acronym_max_len）只认大小写敏感
+  精确命中、**不走 morph 分支**（否则 "as" 会被 morph 误注入 AS 术语），
+  与 M11 决策一致；不做 fuzzy/lev 匹配（纠错语义属 nlp_a 通道）。
+
+注入范围为**块级**：按整块拼接英文扫描，多词术语跨 cue 边界也能命中
+并注入 zh；cue 内完整出现的所有命中都归因到该 cue（写入 terms_by_cue，
+逐 cue 校验），仅跨 cue 的命中只进块级 terms 不进 terms_by_cue——
+**注入块级、校验 cue 内**的非对称是有意设计（避免跨 cue 术语对单一
+cue 误拒）。fuzzy/morph/lev 的纠错收紧（lev 门 / Tier A 限定 / 形态
+守卫）全部保留在 nlp_a 通道，本模块不触碰。
 """
 
 import json
 
+from glossary_engine.match import _morph_key
 from pipeline.config import SCRIPT_DIR, load_config
 from pipeline.edits import normalize_text
 from pipeline.nlp_a import _glossary_surfaces
@@ -140,37 +157,119 @@ def _raw_norm(token: str) -> str:
     return "".join(ch for ch in token if ch.isalnum())
 
 
-def _scan_cue_terms(text: str, surfaces: dict, meta: dict) -> list[dict]:
-    """单 cue 英文的 glossary 精确命中（去重保序 [{term, zh, policy}]）。
+def _block_text_with_owner(cues: list[Cue]) -> tuple[str, list[int]]:
+    """整块拼接英文 + token -> cue_id 归属表（块级扫描用）。
 
-    仅 nlp_a 精确分支的语义：casefold 词序相等；short_acro surface 额外
-    要求原文去标点后大小写敏感相等（"BGP." 命中、"bgp" 不命中）。
-    不做 fuzzy/morph 匹配（纠错语义属 nlp_a 通道，M11 修订单）。
+    拼接以空格连接各 cue 文本，token 总数即各 cue token 数之和。
+    """
+    texts: list[str] = []
+    owner: list[int] = []
+    for cue in cues:
+        tokens = " ".join(cue.en_lines).split()
+        texts.append(" ".join(tokens))
+        owner.extend([cue.cue_id] * len(tokens))
+    return " ".join(texts), owner
+
+
+def _morph_index(surfaces: dict) -> dict[str, list[dict]]:
+    """morph -> surface 列表（跨宽度索引；短缩写不入索引）。
+
+    短缩写只认大小写敏感精确命中（M11 决策），不进 morph 分支——否则
+    功能词 "as" 会被 morph 误注入 AS 术语（"as" 与 "AS" 的 morph 同键）。
+    """
+    index: dict[str, list[dict]] = {}
+    for group in surfaces.values():
+        for surface in group:
+            if not surface["short_acro"]:
+                index.setdefault(surface["morph"], []).append(surface)
+    return index
+
+
+def _scan_block_terms(text: str, owner: list[int], surfaces: dict,
+                      meta: dict, morph_map: dict | None = None
+                      ) -> tuple[list[dict], dict[int, list[dict]]]:
+    """整块英文的 glossary 命中 -> (块级 terms, cue 内归因 terms_by_cue)。
+
+    命中判定（注入通道；nlp_a 纠错收紧不在此复用）：
+    - 精确：窗口与同宽 surface 的 casefold 词序相等；
+    - morph：窗口 _morph_key 与**跨宽度**索引相等（复数/连写/分词变体，
+      如 2-token 窗口 "data centers" 命中 1 词 surface "Datacenters"）；
+      short_acro surface 不参与 morph（见 _morph_index）。
+    窗口宽度上界 = max(surface 最大宽度, 最大 compact_len)：morph 相等
+    要求去空格串相等，更多 token 只会把同一 compact 拆得更散（宽度增大、
+    长度不变），超过上界不可能命中。窗口不跨纯标点 token（归一为空，
+    同 nlp_a all() 语义，用切段实现）。
+    短缩写精确命中额外要求原文大小写敏感相等（AS ≠ as、bgp ≠ BGP）。
+    不做 fuzzy/lev 匹配（纠错语义属 nlp_a 通道）。
+
+    归因：cue 内完整出现的**所有**命中都归因到该 cue（逐 cue 校验术语
+    一致）；仅跨 cue 的命中不归因（只进块级 terms——注入块级、校验
+    cue 内的非对称设计）。terms 按扫描序（宽度升、起点升，同 nlp_a
+    命中序），terms_by_cue[cid] 按同序去重。
     """
     tokens = text.split()
     win_words = [normalize_text(t) for t in tokens]
     n = len(tokens)
-    hits: dict[str, dict] = {}
-    for width in sorted(surfaces):
-        if width > n:
-            continue
-        for start in range(n - width + 1):
-            window = win_words[start:start + width]
-            if not all(window):
-                continue  # 纯标点 token 归一为空，不参与匹配（同 nlp_a）
-            joined = " ".join(window)
-            for surface in surfaces[width]:
-                if joined != surface["joined"]:
-                    continue
-                if surface["short_acro"]:
-                    raw = " ".join(_raw_norm(t)
-                                   for t in tokens[start:start + width])
-                    if raw != surface["string"]:
-                        continue  # 大小写敏感：AS ≠ as、bgp ≠ BGP
-                name = surface["term"]
-                if name not in hits:
-                    hits[name] = dict(meta[name])
-    return list(hits.values())
+    if morph_map is None:
+        morph_map = _morph_index(surfaces)
+    # 纯标点 token（归一为空）切段：窗口不跨段（同 nlp_a all() 语义）
+    segments: list[tuple[int, int]] = []
+    seg_start = None
+    for i, word in enumerate(win_words):
+        if word:
+            if seg_start is None:
+                seg_start = i
+        elif seg_start is not None:
+            segments.append((seg_start, i))
+            seg_start = None
+    if seg_start is not None:
+        segments.append((seg_start, n))
+    max_exact = max(surfaces) if surfaces else 0
+    max_compact = max((s["compact_len"] for g in surfaces.values()
+                       for s in g), default=0)
+    hits: dict[str, dict] = {}  # term 名 -> 归因信息 + meta（插入序=扫描序）
+    for lo, hi in segments:
+        for width in range(1, hi - lo + 1):
+            if width > max_exact and width > max_compact:
+                break  # 再宽的窗口不可能命中任何 surface
+            for start in range(lo, hi - width + 1):
+                window = win_words[start:start + width]
+                joined = " ".join(window)
+                win_morph = _morph_key(joined)
+                # 候选 = 同宽 surfaces（精确）+ 跨宽度 morph 索引（变体）
+                candidates = list(surfaces.get(width, ()))
+                for surface in morph_map.get(win_morph, ()):
+                    if all(surface is not c for c in candidates):
+                        candidates.append(surface)
+                for surface in candidates:
+                    exact = joined == surface["joined"]
+                    morph_hit = (not surface["short_acro"]
+                                 and win_morph == surface["morph"])
+                    if not (exact or morph_hit):
+                        continue
+                    if surface["short_acro"]:
+                        if not exact:
+                            continue  # 防御：短缩写只走精确分支
+                        raw = " ".join(_raw_norm(t)
+                                       for t in tokens[start:start + width])
+                        if raw != surface["string"]:
+                            continue  # 大小写敏感：AS ≠ as、bgp ≠ BGP
+                    name = surface["term"]
+                    cue_id = owner[start]
+                    intra = all(owner[start + k] == cue_id
+                                for k in range(width))
+                    entry = hits.get(name)
+                    if entry is None:
+                        entry = {"meta": meta[name], "cues": []}
+                        hits[name] = entry
+                    if intra and cue_id not in entry["cues"]:
+                        entry["cues"].append(cue_id)  # 全部 cue 内命中都归因
+    terms = [dict(entry["meta"]) for entry in hits.values()]
+    terms_by_cue: dict[int, list[dict]] = {}
+    for entry in hits.values():
+        for cid in entry["cues"]:
+            terms_by_cue.setdefault(cid, []).append(dict(entry["meta"]))
+    return terms, terms_by_cue
 
 
 # ---------------------------------------------------------------------------
@@ -273,20 +372,11 @@ def _make_block(no: int, group_idx: list[int], prev_group_idx: list[int],
     block_groups = [groups[gi] for gi in group_idx]
     cues = [cue for group in block_groups for cue in group]
 
-    terms_by_cue: dict[int, list[dict]] = {}
-    for cue in cues:
-        if surfaces:
-            hits = _scan_cue_terms(
-                " ".join(cue.en_lines), surfaces, meta)
-            if hits:
-                terms_by_cue[cue.cue_id] = hits
     terms: list[dict] = []
-    seen: set[str] = set()
-    for cue in cues:  # 块级去重保序（按 cue 与命中序）
-        for hit in terms_by_cue.get(cue.cue_id, []):
-            if hit["term"] not in seen:
-                seen.add(hit["term"])
-                terms.append(hit)
+    terms_by_cue: dict[int, list[dict]] = {}
+    if surfaces:
+        text, owner = _block_text_with_owner(cues)
+        terms, terms_by_cue = _scan_block_terms(text, owner, surfaces, meta)
 
     anchor = _build_anchor([groups[gi] for gi in prev_group_idx],
                            translations, anchor_sentences)

@@ -204,9 +204,9 @@ def test_term_hits_and_attribution(tmp_path):
     assert by_cue[4] == [{"term": "AS", "zh": "AS", "policy": "keep"}]
     assert 5 not in by_cue  # 小写 bgp：短缩写大小写敏感，不命中
     assert by_cue[6] == [{"term": "BGP", "zh": "BGP", "policy": "keep"}]
-    # 块级去重保序（按首次出现）
+    # 块级去重保序（块级扫描序：宽度升、起点升，同 nlp_a 命中序）
     assert [t["term"] for t in blocks[0].terms] == [
-        "congestion control", "router", "AS", "BGP"]
+        "router", "AS", "congestion control", "BGP"]
 
 
 def test_term_alias_casefold_and_short_acro_case(tmp_path):
@@ -330,6 +330,95 @@ def test_payload_is_compact_json(tmp_path):
         assert set(first) == {"id", "group", "en", "sec"}
         assert first["id"] == block.cue_ids[0]
         assert first["group"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Part 0 修正（M12）：块级注入 / 形态变体 / 全 tier / 短缩写守卫
+# ---------------------------------------------------------------------------
+
+
+def test_morph_and_space_variants_injected(tmp_path):
+    """形态/空格变体命中即注入：data center / data centers -> Datacenters。
+
+    窗口宽与 surface 宽不同（2-token 窗口命中 1 词 surface），跨宽度
+    morph 索引生效；三种变体均归因到各自 cue（cue 内完整出现）。
+    """
+    glossary = {"course": "cs168", "terms": [
+        {"term": "Datacenters", "aliases": [], "type": "term", "tier": "A",
+         "policy": "translate", "zh": "数据中心", "source": "test"}]}
+    cues = [
+        _cue(0, 0, ["how data centers are"]),  # 复数 + 分词
+        _cue(1, 0, ["one huge datacenter"]),   # 连写单数
+        _cue(2, 0, ["a data center is"]),      # 单数 + 分词
+    ]
+    blocks = _build(cues, glossary, tmp_path)
+    terms = blocks[0].terms
+    assert len(terms) == 1
+    assert terms[0]["term"] == "Datacenters"
+    assert terms[0]["zh"] == "数据中心"
+    assert terms[0]["policy"] == "translate"
+    assert set(blocks[0].terms_by_cue) == {0, 1, 2}
+
+
+def test_cross_cue_span_injected_but_not_attributed(tmp_path):
+    """块级注入：多词术语跨 cue 边界命中 -> 注入 zh 但不进 terms_by_cue。"""
+    glossary = {"course": "cs168", "terms": [
+        {"term": "data center", "aliases": [], "type": "term", "tier": "B",
+         "policy": "translate", "zh": "数据中心", "source": "test"}]}
+    cues = [
+        _cue(0, 0, ["we studied data"]),   # "data" 在 cue 0 尾
+        _cue(1, 1, ["center design next"]),  # "center" 在 cue 1 首
+        _cue(2, 2, ["plain words only"]),
+    ]
+    blocks = _build(cues, glossary, tmp_path)
+    block = blocks[0]
+    assert [t["term"] for t in block.terms] == ["data center"]  # 注入成功
+    assert block.terms_by_cue == {}  # 跨 cue：不归因（校验保持 cue 内）
+
+
+def test_intra_cue_hit_preferred_over_cross_cue(tmp_path):
+    """同术语既有跨 cue 命中又有 cue 内命中 -> 归因到 cue 内那次。"""
+    glossary = {"course": "cs168", "terms": [
+        {"term": "data center", "aliases": [], "type": "term", "tier": "B",
+         "policy": "translate", "zh": "数据中心", "source": "test"}]}
+    cues = [
+        _cue(0, 0, ["we studied data"]),      # 跨 cue 命中（先出现）
+        _cue(1, 1, ["center design here"]),
+        _cue(2, 2, ["a data center works"]),  # cue 内命中（后出现）
+    ]
+    blocks = _build(cues, glossary, tmp_path)
+    assert [t["term"] for t in blocks[0].terms] == ["data center"]
+    assert set(blocks[0].terms_by_cue) == {2}
+
+
+def test_injection_uses_all_tiers(tmp_path):
+    """全 tier 注入：correction_tiers 只管纠错通道，Tier C 也注入。"""
+    glossary = {"course": "cs168", "terms": [
+        {"term": "east west traffic", "aliases": [], "type": "term",
+         "tier": "C", "policy": "translate", "zh": "东西向流量",
+         "source": "test"},
+        {"term": "packets", "aliases": [], "type": "term", "tier": "B",
+         "policy": "translate", "zh": "数据包", "source": "test"},
+        {"term": "Internet", "aliases": [], "type": "term", "tier": "A",
+         "policy": "translate", "zh": "互联网", "source": "test"}]}
+    cues = [_cue(0, 0, ["east west traffic among packets on the Internet"])]
+    blocks = _build(cues, glossary, tmp_path)
+    names = [t["term"] for t in blocks[0].terms]
+    # 扫描序（宽度升、起点升）：w1 的 packets/Internet 先于 w3 的多词术语
+    assert names == ["packets", "Internet", "east west traffic"]  # C/B/A 全注入
+    assert set(blocks[0].terms_by_cue) == {0}
+
+
+def test_short_acronym_morph_guard(tmp_path):
+    """短缩写不走 morph："as" 不得经 morph 注入 AS（morph 同键陷阱）。"""
+    glossary = {"course": "cs168", "terms": [
+        {"term": "AS", "aliases": [], "type": "term", "tier": "B",
+         "policy": "keep", "zh": "AS", "source": "test"}]}
+    cues = [_cue(0, 0, ["as we said before"]),   # morph 同键但必须不命中
+            _cue(1, 1, ["the AS path here"])]    # 大小写敏感精确命中
+    blocks = _build(cues, glossary, tmp_path)
+    assert [t["term"] for t in blocks[0].terms] == ["AS"]
+    assert set(blocks[0].terms_by_cue) == {1}
 
 
 # ---------------------------------------------------------------------------
