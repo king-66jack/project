@@ -73,6 +73,7 @@ llm:
   timeout_normal: 60
   max_retries: 2
   max_passes: 2
+  max_prompt_tokens: 2400    # prompt 预算 guard（Part 0：= num_ctx 4096 − num_predict_translate 1500 再留余量；M11/M12 块缩块用，§13）
   punct_whitelist: [".", ",", "?", "!", ";", ":"]
 
 translate:

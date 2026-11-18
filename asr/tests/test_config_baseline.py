@@ -99,6 +99,7 @@ EXPECTED_LLM = {
     "timeout_normal": 60,
     "max_retries": 2,
     "max_passes": 2,
+    "max_prompt_tokens": 2400,   # Part 0 prompt 预算 guard（§13）
     "punct_whitelist": [".", ",", "?", "!", ";", ":"],
 }
 
