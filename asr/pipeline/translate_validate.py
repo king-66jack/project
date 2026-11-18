@@ -1,0 +1,229 @@
+"""翻译响应校验器（M11，ARCHITECTURE §10 校验门，纯函数）。
+
+响应契约（§10 输出形态）：{"translations": [{"cue_id": int, "zh": str}]}，
+zh 内以 "\\n" 分行。返回 (ok, violations)：
+
+- violations 为结构化条目列表：{"cue_id", "check", "reason", "level"}，
+  level ∈ {"error", "warning"}；ok = False 当且仅当存在 error 级条目；
+- warning 级（语言纯度）只记录不拒块（修订单：纯度仅警告）；
+- 本步不实现压缩重试（M12 以 violations 驱动阶梯，属 runner 职责）。
+
+校验门（§10 + M11 修订单，§9.1 数值均出自 config，R9）：
+1. cue_id 集合与块精确一致：漏/多/重 -> error（整块拒）；
+2. 逐 cue 行数预算：en_lines + zh_lines <= split.total_max_lines(3)；
+   en 2 行 -> zh 恰 1 行；en 1 行 -> zh <= 2 行；zh 每行非空白字符
+   <= split.zh_max_chars_per_line(22)；
+3. 中文语速：zh 字数 / cue 时长 <= split.zh_cps_max(8)；
+4. 术语命中（build_blocks 注入项）：policy=translate -> zh 必含术语
+   中文译名；policy=keep -> zh 必含英文原词（大小写不敏感）；
+5. 语言纯度：zh 中拉丁串除全大写 <= 4 字符缩写与 keep 术语原词外应为
+   中文——warning 级，不拒块；
+6. zh 非空。
+
+只读取 Block 的 cue_ids / cues（Cue：cue_id、en_lines、start、end）/
+terms_by_cue 三个属性（鸭子类型，测试可用轻量桩）。
+"""
+
+import re
+
+from pipeline.config import load_config
+
+__all__ = ["validate_response"]
+
+_LATIN_RUN = re.compile(r"[A-Za-z]+")
+# 纯度豁免：全大写且 <= 4 字符的拉丁串（TCP/BGP 类缩写，修订单允许）
+_ABBR_MAX = 4
+
+
+def _cfg_value(cfg: dict, section: str, key: str):
+    try:
+        return cfg[section][key]
+    except (KeyError, TypeError) as exc:
+        raise ValueError(
+            f"config 缺少 {section}.{key}（R9：参数必须来自 config.yaml）"
+        ) from exc
+
+
+def _zh_lines(zh: str) -> list[str]:
+    return zh.split("\n")
+
+
+def _visible(line: str) -> int:
+    """行内非空白字符数（中文字数口径，M11 修订单）。"""
+    return len("".join(line.split()))
+
+
+def _shape_violations(resp) -> list[dict]:
+    """顶层与条目形态检查；返回 error 级条目（cue_id 尽量还原）。"""
+    bad: list[dict] = []
+    if not isinstance(resp, dict):
+        bad.append({"cue_id": None, "check": "response_shape",
+                    "reason": f"响应顶层应为对象，得到 {type(resp).__name__}",
+                    "level": "error"})
+        return bad
+    if set(resp) != {"translations"}:
+        bad.append({"cue_id": None, "check": "response_shape",
+                    "reason": f"顶层键应为 {{translations}}，得到 {sorted(resp)}",
+                    "level": "error"})
+        return bad  # translations 缺失时逐项校验无意义
+    items = resp.get("translations")
+    if not isinstance(items, list):
+        bad.append({"cue_id": None, "check": "response_shape",
+                    "reason": "translations 应为数组", "level": "error"})
+        return bad
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {"cue_id", "zh"}:
+            bad.append({"cue_id": None, "check": "response_shape",
+                        "reason": f"条目键应为 {{cue_id, zh}}: {item!r}",
+                        "level": "error"})
+            continue
+        cue_id, zh = item["cue_id"], item["zh"]
+        if isinstance(cue_id, bool) or not isinstance(cue_id, int):
+            bad.append({"cue_id": None, "check": "response_shape",
+                        "reason": f"cue_id 应为整数: {cue_id!r}",
+                        "level": "error"})
+        if not isinstance(zh, str):
+            bad.append({"cue_id": cue_id if isinstance(cue_id, int) else None,
+                        "check": "response_shape",
+                        "reason": f"zh 应为字符串: {zh!r}", "level": "error"})
+    return bad
+
+
+def _cue_id_set_violations(block, entries: list[tuple[int, str]]) -> list[dict]:
+    """门 1：cue_id 集合精确匹配（漏/多/重 -> error，整块拒）。"""
+    bad: list[dict] = []
+    counts: dict[int, int] = {}
+    for cue_id, _ in entries:
+        counts[cue_id] = counts.get(cue_id, 0) + 1
+    for cue_id, count in counts.items():
+        if count > 1:
+            bad.append({"cue_id": cue_id, "check": "cue_id_set",
+                        "reason": f"cue_id {cue_id} 重复出现 {count} 次",
+                        "level": "error"})
+    seen = set(counts)
+    expected = set(block.cue_ids)
+    for cue_id in sorted(expected - seen):
+        bad.append({"cue_id": cue_id, "check": "cue_id_set",
+                    "reason": f"缺少 cue_id {cue_id} 的译文", "level": "error"})
+    for cue_id in sorted(seen - expected):
+        bad.append({"cue_id": cue_id, "check": "cue_id_set",
+                    "reason": f"cue_id {cue_id} 不在本块内", "level": "error"})
+    return bad
+
+
+def _cue_check_violations(block, by_id: dict[int, str], cfg) -> list[dict]:
+    """门 2-6：对两方共有的 cue 逐条校验（zh 为 str 才参与）。"""
+    total_max_lines = int(_cfg_value(cfg, "split", "total_max_lines"))
+    zh_max_chars = int(_cfg_value(cfg, "split", "zh_max_chars_per_line"))
+    zh_cps_max = float(_cfg_value(cfg, "split", "zh_cps_max"))
+    cue_by_id = {cue.cue_id: cue for cue in block.cues}
+
+    bad: list[dict] = []
+    for cue_id, zh in by_id.items():
+        cue = cue_by_id.get(cue_id)
+        if cue is None or not isinstance(zh, str):
+            continue  # 集合/形态门已报，避免重复噪音
+        lines = _zh_lines(zh)
+        zh_chars = sum(_visible(line) for line in lines)
+
+        # 门 6：zh 非空
+        if zh_chars == 0:
+            bad.append({"cue_id": cue_id, "check": "zh_empty",
+                        "reason": "zh 为空", "level": "error"})
+            continue
+
+        # 门 2：行数预算（en1 -> <=2 行；en2 -> 恰 1 行；与总行数上限取小）
+        en_lines = len(cue.en_lines)
+        if en_lines == 1:
+            allowed = 2
+        elif en_lines == 2:
+            allowed = 1
+        else:
+            allowed = 0
+        allowed = min(allowed, total_max_lines - en_lines)
+        if len(lines) > allowed:
+            bad.append({"cue_id": cue_id, "check": "line_budget",
+                        "reason": f"en {en_lines} 行 -> zh {len(lines)} 行"
+                                  f" > 允许 {allowed}", "level": "error"})
+        for li, line in enumerate(lines, start=1):
+            if _visible(line) > zh_max_chars:
+                bad.append({"cue_id": cue_id, "check": "zh_line_chars",
+                            "reason": f"zh 第 {li} 行 "
+                                      f"{_visible(line)} 字 > {zh_max_chars}",
+                            "level": "error"})
+
+        # 门 3：中文语速（字数 / 时长 <= zh_cps_max）
+        duration = cue.end - cue.start
+        if duration <= 0:
+            bad.append({"cue_id": cue_id, "check": "zh_cps",
+                        "reason": f"cue 时长无效（{duration:.2f}s）",
+                        "level": "error"})
+        elif zh_chars / duration > zh_cps_max:
+            bad.append({"cue_id": cue_id, "check": "zh_cps",
+                        "reason": f"{zh_chars} 字 / {duration:.2f}s = "
+                                  f"{zh_chars / duration:.1f} 字/秒"
+                                  f" > {zh_cps_max}", "level": "error"})
+
+        # 门 4：术语命中（build_blocks 注入项逐条核对）
+        zh_flat = zh.replace("\n", "")
+        for term in block.terms_by_cue.get(cue_id, []):
+            policy = str(term.get("policy", ""))
+            if policy == "translate":
+                zh_value = str(term.get("zh", ""))
+                if zh_value and zh_value not in zh_flat:
+                    bad.append({"cue_id": cue_id, "check": "term_zh",
+                                "reason": f"术语「{term['term']}」"
+                                          f"未使用译名「{zh_value}」",
+                                "level": "error"})
+            elif policy == "keep":
+                name = str(term.get("term", ""))
+                if name and name.casefold() not in zh_flat.casefold():
+                    bad.append({"cue_id": cue_id, "check": "term_keep",
+                                "reason": f"keep 术语「{name}」"
+                                          f"未保留英文原词", "level": "error"})
+            else:
+                bad.append({"cue_id": cue_id, "check": "term_policy",
+                            "reason": f"术语「{term.get('term')}」policy "
+                                      f"未知（{policy!r}），跳过核对",
+                            "level": "warning"})
+
+        # 门 5：语言纯度（warning 级，不拒块）
+        keep_names = {str(t["term"]).casefold()
+                      for t in block.terms_by_cue.get(cue_id, [])
+                      if t.get("policy") == "keep"}
+        for run in _LATIN_RUN.findall(zh):
+            if run.isupper() and len(run) <= _ABBR_MAX:
+                continue
+            if run.casefold() in keep_names:
+                continue
+            bad.append({"cue_id": cue_id, "check": "language_purity",
+                        "reason": f"中文出现非术语拉丁串「{run}」"
+                                  f"（应译为中文）", "level": "warning"})
+    return bad
+
+
+def validate_response(block, resp, cfg=None) -> tuple[bool, list[dict]]:
+    """校验模型响应（§10 形态）-> (ok, violations)。
+
+    block: pipeline.translate_blocks.Block（或具备 cue_ids / cues /
+    terms_by_cue 属性的对象）；resp: 解析后的 JSON 对象（未解析/解码
+    失败属 M12 runner 职责，不在本门内）；cfg: config dict（None 时读
+    真实 config.yaml，R9）。
+    """
+    cfg = cfg if cfg is not None else load_config()
+    violations: list[dict] = _shape_violations(resp)
+    if violations:
+        return False, violations  # 形态破坏时逐 cue 校验无意义
+    entries: list[tuple[int, str]] = []
+    for item in resp["translations"]:
+        cue_id, zh = item["cue_id"], item["zh"]
+        if isinstance(cue_id, int) and not isinstance(cue_id, bool) \
+                and isinstance(zh, str):
+            entries.append((cue_id, zh))
+    violations += _cue_id_set_violations(block, entries)
+    by_id: dict[int, str] = {}
+    for cue_id, zh in entries:
+        by_id[cue_id] = zh  # 重复 cue_id 保留末次（重复本身已报 error）
+    violations += _cue_check_violations(block, by_id, cfg)
+    ok = not any(v["level"] == "error" for v in violations)
+    return ok, violations

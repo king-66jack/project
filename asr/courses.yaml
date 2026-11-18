@@ -1,5 +1,7 @@
 # 课程映射：视频文件名（不含扩展名，即 Path.stem） -> course_id
 # glossary 数据位于 PROJECT_ROOT/glossary/<course_id>/（ARCHITECTURE §2.5、§3）
+# domain：课程领域（M11 翻译角色用，用户填写；缺失回退「大学课程」+ 警告）
 courses:
   cs168:
     videos: [lecture18_10min_test]   # 用户填写视频文件名（不含扩展名），例如 [lecture_01, lecture_02]
+    domain: "计算机网络 / Internet architecture and protocols"   # 用户填写课程领域

@@ -1,0 +1,315 @@
+"""翻译响应校验器单测（M11，全离线；cfg 真实 config.yaml + 注入覆盖）。
+
+覆盖（M11 验收清单）：cue_id 集合精确匹配（漏/多/重 -> 整块拒）/
+逐 cue 行数预算（en2->zh1、en1->zh<=2、en3 无预算、总行数与每行字数）/
+中文 CPS 门（含 8 字/秒边界与无效时长）/ 术语命中（translate 缺译名、
+keep 缺原词均拒；keep 大小写不敏感）/ 语言纯度仅警告不拒 / zh 非空 /
+响应形态门 / build_blocks -> validate_response 集成回路。
+
+块对象用 types.SimpleNamespace 轻桩（校验器只依赖 cue_ids / cues /
+terms_by_cue 三个属性，鸭子类型）；Cue 为真实 schema 对象。
+"""
+
+import types
+
+from pipeline.config import load_config
+from pipeline.schema import Cue
+from pipeline.translate_validate import validate_response
+
+CFG = load_config()
+
+
+def _cfg(**overrides):
+    cfg = load_config()
+    for dotted, value in overrides.items():
+        section, key = dotted.split("__")
+        cfg[section][key] = value
+    return cfg
+
+
+def _cue(cid, en_lines, start=0.0, end=4.0):
+    return Cue(cue_id=cid, sentence_id=0, word_span=(cid, cid),
+               start=start, end=end,
+               en_lines=list(en_lines), zh_lines=[])
+
+
+def _block(cues, terms_by_cue=None):
+    return types.SimpleNamespace(
+        cue_ids=[cue.cue_id for cue in cues],
+        cues=list(cues),
+        terms_by_cue=terms_by_cue or {})
+
+
+def _resp(*pairs):
+    return {"translations": [{"cue_id": cid, "zh": zh} for cid, zh in pairs]}
+
+
+def _checks(violations):
+    return [v["check"] for v in violations]
+
+
+# ---------------------------------------------------------------------------
+# 门 0：响应形态
+# ---------------------------------------------------------------------------
+
+
+def test_shape_not_a_dict():
+    block = _block([_cue(0, ["hello world"])])
+    ok, violations = validate_response(block, ["nope"], CFG)
+    assert not ok
+    assert _checks(violations) == ["response_shape"]
+
+
+def test_shape_wrong_top_keys():
+    block = _block([_cue(0, ["hello world"])])
+    ok, violations = validate_response(block, {"zh": []}, CFG)
+    assert not ok
+    assert _checks(violations) == ["response_shape"]
+
+
+def test_shape_bad_items():
+    block = _block([_cue(0, ["hello world"])])
+    resp = {"translations": [{"cue_id": "0", "zh": "你好"}]}
+    ok, violations = validate_response(block, resp, CFG)
+    assert not ok
+    assert _checks(violations) == ["response_shape"]
+
+
+def test_shape_zh_not_string():
+    block = _block([_cue(0, ["hello world"])])
+    resp = {"translations": [{"cue_id": 0, "zh": 7}]}
+    ok, violations = validate_response(block, resp, CFG)
+    assert not ok
+    assert _checks(violations) == ["response_shape"]
+
+
+# ---------------------------------------------------------------------------
+# 门 1：cue_id 集合精确匹配（漏/多/重 -> 整块拒）
+# ---------------------------------------------------------------------------
+
+
+def test_cue_ids_exact_match_ok():
+    cues = [_cue(0, ["hello world"]), _cue(1, ["second line"])]
+    ok, violations = validate_response(
+        _block(cues), _resp((0, "你好"), (1, "下一句")), CFG)
+    assert ok and violations == []
+
+
+def test_missing_cue_id_rejects_block():
+    cues = [_cue(0, ["a"]), _cue(1, ["b"]), _cue(2, ["c"])]
+    ok, violations = validate_response(
+        _block(cues), _resp((0, "甲"), (2, "丙")), CFG)
+    assert not ok
+    assert _checks(violations) == ["cue_id_set"]
+    assert violations[0]["cue_id"] == 1
+    assert "缺少" in violations[0]["reason"]
+
+
+def test_extra_cue_id_rejects_block():
+    cues = [_cue(0, ["a"])]
+    ok, violations = validate_response(
+        _block(cues), _resp((0, "甲"), (9, "乙")), CFG)
+    assert not ok
+    assert _checks(violations) == ["cue_id_set"]
+    assert violations[0]["cue_id"] == 9
+
+
+def test_duplicate_cue_id_rejects_block():
+    cues = [_cue(0, ["a"]), _cue(1, ["b"])]
+    resp = {"translations": [{"cue_id": 0, "zh": "甲"},
+                             {"cue_id": 0, "zh": "甲二"},
+                             {"cue_id": 1, "zh": "乙"}]}
+    ok, violations = validate_response(_block(cues), resp, CFG)
+    assert not ok
+    assert _checks(violations) == ["cue_id_set"]
+    assert violations[0]["cue_id"] == 0
+    assert "重复" in violations[0]["reason"]
+
+
+# ---------------------------------------------------------------------------
+# 门 2：行数与每行字数预算
+# ---------------------------------------------------------------------------
+
+
+def test_en2_to_zh_one_line_ok_and_two_lines_rejected():
+    cues = [_cue(0, ["line one of two", "line two of two"])]
+    ok, violations = validate_response(
+        _block(cues), _resp((0, "一行就够")), CFG)
+    assert ok and violations == []
+    ok, violations = validate_response(
+        _block(cues), _resp((0, "第一行\n第二行")), CFG)
+    assert not ok
+    assert _checks(violations) == ["line_budget"]
+
+
+def test_en1_to_zh_two_lines_ok_three_rejected():
+    cues = [_cue(0, ["only one english line"])]
+    ok, violations = validate_response(
+        _block(cues), _resp((0, "第一行\n第二行")), CFG)
+    assert ok and violations == []
+    ok, violations = validate_response(
+        _block(cues), _resp((0, "一\n二\n三")), CFG)
+    assert not ok
+    assert _checks(violations) == ["line_budget"]
+
+
+def test_en3_leaves_no_zh_line_budget():
+    cues = [_cue(0, ["one", "two", "three"])]  # en 3 行 -> 允许 0 行
+    ok, violations = validate_response(_block(cues), _resp((0, "任意")), CFG)
+    assert not ok
+    assert _checks(violations) == ["line_budget"]
+
+
+def test_zh_line_char_limit():
+    cues = [_cue(0, ["short line"])]
+    ok, violations = validate_response(_block(cues), _resp((0, "字" * 22)), CFG)
+    assert ok and violations == []
+    ok, violations = validate_response(_block(cues), _resp((0, "字" * 23)), CFG)
+    assert not ok
+    assert _checks(violations) == ["zh_line_chars"]
+    assert "23" in violations[0]["reason"]
+
+
+# ---------------------------------------------------------------------------
+# 门 3：中文语速（<= 8 字/秒）
+# ---------------------------------------------------------------------------
+
+
+def test_cps_boundary_ok_and_over_rejected():
+    cues = [_cue(0, ["some english words here"])]  # 4.0s -> 上限 32 字
+    ok, violations = validate_response(
+        _block(cues), _resp((0, "字" * 16 + "\n" + "字" * 16)), CFG)
+    assert ok and violations == []  # 32 字 / 4s = 8.0（边界不超）
+    ok, violations = validate_response(
+        _block(cues), _resp((0, "字" * 17 + "\n" + "字" * 16)), CFG)
+    assert not ok  # 33 字 / 4s = 8.25 > 8（每行 17/16 均 <= 22）
+    assert _checks(violations) == ["zh_cps"]
+
+
+def test_cps_over_limit_rejected():
+    cues = [_cue(0, ["some english words here"], start=0.0, end=2.0)]
+    ok, violations = validate_response(
+        _block(cues), _resp((0, "这是超过语速限制的长译文测试用例共廿字")), CFG)
+    assert not ok  # 20 字 / 2s = 10.0 > 8（单行 20 <= 22）
+    assert _checks(violations) == ["zh_cps"]
+
+
+def test_cps_invalid_duration_rejected():
+    cues = [_cue(0, ["words"], start=3.0, end=3.0)]  # 时长 0
+    ok, violations = validate_response(_block(cues), _resp((0, "译文")), CFG)
+    assert not ok
+    assert _checks(violations) == ["zh_cps"]
+    assert "时长" in violations[0]["reason"]
+
+
+def test_cps_threshold_injected_via_cfg():
+    cues = [_cue(0, ["some english words here"], start=0.0, end=2.0)]
+    cfg = _cfg(split__zh_cps_max=100)  # R9 注入：放宽后同译文通过
+    ok, violations = validate_response(
+        _block(cues), _resp((0, "这是超过语速限制的长译文测试用例共廿字")), cfg)
+    assert ok and violations == []
+
+
+# ---------------------------------------------------------------------------
+# 门 4：术语命中
+# ---------------------------------------------------------------------------
+
+
+def _term_block():
+    cues = [_cue(0, ["congestion control matters"]),
+            _cue(1, ["the bgp table grows"])]
+    return _block(cues, terms_by_cue={
+        0: [{"term": "congestion control", "zh": "拥塞控制",
+             "policy": "translate"}],
+        1: [{"term": "BGP", "zh": "BGP", "policy": "keep"}]})
+
+
+def test_term_translate_missing_rejected():
+    ok, violations = validate_response(
+        _term_block(), _resp((0, "没有译名的句子"), (1, "可以看到BGP表")), CFG)
+    assert not ok
+    assert _checks(violations) == ["term_zh"]
+    assert "拥塞控制" in violations[0]["reason"]
+
+
+def test_term_translate_present_ok():
+    ok, violations = validate_response(
+        _term_block(), _resp((0, "拥塞控制很重要"), (1, "可以看到BGP表")), CFG)
+    assert ok and violations == []
+
+
+def test_term_keep_missing_rejected():
+    ok, violations = validate_response(
+        _term_block(), _resp((0, "拥塞控制很重要"), (1, "丢掉缩写的句子")), CFG)
+    assert not ok
+    assert _checks(violations) == ["term_keep"]
+
+
+def test_term_keep_case_insensitive():
+    ok, violations = validate_response(
+        _term_block(), _resp((0, "拥塞控制很重要"), (1, "bgp表在这里")), CFG)
+    assert ok and violations == []  # keep 原词大小写不敏感
+
+
+def test_unknown_policy_warns_only():
+    cues = [_cue(0, ["words here"])]
+    block = _block(cues, terms_by_cue={
+        0: [{"term": "weird", "zh": "怪", "policy": "other"}]})
+    ok, violations = validate_response(block, _resp((0, "正常译文")), CFG)
+    assert ok  # warning 不拒块
+    assert _checks(violations) == ["term_policy"]
+
+
+# ---------------------------------------------------------------------------
+# 门 5：语言纯度（仅警告）与门 6：zh 非空
+# ---------------------------------------------------------------------------
+
+
+def test_purity_warns_but_does_not_reject():
+    cues = [_cue(0, ["words here"])]
+    ok, violations = validate_response(
+        _block(cues), _resp((0, "这有router混在里面")), CFG)
+    assert ok  # warning 级不拒块
+    assert _checks(violations) == ["language_purity"]
+
+
+def test_purity_allows_short_acronyms_and_keep_terms():
+    cues = [_cue(0, ["words here"]), _cue(1, ["bgp words"])]
+    block = _block(cues, terms_by_cue={
+        1: [{"term": "BGP", "zh": "BGP", "policy": "keep"}]})
+    ok, violations = validate_response(
+        block, _resp((0, "用TCP和IP即可"), (1, "bgp保留原词")), CFG)
+    assert ok and violations == []  # 全大写<=4 与 keep 术语豁免
+
+
+def test_zh_empty_rejected():
+    cues = [_cue(0, ["words here"])]
+    for zh in ("", "  \n  "):
+        ok, violations = validate_response(_block(cues), _resp((0, zh)), CFG)
+        assert not ok
+        assert _checks(violations) == ["zh_empty"]
+
+
+# ---------------------------------------------------------------------------
+# 集成回路：build_blocks -> validate_response
+# ---------------------------------------------------------------------------
+
+
+def _write_courses(tmp_path):
+    path = tmp_path / "courses.yaml"
+    path.write_text('courses:\n  cs168:\n    videos: []\n'
+                    '    domain: "测试领域"\n', encoding="utf-8")
+    return path
+
+
+def test_roundtrip_with_builder(tmp_path):
+    from pipeline.translate_blocks import build_blocks
+
+    cues = [_cue(0, ["we start with", "the basics of"]),
+            _cue(1, ["and then we go deeper"])]
+    blocks = build_blocks(cues, None, {}, load_config(),
+                          courses_path=_write_courses(tmp_path))
+    assert len(blocks) == 1
+    ok, violations = validate_response(
+        blocks[0], _resp((0, "先讲基础概念"), (1, "再深入一层")), CFG)
+    assert ok, violations  # en2 -> 1 行；en1 -> 1 行；语速与字数均在预算内
