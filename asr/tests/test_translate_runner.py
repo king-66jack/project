@@ -261,6 +261,18 @@ def test_compress_ladder_feedback_retry(env):
     assert metrics["unresolved_cues"] == 0
 
 
+def test_compress_feedback_lists_required_term_zh(env):
+    """B 修单：术语违规 cue 在压缩反馈中列出必须出现的译名。"""
+    bad = _zh_for(list(range(6)), {1: "转发每个数据包"})  # 缺译名 路由器
+    env.state["responses"] = [
+        bad, _zh_for(list(range(6))), _zh_for(list(range(6, 12)))]
+    metrics = _run(env, cfg=_cfg(translate__block_max_cues=6))
+    feedback = env.state["calls"][1]["prompt"]
+    assert "必须出现的译名（逐 cue）：" in feedback
+    assert "- cue 1: 术语「router」必须使用译名「路由器」" in feedback
+    assert metrics["unresolved_cues"] == 0  # 反馈后修正
+
+
 def test_fold_two_lines_mechanical_step(env):
     """阶梯第 2 步：en1 行 cue 的 zh 3 行 -> 机械折 2 行（不删字）后通过。"""
     bad = _zh_for(

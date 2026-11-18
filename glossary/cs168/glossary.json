@@ -5521,6 +5521,26 @@
       "definition": "",
       "zh": "内部流量",
       "policy": "translate"
+    },
+    {
+      "term": "north-south traffic",
+      "aliases": [],
+      "type": "term",
+      "source": "manual:supplement",
+      "tier": "A",
+      "definition": "",
+      "zh": "南北向流量",
+      "policy": "translate"
+    },
+    {
+      "term": "east-west traffic",
+      "aliases": [],
+      "type": "term",
+      "source": "manual:supplement",
+      "tier": "A",
+      "definition": "",
+      "zh": "东西向流量",
+      "policy": "translate"
     }
   ]
 }

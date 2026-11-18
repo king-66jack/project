@@ -313,3 +313,83 @@ def test_roundtrip_with_builder(tmp_path):
     ok, violations = validate_response(
         blocks[0], _resp((0, "先讲基础概念"), (1, "再深入一层")), CFG)
     assert ok, violations  # en2 -> 1 行；en1 -> 1 行；语速与字数均在预算内
+
+
+# ---------------------------------------------------------------------------
+# 门 4 斜杠变体语义（A 修单）：zh 含 "/" 命中任一分量即通过
+# ---------------------------------------------------------------------------
+
+
+def test_slash_variant_component_hit(tmp_path):
+    """「主机/终端系统」：zh 写「主机」或「终端系统」均通过。"""
+    terms = {0: [{"term": "Host/End System", "zh": "主机/终端系统",
+                  "policy": "translate"}]}
+    block = _block([_cue(0, ["we studied the host here"])], terms)
+    for zh in ("我们学习了主机", "这是终端系统", "主机/终端系统"):
+        ok, violations = validate_response(block, _resp((0, zh)), CFG)
+        assert ok, (zh, violations)
+        assert _checks(violations) == []  # 任一分量命中即无 term_zh
+
+
+def test_slash_variant_no_component_rejected(tmp_path):
+    """「主机/终端系统」：宿主 等无关译法仍拒绝（分量均未出现）。"""
+    terms = {0: [{"term": "Host/End System", "zh": "主机/终端系统",
+                  "policy": "translate"}]}
+    block = _block([_cue(0, ["we studied the host here"])], terms)
+    ok, violations = validate_response(block, _resp((0, "我们学习了宿主")), CFG)
+    assert not ok
+    assert _checks(violations) == ["term_zh"]
+
+
+def test_slash_variant_data_packet(tmp_path):
+    """「数据包/分组」双分量均合法（斜杠语义不限于单条数据）。"""
+    terms = {0: [{"term": "Packet", "zh": "数据包/分组", "policy": "translate"}]}
+    block = _block([_cue(0, ["each packet is checked"])], terms)
+    for zh in ("每个数据包都被检查", "每个分组都被检查"):
+        ok, violations = validate_response(block, _resp((0, zh)), CFG)
+        assert ok, (zh, violations)
+
+
+def test_non_slash_term_requires_full_zh(tmp_path):
+    """非斜杠术语判定不变：必须完整包含译名串。"""
+    terms = {0: [{"term": "Internet", "zh": "互联网", "policy": "translate"}]}
+    block = _block([_cue(0, ["the internet grows"])], terms)
+    ok, _ = validate_response(block, _resp((0, "互联网在扩张")), CFG)
+    assert ok
+    ok, violations = validate_response(block, _resp((0, "因特网在扩张")), CFG)
+    assert not ok
+    assert _checks(violations) == ["term_zh"]
+
+
+# ---------------------------------------------------------------------------
+# 门 7 数字规则（C 修单，warning 级）：连续中文数字串 >=3 字符
+# ---------------------------------------------------------------------------
+
+
+def test_zh_numeral_run_warns_not_rejects(tmp_path):
+    """「五十五二十一」类连续数字串 -> warning，不拒块（照常通过）。"""
+    block = _block([_cue(0, ["five five twenty one request"])])
+    ok, violations = validate_response(
+        block, _resp((0, "五十五二十一一个请求")), CFG)
+    assert ok  # 警告级不拒块
+    assert _checks(violations) == ["zh_numeral"]
+    assert violations[0]["level"] == "warning"
+    assert "五十五二十一" in violations[0]["reason"]
+
+
+def test_zh_numeral_short_runs_ignored(tmp_path):
+    """「一个/两种/一些」等 1-2 字组合不误伤（阈值 >=3）。"""
+    block = _block([_cue(0, ["some examples here"])])
+    ok, violations = validate_response(
+        block, _resp((0, "举一个例子和两种情况，一些细节")), CFG)
+    assert ok and violations == []
+
+
+def test_zh_numeral_arabic_preferred(tmp_path):
+    """阿拉伯数字写法（521）无警告；「一千五百」四字串仍提示。"""
+    block = _block([_cue(0, ["fifteen hundred requests"])])
+    ok, violations = validate_response(block, _resp((0, "有1500个请求")), CFG)
+    assert ok and violations == []
+    ok, violations = validate_response(block, _resp((0, "有一千五百个请求")), CFG)
+    assert ok  # 警告级
+    assert _checks(violations) == ["zh_numeral"]

@@ -18,7 +18,9 @@ terms 术语必须遵守：policy=translate 的术语，zh 中必须使用给出
 译名；policy=keep 的术语，zh 中必须保留英文原词。
 
 中文风格：口语讲课语气，达意优先；口吃与重复填充（如 can can）只译
-一次；数字用阿拉伯数字；句末不加句号；BGP、TCP 类缩写保留英文。
+一次；英文数词一律转阿拉伯数字，逐位听写照写：five twenty one -> 521、
+fifteen hundred -> 1500、two thousand -> 2000；句末不加句号；BGP、TCP
+类缩写保留英文。
 
 示例一：cue_id 901，sec 3.0，en 2 行 ["the router forwards each packet",
 "to the correct output port"]，terms 含 {"term": "router", "zh": "路由器",

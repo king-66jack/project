@@ -15,10 +15,13 @@ zh 内以 "\\n" 分行。返回 (ok, violations)：
    <= split.zh_max_chars_per_line(22)；
 3. 中文语速：zh 字数 / cue 时长 <= split.zh_cps_max(8)；
 4. 术语命中（build_blocks 注入项）：policy=translate -> zh 必含术语
-   中文译名；policy=keep -> zh 必含英文原词（大小写不敏感）；
+   中文译名（zh 含 "/" 时命中任一斜杠分量即可，A 修单）；policy=keep
+   -> zh 必含英文原词（大小写不敏感）；
 5. 语言纯度：zh 中拉丁串除全大写 <= 4 字符缩写与 keep 术语原词外应为
    中文——warning 级，不拒块；
-6. zh 非空。
+6. zh 非空；
+7. 数字规则：连续中文数字串（>=3 字符，如"五十五二十一"）-> warning，
+   不硬拒（避免误伤"一个/两种"，C 修单）。
 
 只读取 Block 的 cue_ids / cues（Cue：cue_id、en_lines、start、end）/
 terms_by_cue 三个属性（鸭子类型，测试可用轻量桩）。
@@ -33,6 +36,8 @@ __all__ = ["validate_response"]
 _LATIN_RUN = re.compile(r"[A-Za-z]+")
 # 纯度豁免：全大写且 <= 4 字符的拉丁串（TCP/BGP 类缩写，修订单允许）
 _ABBR_MAX = 4
+# 中文数字串（>=3 连续；警告级，"一个/两种" 等 1-2 字组合不误伤，C 修单）
+_ZH_NUM_RUN = re.compile(r"[一二三四五六七八九十百千万零两]{3,}")
 
 
 def _cfg_value(cfg: dict, section: str, key: str):
@@ -111,6 +116,19 @@ def _cue_id_set_violations(block, entries: list[tuple[int, str]]) -> list[dict]:
     return bad
 
 
+def _term_zh_hit(term_zh: str, zh_flat: str) -> bool:
+    """术语译名命中判定（A 修单：斜杠并列变体语义）。
+
+    术语 zh 含 "/" 时（如「主机/终端系统」「数据包/分组」）命中任一
+    斜杠分量即通过——斜杠 zh 本就是并列变体，别名命中继承完整串属
+    数据语义误用；非斜杠术语仍要求完整串包含，判定不变。
+    """
+    if "/" in term_zh:
+        parts = [part.strip() for part in term_zh.split("/") if part.strip()]
+        return any(part in zh_flat for part in parts)
+    return term_zh in zh_flat
+
+
 def _cue_check_violations(block, by_id: dict[int, str], cfg) -> list[dict]:
     """门 2-6：对两方共有的 cue 逐条校验（zh 为 str 才参与）。"""
     total_max_lines = int(_cfg_value(cfg, "split", "total_max_lines"))
@@ -170,7 +188,7 @@ def _cue_check_violations(block, by_id: dict[int, str], cfg) -> list[dict]:
             policy = str(term.get("policy", ""))
             if policy == "translate":
                 zh_value = str(term.get("zh", ""))
-                if zh_value and zh_value not in zh_flat:
+                if zh_value and not _term_zh_hit(zh_value, zh_flat):
                     bad.append({"cue_id": cue_id, "check": "term_zh",
                                 "reason": f"术语「{term['term']}」"
                                           f"未使用译名「{zh_value}」",
@@ -199,6 +217,14 @@ def _cue_check_violations(block, by_id: dict[int, str], cfg) -> list[dict]:
             bad.append({"cue_id": cue_id, "check": "language_purity",
                         "reason": f"中文出现非术语拉丁串「{run}」"
                                   f"（应译为中文）", "level": "warning"})
+
+        # 门 7：数字规则（C 修单，warning 级不拒块）：英文数词应转
+        # 阿拉伯数字，连续中文数字串（>=3 字符）提示疑似数词未转换
+        for run in _ZH_NUM_RUN.findall(zh):
+            bad.append({"cue_id": cue_id, "check": "zh_numeral",
+                        "reason": f"中文出现连续数字串「{run}」"
+                                  f"（英文数词应转阿拉伯数字）",
+                        "level": "warning"})
     return bad
 
 

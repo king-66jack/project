@@ -153,18 +153,38 @@ def _fold_block(block, obj, violations) -> dict | None:
     return {"translations": out} if changed else None
 
 
-def _compress_feedback(prompt: str, violations: list[dict],
+def _compress_feedback(prompt: str, violations: list[dict], block,
                        templates_dir: Path | None) -> str:
     """压缩重试 prompt：原块 prompt + 外置反馈模板（R10）。
 
-    反馈指明哪个 cue 超了哪项预算（§10 阶梯第 1 步），仅列 error 级。
+    反馈指明哪个 cue 超了哪项预算（§10 阶梯第 1 步），仅列 error 级；
+    术语违规 cue 追加"必须出现的译名"清单（B 修单：针对 Datacenters/
+    Internet 类确定性漏用），仍失败记 unresolved（禁止硬塞）。
     """
     base = templates_dir if templates_dir is not None else TEMPLATES_DIR
     template = (base / "translate_compress.md").read_text(encoding="utf-8")
     lines = "\n".join(
         f"- cue {v.get('cue_id')} [{v.get('check')}] {v.get('reason')}"
         for v in violations if v.get("level") == "error")
-    return prompt + "\n\n" + template.replace("{{violations}}", lines)
+    violated = {v.get("cue_id") for v in violations
+                if v.get("level") == "error"
+                and v.get("check") in ("term_zh", "term_keep")}
+    terms_lines: list[str] = []
+    for cid in sorted(cid for cid in violated if isinstance(cid, int)):
+        for term in block.terms_by_cue.get(cid, []):
+            policy = str(term.get("policy", ""))
+            if policy == "translate":
+                terms_lines.append(
+                    f"- cue {cid}: 术语「{term.get('term')}」"
+                    f"必须使用译名「{term.get('zh')}」")
+            elif policy == "keep":
+                terms_lines.append(
+                    f"- cue {cid}: 术语「{term.get('term')}」"
+                    f"必须保留英文原词")
+    terms_required = ("\n".join(terms_lines) if terms_lines
+                      else "（本轮无术语违规）")
+    text = template.replace("{{violations}}", lines)
+    return prompt + "\n\n" + text.replace("{{terms_required}}", terms_required)
 
 
 def _translate_block(block, client, cfg, schema, num_predict,
@@ -189,7 +209,8 @@ def _translate_block(block, client, cfg, schema, num_predict,
     ok, violations = validate_response(block, obj, cfg)
     while not ok and retries < max_retries:
         retries += 1
-        feedback = _compress_feedback(block.prompt, violations, templates_dir)
+        feedback = _compress_feedback(block.prompt, violations, block,
+                                      templates_dir)
         try:
             obj, raw = client.chat_json(feedback, schema, num_predict=num_predict)
         except OllamaError as exc:
