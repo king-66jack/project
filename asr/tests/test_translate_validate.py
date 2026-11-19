@@ -362,6 +362,49 @@ def test_non_slash_term_requires_full_zh(tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# 门 4 空白归一（A1）：中文排版空格差异不产生术语伪影
+# ---------------------------------------------------------------------------
+
+
+def test_term_zh_whitespace_normalized(tmp_path):
+    """Clos网络 / Clos 网络、TCP首部 / TCP 首部 均命中。"""
+    cases = [
+        ("Clos Networks", "Clos 网络", "这是Clos网络"),
+        ("Clos Networks", "Clos 网络", "这是 Clos 网络"),
+        ("TCP Header", "TCP 首部", "TCP首部有标记"),
+        ("TCP Header", "TCP 首部", "TCP 首部有标记"),
+        ("Layers", "层", "边缘层交换机"),
+    ]
+    for term, zh_value, actual in cases:
+        block = _block(
+            [_cue(0, ["term appears here"])],
+            {0: [{"term": term, "zh": zh_value, "policy": "translate"}]})
+        ok, violations = validate_response(block, _resp((0, actual)), CFG)
+        assert ok, (term, actual, violations)
+
+
+def test_term_zh_whitespace_normalized_still_rejects_missing(tmp_path):
+    """空白归一不等于放宽语义：真正漏译仍拒。"""
+    block = _block(
+        [_cue(0, ["Clos network"])],
+        {0: [{"term": "Clos Networks", "zh": "Clos 网络",
+              "policy": "translate"}]})
+    ok, violations = validate_response(
+        block, _resp((0, "这是另一种拓扑")), CFG)
+    assert not ok
+    assert _checks(violations) == ["term_zh"]
+
+
+def test_term_keep_whitespace_normalized(tmp_path):
+    """term_keep 同样去空白后比对：B GP ≡ BGP。"""
+    block = _block(
+        [_cue(0, ["BGP table"])],
+        {0: [{"term": "BGP", "zh": "BGP", "policy": "keep"}]})
+    ok, violations = validate_response(block, _resp((0, "B GP 表")), CFG)
+    assert ok, violations
+
+
+# ---------------------------------------------------------------------------
 # 门 7 数字规则（C 修单，warning 级）：连续中文数字串 >=3 字符
 # ---------------------------------------------------------------------------
 

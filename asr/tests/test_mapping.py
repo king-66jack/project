@@ -298,6 +298,11 @@ def test_process_video_writes_refine_artifacts(tmp_path):
     assert summary["chunk_total"] == 2
     assert summary["word_total"] == 4
     assert summary["exact"] == 4
+    mapping_metrics = json.loads(
+        (refine_dir / "vid" / "mapping" / "metrics.json")
+        .read_text(encoding="utf-8"))
+    assert mapping_metrics["elapsed_seconds"] >= 0
+    assert mapping_metrics["word_total"] == 4
 
 
 def test_process_video_fallback_stats(tmp_path):

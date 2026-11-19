@@ -93,6 +93,10 @@
 | 路径                                     | 内容                                                         |
 | ---------------------------------------- | ------------------------------------------------------------ |
 | `refine/<video>/flags.json`              | NLP 产出的疑难标记                                           |
+| `refine/<video>/mapping/metrics.json`    | mapping 阶段指标（含 `elapsed_seconds`）                     |
+| `refine/<video>/nlp_a/metrics.json`      | NLP-A 阶段指标（含 `elapsed_seconds`）                       |
+| `refine/<video>/nlp_b/metrics.json`      | NLP-B 阶段指标（含 `elapsed_seconds`）                       |
+| `refine/<video>/metrics.json`            | split 阶段指标（含 `elapsed_seconds` / `run_id`）            |
 | `refine/<video>/llm/tasks/*.json`        | 仲裁审计：输入/原始输出/裁决/门结果                          |
 | `refine/<video>/unresolved.json`         | 仲裁与压缩阶梯的残余清单                                     |
 | `refine/<video>/translation.json`        | `cue_id → zh` 缓存，断点续跑                                 |
@@ -173,7 +177,7 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 不重叠        | span 排序后互不相交                                          | —                        |
 | 相似度        | `replace` 新文本与原 span 文本归一化编辑距离 ≤ **0.5**；**仅 Tier A 术语豁免** | `edits.max_distance`     |
 | delete 白名单 | 仅语气词 `uh/um/er/hmm/ah/eh` 与相邻重复词；**重复词白名单排除 `that`** | `edits.filler_whitelist` |
-| 密度          | 滑窗内被编辑词占比 ≤ **10%**；有效窗口 w = min(density_window, N) | `edits.max_density`      |
+| 密度          | 滑窗内被编辑词占比 ≤ **10%**；有效窗口 w = min(density_window, N)；`reason=exact_correction` 的人工审定精确纠错豁免密度门，其余门照常 | `edits.max_density`      |
 
 ## 7. 术语表契约
 
@@ -215,7 +219,7 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 灰区 → flag  | **0.65–0.85**，或短术语非精确命中；默认模式下 Tier A 多词模糊命中（即使分数 ≥ 0.85）也改产 `glossary_ambiguous` 交 LLM 仲裁 |
 | flag 附加门  | 归一化 Levenshtein 距离 ≤ **glossary.flag_max_distance（0.15）**，且 tier ∈ glossary.correction_tiers（默认 ["A"]）；超出/不满足一律静默（M10 修正：真错拼 conestion→congestion 为 0.059，抽检假命中 0.26–0.36） |
 | 停词守卫     | `glossary.surface_stopword_guard=true`：surface 或原始命中窗口任一 token ∈ `mining.stopwords` → 不自动 replace、不产 flag，静默 no-op 并计入 `glossary_stopword_skips`（防止 "network, it's" ≈ "Network bits" 类文本破坏） |
-| exact corrections | `glossary.exact_corrections` 按 casefold token 序列精确匹配，先于模糊匹配占位；产出 `source=glossary`、`reason=exact_correction` 的 Tier A replace。条目必须 ≥2 词，禁止裸 `close`；人工审定条目不受停词守卫限制 |
+| exact corrections | `glossary.exact_corrections` 按 casefold token 序列精确匹配，先于模糊匹配占位；产出 `source=glossary`、`reason=exact_correction` 的 Tier A replace。条目必须 ≥2 词，禁止裸 `close`；人工审定条目不受停词守卫与密度门限制；其余门按调用侧现有配置执行 |
 | 缩写折叠     | 匹配前 `B G P` → `BGP`                                    |
 | 短缩写       | 全大写且 ≤ 4 字符 → **大小写敏感精确匹配**（`AS` ≠ `as`） |
 | 纯大小写差异 | 自动 apply，不进审核队列（受停词守卫约束）                |
@@ -306,7 +310,7 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 
 ### 9.4 时长规整（切分后统一执行）
 
-1. 边界取首末词全局时间，零时长词经 min/max 自然跳过；全条无有效时间 → 并入相邻同句 cue + 警告；
+1. 边界取首末词全局时间，零时长词经 min/max 自然跳过；全条无有效时间 → 优先并入相邻同句 cue；无同句可行邻居时跨句并入时间相邻 cue，记 R7 退化例外并计 `zero_duration_forced_merge`，禁止产出 0 秒字幕；
 2. < 1.0s → 向后延展，受 `min(下条 start − min_gap, start + max_duration)` 封顶；仍不足则与相邻**同句** cue 合并；
 3. **上限收敛（A2）**：时长 > 6.0s 时，`end = min(start + max_duration, 下条 start − min_gap)` 且不早于 `start + min_duration`；保持 cue 单调不重叠，计入 `duration_clamped_cues`。该步在 CPS 延展**之前**，使超长 cue 收敛后仍会被 CPS 复核；
 4. CPS 达标：连续词区的字符/时长为语音固有属性，切点选择无法改变；英文/中文 CPS 通过本阶段终点静音延展达成（封顶 下条 start − min_gap 与 start + max_duration）。无可延展空间时 CPS 超限保留 + 警告并计入 `cps_over_cues`，属已知限制；
@@ -334,6 +338,8 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 **校验门**：cue_id 集合精确匹配 → 行数（`en_lines + zh_lines ≤ 3`，逐 cue 动态预算：英文 2 行则中文只许 1 行）→ 中文 CPS ≤ 8 → 术语命中检查 → 语言纯度（警告级）。
 
 **压缩阶梯（禁止回退重切、禁止硬截断）**：压缩重试 ≤ 2 → 仍超且总行数允许 → 中文折 2 行 → 仍超 → 标 `unresolved` + 照常输出 + 警告。
+
+**缺译定向补救（A4）**：主块阶梯走完仍完全缺某个 cue_id 时，对该 cue 发单 cue 定向调用（同 §11 参数、同 schema、重试 ≤ 2）；成功写缓存，仍失败才缓存空串并计 `missing_cues` / `unresolved`。OllamaError 块不做定向追加调用。
 
 ## 11. 运行时资源契约
 
@@ -413,3 +419,9 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | llm.max_prompt_tokens | 新增 **2400**（Part 0 防复发 guard，R9）：M10a 实证候选枚举可使 prompt 膨胀至 10512 字符顶穿窗口（模型退化索引回声）→ 引入 `pipeline/payload.py`：`estimate_tokens`（无 tokenizer 依赖的保守估算，CJK 含标点 1.0 token/字 + 其余 2.5 字符/token，校准 M10b 实测 1805 真实 token → 估算 ≈2000）+ `assert_budget`；边界仲裁 prompt 回归测试断言真实形态 fixture（62 词长句 + 等级候选 + compact 注入）字符数 ≤ max_prompt_tokens×2.5（结构性膨胀 tripwire，M10a 的 10512 字符形态必然失败）且估算 token ≤ 2400；M11/M12 翻译块预算复用同一估算 |
 | 术语命中斜杠语义 | 别名命中继承术语完整 zh → **术语 zh 含 "/"（如「主机/终端系统」「数据包/分组」）时命中任一斜杠分量即通过——斜杠 zh 本为并列变体，别名命中继承完整串属数据语义误用（实测逼模型把"主机"写成完整串，7 cue 误拒）；非斜杠术语判定不变，term_hit 不降级（M12 修单 A）** |
 | 翻译数词规则与流量术语 | 模板仅"数字用阿拉伯数字"一句 → **translate.md 显式数词示例（five twenty one→521 / fifteen hundred→1500 / two thousand→2000）+ translate_validate 新增 zh_numeral 警告门（连续中文数字串 ≥3 字符，不硬拒避免误伤"一个/两种"）；glossary 补 north-south traffic→南北向流量 / east-west traffic→东西向流量（tier A、source manual:supplement、人工确认译名，543→545）；压缩反馈模板增"必须出现的译名"清单段（术语违规 cue 逐条列译名，B/C/D 修单）** |
+| 术语命中空白归一 | 规定译名与实际译文按原串 substring → **双方先去除全部空白字符再判定；Clos网络≡Clos 网络、TCP首部≡TCP 首部，`term_zh` 与 `term_keep` 同规则；真漏译仍拒（A1）** |
+| Layers 译名 | `Layers` 的 zh 由「层次」→ **「层」**：边缘层/汇聚层/核心层是标准网络译法，避免“边缘层次”；tier=A、source 不变（A2） |
+| exact_correction 密度豁免 | 密度门对所有 edit 生效 → **`reason=exact_correction` 的人工审定精确串替换豁免 `edits.max_density`（其余门保留）；修复 cue 633 同句三处 close networks 只改前两处造成的句内不一致（A3）** |
+| 缺译定向补救 | 缺 cue_id 一律缓存空串 → **主块压缩阶梯后逐缺失 cue 发单 cue 定向调用（同 §11 参数/同 schema/重试 ≤ 2），成功写缓存，仍失败才空串 + unresolved；禁止无限重试（A4）** |
+| 零时长 cue 归并 | 无同句邻居时保留 0 秒 cue → **优先同句；无同句可行邻居时跨句并入时间相邻 cue，记 R7 退化例外 + `zero_duration_forced_merge`，禁止产出 0 秒字幕（A5）** |
+| 阶段计时与轮次标识 | 仅 arbitrate/translate 有耗时 → **mapping/nlp_a/nlp_b 写各自 `metrics.json`（含 `elapsed_seconds`），split 的 `metrics.json` 增 `elapsed_seconds`；split/translate 增 `run_id` 时间戳（A6）** |

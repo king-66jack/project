@@ -49,7 +49,8 @@ def compute_metrics(
     """从最终 cue 序列计算指标 dict。
 
     counters 由 split 传入过程计数：fallback_cut_ratio / short_duration_cues /
-    wrap_overflow_count / zero_duration_merged / cps_over_cues。
+    wrap_overflow_count / zero_duration_merged / zero_duration_forced_merge /
+    cps_over_cues。
     跨句 / 原子 / 覆盖 / 超长 / 孤儿 / 行数 / 时长 / CPS 在本模块独立复核。
     """
     cfg = config if config is not None else load_config()
@@ -165,6 +166,8 @@ def compute_metrics(
         "emergency_cues": int(counters.get("emergency_cues", 0)),
         "wrap_overflow_count": int(counters.get("wrap_overflow_count", 0)),
         "zero_duration_merged": int(counters.get("zero_duration_merged", 0)),
+        "zero_duration_forced_merge": int(
+            counters.get("zero_duration_forced_merge", 0)),
     }
 
 
@@ -213,6 +216,7 @@ def print_metrics(metrics: dict) -> None:
         f"时长上限收敛 = {metrics['duration_clamped_cues']}，"
         f"折行溢出 = {metrics['wrap_overflow_count']}，"
         f"全零时长并入 = {metrics['zero_duration_merged']}"
+        f"（跨句强制 = {metrics['zero_duration_forced_merge']}）"
     )
     print(
         f"  时长放宽句 = {metrics['duration_relaxed_sentences']}，"

@@ -276,6 +276,9 @@ def test_long_run_on_flagged(tmp_path):
     flags = load_json(refine_dir / "vid" / "flags.json")
     assert flags[0]["word_span"] == [0, 45]
     assert "46" in flags[0]["evidence"]
+    stage_metrics = load_json(refine_dir / "vid" / "nlp_b" / "metrics.json")
+    assert stage_metrics["elapsed_seconds"] >= 0
+    assert stage_metrics["total_flags"] == 1
     ids = [a["sentence_id"]
            for a in load_json(refine_dir / "vid" / "annotations.json")]
     assert ids == [0] * 46

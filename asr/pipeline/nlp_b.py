@@ -54,12 +54,14 @@ CLI：python -m pipeline.nlp_b --video <video> [--force]
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 import pysbd
 from pysbd.languages import Language
 
 from pipeline.config import ALIGNMENT_DIR, REFINE_DIR, load_config
+from pipeline.metrics import write_metrics
 from pipeline.render import render_units
 from pipeline.schema import Annotation, Word
 
@@ -325,6 +327,7 @@ def process_video(
         print(f"跳过（产物已存在，--force 可强制重算）: {flags_path}")
         return {}
 
+    started = time.perf_counter()
     full_path = base_alignment / video / "full.json"
     with full_path.open("r", encoding="utf-8") as f:
         words = [Word.from_dict(item) for item in json.load(f)["words"]]
@@ -384,6 +387,20 @@ def process_video(
     for flag in flags:
         counts[flag["type"]] += 1
 
+    elapsed = round(time.perf_counter() - started, 3)
+    metrics = {
+        "video": video,
+        "total_units": len(units),
+        "total_sentences": len(sentence_infos),
+        "total_flags": len(flags),
+        "flag_counts": counts,
+        "annotations_path": str(annotations_path),
+        "flags_path": str(flags_path),
+        "elapsed_seconds": elapsed,
+    }
+    metrics_path = video_refine_dir / "nlp_b" / "metrics.json"
+    write_metrics(metrics, metrics_path)
+
     print(f"NLP-B 完成: {annotations_path}")
     print(
         f"  显示单元={len(units)} 句子总数={len(sentence_infos)} "
@@ -392,12 +409,10 @@ def process_video(
     for flag_type in FLAG_TYPES:
         print(f"  {flag_type}={counts[flag_type]}")
     return {
-        "total_units": len(units),
-        "total_sentences": len(sentence_infos),
-        "total_flags": len(flags),
-        "flag_counts": counts,
+        **metrics,
         "annotations_path": annotations_path,
         "flags_path": flags_path,
+        "metrics_path": metrics_path,
     }
 
 

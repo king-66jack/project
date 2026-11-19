@@ -240,6 +240,62 @@ def _translate_block(block, client, cfg, schema, num_predict,
             "retries": retries, "raw_output": raws, "parsed": obj}
 
 
+def _recover_missing_cues(
+    block,
+    result: dict,
+    *,
+    client,
+    cfg: dict,
+    schema: dict,
+    num_predict: int,
+    templates_dir: Path | None,
+    glossary: dict | None,
+    cache: dict[int, str],
+    courses_path: Path | None,
+) -> None:
+    """A4：主块阶梯后仍缺 cue_id 时，逐缺失 cue 定向重试（≤2 次）。
+
+    只补主响应中完全没有译文的 cue；单 cue 块复用同一 build_blocks/
+    translation schema/模型参数/压缩重试上限。成功写入 applied；仍失败
+    留给调用方缓存空串并计入 unresolved。
+    """
+    if result.get("status") == "error":
+        return
+    applied = result.get("applied", {})
+    missing = [cid for cid in block.cue_ids
+               if not str(applied.get(cid, "")).strip()]
+    if not missing:
+        return
+    cue_by_id = {cue.cue_id: cue for cue in block.cues}
+    for cid in missing:
+        cue = cue_by_id.get(cid)
+        if cue is None:
+            continue
+        one_blocks = build_blocks(
+            [cue], glossary, cache, cfg,
+            courses_path=courses_path, templates_dir=templates_dir)
+        if not one_blocks:
+            continue
+        targeted = _translate_block(
+            one_blocks[0], client, cfg, schema, num_predict, templates_dir)
+        result.setdefault("raw_output", []).extend(targeted.get("raw_output", []))
+        if targeted.get("status") == "error":
+            break  # 服务异常：不再对剩余缺失 cue 连续发请求
+        zh = targeted.get("applied", {}).get(cid)
+        if not zh:
+            continue
+        result.setdefault("applied", {})[cid] = zh
+        result["violations"] = [
+            v for v in result.get("violations", [])
+            if not (v.get("cue_id") == cid and v.get("check") == "cue_id_set")
+        ]
+        result["violations"].extend(targeted.get("violations", []))
+    result["status"] = (
+        "ok" if not any(v.get("level") == "error"
+                        for v in result.get("violations", []))
+        else "unresolved")
+
+
 def process_video(
     video: str,
     *,
@@ -323,6 +379,10 @@ def process_video(
         else:
             result = _translate_block(block, client, cfg, schema, num_predict,
                                       templates_dir)
+            _recover_missing_cues(
+                block, result, client=client, cfg=cfg, schema=schema,
+                num_predict=num_predict, templates_dir=templates_dir,
+                glossary=glossary, cache=cache, courses_path=courses_path)
             ok = result["status"] == "ok"
             violations = result["violations"]
             applied = result["applied"]
@@ -373,6 +433,7 @@ def process_video(
     term_ok = len(term_cues - term_bad)
     metrics = {
         "video": video,
+        "run_id": time.strftime("%Y%m%dT%H%M%S", time.localtime()),
         "blocks_total": len(blocks),
         "blocks_cached": blocks_cached,
         "blocks_translated": len(blocks) - blocks_cached,

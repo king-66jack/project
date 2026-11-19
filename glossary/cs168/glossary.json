@@ -537,7 +537,7 @@
       "source": "glossary.md",
       "tier": "A",
       "definition": "Application (Network support for apps). 4: Transport (Reliable/Unreliable end-to-end delivery). 3: Network (Global best-effort delivery). 2: Datalink (local best-effort delivery). 1: Physical (bits being transmitted over some medium).",
-      "zh": "层次",
+      "zh": "层",
       "policy": "translate"
     },
     {

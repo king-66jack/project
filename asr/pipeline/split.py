@@ -51,6 +51,7 @@ G. 时长规整（§9.4，DP 之后统一执行，数值全读 config）：
 
 import argparse
 import json
+import time
 
 from pipeline.config import REFINE_DIR, SUBTITLE_DIR, load_config
 from pipeline.metrics import (
@@ -482,9 +483,11 @@ def _merge_pair(a: dict, b: dict, is_last: bool, cfg: dict) -> dict | None:
 def _try_merge_degenerate(
     cues: list[dict], i: int, cfg: dict, counters: dict
 ) -> int | None:
-    """把 cues[i]（全零时长）并入相邻同句 cue（先右后左）。
+    """把 cues[i]（全零时长）并入相邻 cue（同句优先，先右后左）。
 
-    成功返回合并结果的新位置；不可行返回 None（调用方保留该 cue 并警告）。
+    同句不可行时按 R7 退化例外并入时间相邻的异句 cue，并计入
+    ``zero_duration_forced_merge``；成功返回合并结果的新位置。
+    最终仍不可行返回 None（调用方保留并警告）。
     """
     cue = cues[i]
     sid = cue["sentence_id"]
@@ -502,6 +505,32 @@ def _try_merge_degenerate(
             cues[i - 1:i + 1] = [merged]
             counters["zero_duration_merged"] += 1
             return i - 1
+
+    # A5 强制兜底：同句无可行邻居时，跨句并入时间相邻 cue。该 cue 会
+    # 产生跨句 word_span，由 metrics.cross_sentence_cues 作为 R7 退化
+    # 例外暴露；禁止留下 0 秒字幕。
+    if i + 1 < len(cues) and cues[i + 1]["sentence_id"] != sid:
+        merged = _merge_pair(cue, cues[i + 1], False, cfg)
+        if merged is not None:
+            cues[i:i + 2] = [merged]
+            counters["zero_duration_merged"] += 1
+            counters["zero_duration_forced_merge"] += 1
+            print(
+                "警告: 全零时长 cue 无同句可行邻居，跨句并入右侧 cue"
+                f"（R7 退化例外）: 句{sid} {cue['en_lines']!r}"
+            )
+            return i
+    if i > 0 and cues[i - 1]["sentence_id"] != sid:
+        merged = _merge_pair(cues[i - 1], cue, False, cfg)
+        if merged is not None:
+            cues[i - 1:i + 1] = [merged]
+            counters["zero_duration_merged"] += 1
+            counters["zero_duration_forced_merge"] += 1
+            print(
+                "警告: 全零时长 cue 无同句可行邻居，跨句并入左侧 cue"
+                f"（R7 退化例外）: 句{sid} {cue['en_lines']!r}"
+            )
+            return i - 1
     return None
 
 
@@ -517,6 +546,7 @@ def regularize(cues: list[dict], cfg: dict) -> tuple[list[dict], dict]:
     en_cps_max = float(_split_value(cfg, "en_cps_max"))
     counters = {
         "zero_duration_merged": 0,
+        "zero_duration_forced_merge": 0,
         "short_duration_cues": 0,
         "duration_clamped_cues": 0,
         "cps_over_cues": 0,
@@ -728,6 +758,7 @@ def process_video(
         print(f"跳过（cues.json 已存在，--force 可强制重算）: {cues_path}")
         return {}
 
+    started = time.perf_counter()
     cfg = load_config()
     units = render_units(video, alignment_dir=alignment_dir, refine_dir=refine_dir)
 
@@ -802,6 +833,9 @@ def process_video(
         counters=counters,
         config=cfg,
     )
+
+    metrics["run_id"] = time.strftime("%Y%m%dT%H%M%S", time.localtime())
+    metrics["elapsed_seconds"] = round(time.perf_counter() - started, 3)
 
     video_refine_dir.mkdir(parents=True, exist_ok=True)
     with cues_path.open("w", encoding="utf-8") as f:

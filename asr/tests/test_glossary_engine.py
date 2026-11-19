@@ -19,6 +19,7 @@ from glossary_engine.loader import (
     load_plugin_from_path,
 )
 from glossary_engine.schema import validate_glossary, validate_term, validate_term_pool
+from pipeline.config import PROJECT_ROOT
 
 # ---------------------------------------------------------------------------
 # 契约示例（ARCHITECTURE §7.1）
@@ -176,6 +177,17 @@ def test_validate_glossary_empty_policy_rejected():
 def test_validate_glossary_valid_policies_accepted():
     glossary = {"terms": [_term(policy="keep"), _term(policy="translate")]}
     validate_glossary(glossary)
+
+
+def test_cs168_layers_zh_is_layer_not_levels():
+    """A2：Layers 的标准网络译名是「层」；tier/source 不变。"""
+    data = json.loads(
+        (PROJECT_ROOT / "glossary" / "cs168" / "glossary.json")
+        .read_text(encoding="utf-8"))
+    layers = next(term for term in data["terms"] if term["term"] == "Layers")
+    assert layers["zh"] == "层"
+    assert layers["tier"] == "A"
+    assert layers["source"] == "glossary.md"
 
 
 def test_validate_glossary_bad_policy_rejected():

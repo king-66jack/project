@@ -146,6 +146,7 @@ def test_happy_path_end_to_end(env, capsys):
     assert metrics["llm_calls"] == 1 and metrics["llm_retries"] == 0
     assert metrics["unresolved_cues"] == 0 and metrics["missing_cues"] == 0
     assert metrics["term_hit_rate"] == 1.0  # cue1 含 router -> zh 含 路由器
+    assert isinstance(metrics["run_id"], str) and metrics["run_id"]
 
     cache = json.loads(
         (env.refine / env.video / "translate" / "translation.json")
@@ -318,24 +319,48 @@ def test_unresolved_when_fold_not_allowed(env, capsys):
 # ---------------------------------------------------------------------------
 
 
-def test_missing_cue_cached_as_empty_for_convergence(env):
-    """缺译 cue 显式缓存空串：第二次运行块收敛（0 调用），漏译仍计数。"""
+def test_missing_cue_targeted_recovery(env):
+    """A4：主块缺 cue 5 时发单 cue 定向调用，成功写缓存并消除 missing。"""
     bad = _zh_for(list(range(6)))
-    del bad["translations"][5]  # 模型始终不输出 cue 5（cue_id_set 违规）
+    del bad["translations"][5]  # 主块响应漏 cue 5
     env.state["responses"] = [
-        dict(bad), dict(bad), dict(bad), _zh_for(list(range(6, 12)))]
+        dict(bad), dict(bad), dict(bad),
+        _zh_for([5]),                 # 单 cue 定向调用
+        _zh_for(list(range(6, 12))),  # 第二块
+    ]
     metrics1 = _run(env, cfg=_cfg(translate__block_max_cues=6))
-    assert metrics1["missing_cues"] == 1 and metrics1["llm_calls"] == 4
-    import json
+    assert metrics1["missing_cues"] == 0 and metrics1["llm_calls"] == 5
     cache = json.loads(
         (env.refine / env.video / "translate" / "translation.json")
         .read_text(encoding="utf-8"))
     zh_by_id = {item["cue_id"]: item["zh"] for item in cache["translations"]}
-    assert zh_by_id[5] == "" and zh_by_id[0]  # 空串显式标记，其余有译文
+    assert zh_by_id[5] == "就在这之后" and zh_by_id[0]
 
     metrics2 = _run(env, cfg=_cfg(translate__block_max_cues=6))
     assert metrics2["llm_calls"] == 0  # 块收敛：0 次调用
-    assert metrics2["missing_cues"] == 1  # 漏译指标仍如实计数
+    assert metrics2["missing_cues"] == 0
+
+
+def test_missing_cue_targeted_failure_cached_as_empty(env):
+    """A4：定向调用仍失败才缓存空串；第二次运行 0 调用。"""
+    bad = _zh_for(list(range(6)))
+    del bad["translations"][5]
+    empty = {"translations": []}  # 单 cue 定向响应仍漏
+    env.state["responses"] = [
+        dict(bad), dict(bad), dict(bad),
+        dict(empty), dict(empty), dict(empty),  # 定向调用 1 首调 + 2 重试
+        _zh_for(list(range(6, 12)))]
+    metrics1 = _run(env, cfg=_cfg(translate__block_max_cues=6))
+    assert metrics1["missing_cues"] == 1 and metrics1["llm_calls"] == 7
+    cache = json.loads(
+        (env.refine / env.video / "translate" / "translation.json")
+        .read_text(encoding="utf-8"))
+    zh_by_id = {item["cue_id"]: item["zh"] for item in cache["translations"]}
+    assert zh_by_id[5] == ""
+
+    metrics2 = _run(env, cfg=_cfg(translate__block_max_cues=6))
+    assert metrics2["llm_calls"] == 0
+    assert metrics2["missing_cues"] == 1
     assert metrics2["unresolved_list"] == [5]
 
 

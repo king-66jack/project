@@ -468,15 +468,29 @@ def test_regularize_merges_zero_duration_cue_into_prev():
     assert cues[0]["en_lines"] == ["aa bb cc dd"]  # 右邻不同句 -> 并入左邻同句
 
 
-def test_regularize_keeps_unmergeable_zero_duration_cue(capsys):
-    a = cue_dict(0, ["aa"], [(10.0, 10.0)])  # 全零时长，前后均不同句
+def test_regularize_forced_cross_sentence_zero_duration_merge(capsys):
+    """A5：无同句邻居时跨句并入时间相邻 cue，记 R7 退化例外。"""
+    a = cue_dict(0, ["aa"], [(10.0, 10.0)])  # 全零时长，前后不同句
     b = cue_dict(1, ["bb", "cc"], [(10.5, 10.8), (10.85, 11.2)])
     cues, counters = split.regularize([a, b], CFG)
-    assert counters["zero_duration_merged"] == 0
-    assert "全零时长" in capsys.readouterr().out
-    # 保留后由 min_duration 阶段延展（封顶 10.5 - 0.1 = 10.4），仍不足则计数
-    assert cues[0]["end"] == pytest.approx(10.4)
-    assert counters["short_duration_cues"] == 1
+    assert counters["zero_duration_merged"] == 1
+    assert counters["zero_duration_forced_merge"] == 1
+    assert len(cues) == 1
+    assert cues[0]["start"] == pytest.approx(10.0)
+    assert cues[0]["end"] > cues[0]["start"]
+    assert all(c["end"] > c["start"] for c in cues)
+    assert "R7 退化例外" in capsys.readouterr().out
+
+
+def test_regularize_same_sentence_zero_duration_merge_not_forced():
+    """同句可归并时优先同句，不触发 R7 退化例外计数。"""
+    a = cue_dict(0, ["aa"], [(10.0, 10.0)])
+    b = cue_dict(0, ["bb", "cc"], [(10.5, 10.8), (10.85, 11.2)])
+    cues, counters = split.regularize([a, b], CFG)
+    assert counters["zero_duration_merged"] == 1
+    assert counters["zero_duration_forced_merge"] == 0
+    assert len(cues) == 1
+    assert all(c["end"] > c["start"] for c in cues)
 
 
 def test_regularize_tail_pad_bounds():
@@ -613,6 +627,9 @@ def test_process_video_writes_products(tmp_path):
     assert metrics["unit_total"] == 6
     assert metrics["coverage_ok"] is True
     assert metrics["fallback_cut_ratio"] == 0.0
+    assert metrics["elapsed_seconds"] >= 0
+    assert isinstance(metrics["run_id"], str) and metrics["run_id"]
+    assert metrics["zero_duration_forced_merge"] == 0
 
 
 def test_process_video_resume_and_force(tmp_path):

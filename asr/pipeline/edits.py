@@ -109,7 +109,8 @@ def validate_edits(edits, words, *, tier_a_spans=frozenset(), config=None):
     校验门顺序：越界 -> 不重叠（按 span 起点排序，与已接受 span 重叠者拒）
     -> 相似度（仅 replace；tier_a_spans 中的 span 豁免）
     -> delete 白名单 -> 密度（有效滑窗 w = min(density_window, N) 内
-    被编辑词占比 <= max_density）。
+    被编辑词占比 <= max_density；reason=exact_correction 的人工审定
+    精确纠错豁免密度门，其余门照常）。
 
     tier_a_spans: 豁免相似度检查的 span 集合（仅 Tier A 术语，§7.2）。
     config: 缺省读 config.yaml；测试可注入同构 dict。
@@ -195,14 +196,17 @@ def validate_edits(edits, words, *, tier_a_spans=frozenset(), config=None):
                 continue
 
         # 门 5：密度（含本 span 后，任意有效滑窗 w = min(density_window, N)
-        # 内被编辑词占比 <= max_density；N=0 时无门）
-        edited = accepted_indices + list(range(i, j + 1))
-        effective_window = min(density_window, n)
-        if _max_window_edited_ratio(edited, n, effective_window) > max_density:
-            rejected.append(_rejected_payload(
-                edit,
-                f"density: 有效滑窗 {effective_window} 词内被编辑词占比超过 {max_density}"))
-            continue
+        # 内被编辑词占比 <= max_density；N=0 时无门）。
+        # A3：人工审定的 exact_correction 是零风险精确串替换，豁免密度门；
+        # 其余 reason（含模糊/LLM 改写）仍照常受密度约束。
+        if edit.reason != "exact_correction":
+            edited = accepted_indices + list(range(i, j + 1))
+            effective_window = min(density_window, n)
+            if _max_window_edited_ratio(edited, n, effective_window) > max_density:
+                rejected.append(_rejected_payload(
+                    edit,
+                    f"density: 有效滑窗 {effective_window} 词内被编辑词占比超过 {max_density}"))
+                continue
 
         accepted.append(edit)
         accepted_spans.append((i, j))

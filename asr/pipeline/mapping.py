@@ -34,9 +34,11 @@ import argparse
 import difflib
 import json
 import sys
+import time
 from pathlib import Path
 
 from pipeline.config import ALIGNMENT_DIR, REFINE_DIR, load_config
+from pipeline.metrics import write_metrics
 from pipeline.schema import Annotation, Word
 
 
@@ -234,6 +236,7 @@ def process_video(
         print(f"跳过（产物已存在，--force 可强制重算）: {annotations_path}")
         return {}
 
+    started = time.perf_counter()
     full_path = video_alignment_dir / "full.json"
     with full_path.open("r", encoding="utf-8") as f:
         full_words = json.load(f)["words"]
@@ -317,6 +320,18 @@ def process_video(
             f"超过 fallback_warn_ratio={warn_ratio}"
         )
 
+    elapsed = round(time.perf_counter() - started, 3)
+    metrics = {
+        "video": video,
+        "chunk_total": len(chunk_files),
+        "word_total": word_total,
+        **totals,
+        "annotations_path": str(annotations_path),
+        "elapsed_seconds": elapsed,
+    }
+    metrics_path = video_refine_dir / "mapping" / "metrics.json"
+    write_metrics(metrics, metrics_path)
+
     print(f"标注完成: {annotations_path}（{word_total} 词）")
     print(
         f"stats: exact={totals['exact']} fuzzy={totals['fuzzy']} "
@@ -328,6 +343,8 @@ def process_video(
         **totals,
         "annotations_path": annotations_path,
         "chunks_dir": chunks_out_dir,
+        "metrics_path": metrics_path,
+        "elapsed_seconds": elapsed,
     }
 
 

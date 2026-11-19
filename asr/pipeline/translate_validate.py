@@ -116,17 +116,27 @@ def _cue_id_set_violations(block, entries: list[tuple[int, str]]) -> list[dict]:
     return bad
 
 
+def _squash_ws(text: str) -> str:
+    """去掉全部空白字符（中英排版差异不改变语义）。"""
+    return "".join(str(text).split())
+
+
 def _term_zh_hit(term_zh: str, zh_flat: str) -> bool:
-    """术语译名命中判定（A 修单：斜杠并列变体语义）。
+    """术语译名命中判定（A 修单：斜杠并列变体 + 空白归一）。
 
     术语 zh 含 "/" 时（如「主机/终端系统」「数据包/分组」）命中任一
     斜杠分量即通过——斜杠 zh 本就是并列变体，别名命中继承完整串属
-    数据语义误用；非斜杠术语仍要求完整串包含，判定不变。
+    数据语义误用；非斜杠术语仍要求完整串包含。
+
+    比对前双方均去除全部空白字符：Clos网络 ≡ Clos 网络、
+    TCP首部 ≡ TCP 首部，避免中文排版差异造成术语伪影。
     """
-    if "/" in term_zh:
-        parts = [part.strip() for part in term_zh.split("/") if part.strip()]
-        return any(part in zh_flat for part in parts)
-    return term_zh in zh_flat
+    term_norm = _squash_ws(term_zh)
+    zh_norm = _squash_ws(zh_flat)
+    if "/" in term_norm:
+        parts = [part for part in term_norm.split("/") if part]
+        return any(part in zh_norm for part in parts)
+    return term_norm in zh_norm
 
 
 def _cue_check_violations(block, by_id: dict[int, str], cfg) -> list[dict]:
@@ -195,7 +205,8 @@ def _cue_check_violations(block, by_id: dict[int, str], cfg) -> list[dict]:
                                 "level": "error"})
             elif policy == "keep":
                 name = str(term.get("term", ""))
-                if name and name.casefold() not in zh_flat.casefold():
+                if name and _squash_ws(name).casefold() not in \
+                        _squash_ws(zh_flat).casefold():
                     bad.append({"cue_id": cue_id, "check": "term_keep",
                                 "reason": f"keep 术语「{name}」"
                                           f"未保留英文原词", "level": "error"})

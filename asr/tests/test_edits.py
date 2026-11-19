@@ -278,6 +278,29 @@ def test_density_gate_short_stream_allows_sparse_edits():
     assert [e.span for e in accepted] == [(5, 5), (20, 20)]
 
 
+def test_exact_correction_exempt_from_density_but_fuzzy_not():
+    """A3：同句 3 处 exact_correction 全过；普通/模糊 edit 仍受密度门。"""
+    texts = ["close", "networks"] * 3 + [f"tok{k:02d}" for k in range(24)]
+    words = make_words(texts)
+    exact = [
+        edit_replace(0, 1, "Clos networks", reason="exact_correction",
+                     source="glossary"),
+        edit_replace(2, 3, "Clos networks", reason="exact_correction",
+                     source="glossary"),
+        edit_replace(4, 5, "Clos networks", reason="exact_correction",
+                     source="glossary"),
+    ]
+    fuzzy = edit_replace(6, 6, "tok00x", reason="fuzzy", source="glossary")
+    accepted, rejected = validate_edits(
+        [*exact, fuzzy], words,
+        tier_a_spans={tuple(e.span) for e in exact})
+
+    assert [e.span for e in accepted] == [(0, 1), (2, 3), (4, 5)]
+    assert len(rejected) == 1
+    assert rejected[0]["span"] == [6, 6]
+    assert rejected[0]["reject_reason"].startswith("density")
+
+
 # ---------------------------------------------------------------------------
 # 每条拒绝必须带 reject_reason（R6）
 # ---------------------------------------------------------------------------

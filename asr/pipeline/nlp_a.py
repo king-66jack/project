@@ -102,6 +102,7 @@ CLI：python -m pipeline.nlp_a --video <video> [--force]
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 from rapidfuzz import fuzz
@@ -117,6 +118,7 @@ from pipeline.config import (
     load_config,
 )
 from pipeline.edits import normalize_text, validate_edits, write_rejected
+from pipeline.metrics import write_metrics
 from pipeline.schema import Annotation, Edit, Word
 
 _SENTENCE_END_PUNCT = (".", "?", "!")
@@ -658,6 +660,7 @@ def process_video(
         print(f"跳过（产物已存在，--force 可强制重算）: {edits_path}")
         return {}
 
+    started = time.perf_counter()
     full_path = base_alignment / video / "full.json"
     with full_path.open("r", encoding="utf-8") as f:
         words = [Word.from_dict(item) for item in json.load(f)["words"]]
@@ -741,7 +744,9 @@ def process_video(
         f"  句末标点诊断: 被删词中携带 . ? ! 的数量={punct_count}"
         "（本步只统计，不转移标点）"
     )
-    return {
+    elapsed = round(time.perf_counter() - started, 3)
+    metrics = {
+        "video": video,
         "total_words": word_total,
         "filler_candidates": filler_total,
         "dup_candidates": dup_total,
@@ -757,8 +762,17 @@ def process_video(
         "glossary_fuzzy_auto_applied": int(
             glossary_diagnostics.get("fuzzy_auto_applied", 0)),
         "sentence_end_punct": punct_count,
+        "edits_path": str(edits_path),
+        "rejected_path": str(rejected_path),
+        "elapsed_seconds": elapsed,
+    }
+    metrics_path = video_refine_dir / "nlp_a" / "metrics.json"
+    write_metrics(metrics, metrics_path)
+    return {
+        **metrics,
         "edits_path": edits_path,
         "rejected_path": rejected_path,
+        "metrics_path": metrics_path,
     }
 
 

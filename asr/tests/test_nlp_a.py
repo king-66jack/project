@@ -381,6 +381,9 @@ def test_process_video_glossary_edits_and_flags(tmp_path):
         courses_path=courses, glossary_dir=glossary_dir)
     assert summary["glossary_edit_candidates"] == 0   # B1/B2：默认不自动改
     assert summary["glossary_flags"] == 1
+    stage_metrics = load_json(refine_dir / "vid" / "nlp_a" / "metrics.json")
+    assert stage_metrics["elapsed_seconds"] >= 0
+    assert stage_metrics["glossary_flags"] == 1
 
     data = load_json(refine_dir / "vid" / "edits.json")
     assert [e for e in data if e["source"] == "glossary"] == []
