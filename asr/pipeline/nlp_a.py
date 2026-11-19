@@ -27,14 +27,24 @@ M8 术语匹配（运行期，§7.2/§7.4）：
     casefold，不受影响（§13）；例外见 M9 Part 0 缩写大小写恢复；
   - 短缩写（折叠串全大写且 <= glossary.acronym_max_len）：仅大小写敏感
     精确命中（AS ≠ as），其余差异不匹配、不打分；
-  - fuzzy >= glossary.auto_apply_score 且 §6 同式 Levenshtein 归一距离
-    <= 1-auto_apply_score 且 surface 去空格长度 >= min_fuzzy_term_len
-    且 tier ∈ glossary.correction_tiers 且 surface >= 2 词 -> replace
-    edit（替换文本=命中 pool 串；reason="glossary:<tier>:<term>"，
+  - `glossary.fuzzy_auto_apply=false`（默认）：普通模糊命中即使分数
+    >= auto_apply_score 也不自动 replace，改写为 glossary_ambiguous；
+    仅纯大小写恢复与 glossary.exact_corrections 无条件自动 apply；
+  - 显式开启 fuzzy_auto_apply=true 时，fuzzy >= auto_apply_score 且
+    §6 同式 Levenshtein 归一距离 <= 1-auto_apply_score 且 surface
+    去空格长度 >= min_fuzzy_term_len 且 tier ∈
+    glossary.correction_tiers 且 surface >= 2 词 -> replace edit
+    （替换文本=命中 pool 串；reason="glossary:<tier>:<term>"，
     validate_edits 经 glossary_tier_a_spans 豁免相似度）。Levenshtein
     守卫依据 §13：fuzz 的 InDel 度量对功能词重合过宽（实测
     "this network"≈"ISP Network" 0.87 触发误替换），与相似度门同式
     度量 <= 0.15 自洽收紧；
+  - glossary.exact_corrections：人工审定的多词精确纠错对，按 casefold
+    token 序列匹配，先于模糊匹配占位；产 source=glossary、
+    reason="exact_correction" 的 Tier A replace（禁止裸 close）；
+  - glossary.surface_stopword_guard=true：surface 或原始命中窗口任一
+    token ∈ mining.stopwords -> 静默 no-op + glossary_stopword_skips；
+    exact corrections 为人工审定，不受该守卫限制；
   - 其余 fuzzy >= glossary.gray_zone_low -> 只产 glossary_ambiguous
     flag（§8.1；M10 仲裁 accept -> edit source=llm 过全部门），但必须
     同时满足 M10 修正两道门（§13）：
@@ -205,6 +215,46 @@ def _glossary_value(cfg: dict, key: str):
             f"config 缺少 glossary.{key}（R9：数值参数必须来自 config.yaml）") from exc
 
 
+def _glossary_optional(cfg: dict, key: str, default):
+    """新配置键的兼容读取（独立单测的最小 cfg 可能不含新键）。"""
+    try:
+        return cfg["glossary"][key]
+    except (KeyError, TypeError):
+        return default
+
+
+def _has_stopword(tokens, stop_set: set[str]) -> bool:
+    """任一 token 命中 mining.stopwords（B3 surface/窗口停词守卫）。"""
+    return any(token in stop_set for token in tokens if token)
+
+
+def _exact_correction_table(cfg: dict) -> dict[tuple[str, ...], str]:
+    """B4：人工审定 exact corrections -> {casefold token 序列: 替换文本}。
+
+    条目必须至少 2 词（禁止裸 close 之类功能词/短词自动改写）；非法条目
+    静默跳过，避免配置笔误影响整条管线。
+    """
+    entries = _glossary_optional(cfg, "exact_corrections", [])
+    table: dict[tuple[str, ...], str] = {}
+    if not isinstance(entries, list):
+        return table
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        source = entry.get("from")
+        target = entry.get("to")
+        if not isinstance(source, str) or not isinstance(target, str):
+            continue
+        tokens = tuple(
+            token for token in (normalize_text(part) for part in source.split())
+            if token
+        )
+        if len(tokens) < 2 or not target.strip():
+            continue
+        table[tokens] = target.strip()
+    return table
+
+
 def _glossary_surfaces(
     glossary: dict,
     abbr_max: int,
@@ -266,39 +316,23 @@ def scan_glossary(
     words: list[Word],
     glossary: dict,
     cfg: dict,
+    *,
+    diagnostics: dict | None = None,
 ) -> tuple[list[Edit], list[dict]]:
     """运行期术语扫描（§7.2/§7.4，纯函数）-> (replace edits, 灰区 flags)。
 
     匹配与裁决规则见模块 docstring（M8 术语匹配节 + M9 Part 0 节）。
     重叠消解按（起点升、词数降、edit 先于 flag、分高者先、串字典序）贪心
     互斥：先占者胜，后续重叠候选丢弃（含被丢弃 edit 压住的 flag）。
-
-    Part 0 flag 降噪（R9 阈值）：
-      a. 单词 surface 且 policy=translate -> 不产 flag（静默 no-op）；
-         policy=keep（缩写/人名/品牌）的单词 surface 仍可 flag；
-      b. score < glossary.flag_min_score -> 不产 flag（0.65–0.75 命中仍
-         匹配但不打标）；
-      d. 同 term 保留分值最高的 glossary.max_occurrences_per_term 条；
-         全视频再按分值截断至 glossary.max_flags_per_video（输出按
-         word_span 升序，确定性）。
-      c（term 级，在 _glossary_surfaces 实现）：term 词数 > max_term_words
-         或以 "?" 结尾 -> 整个术语跳过匹配。
-      e（M10 修正 A1，R9）：归一化 Levenshtein 距离 >
-         glossary.flag_max_distance 的命中不产 flag（lev 守卫从自动
-         replace 扩展到 flag 通道，同式同度量；真错拼
-         conestion→congestion 0.059，抽检假命中 0.26–0.36）。
-      f（M10 修正 A2，R9）：surface tier ∉ glossary.correction_tiers
-         的命中不产 flag、不产 replace（Tier B/C 只保留 zh 供翻译，
-         纠错一律静默），同样在命中构造期抑制。
-
-    Part 0 缩写大小写恢复：casefold 精确相等且 raw 大小写不同且 surface
-    全大写且 term 全大写或 type=acronym 且 surface 词形不在
-    mining.stopwords 且 surface tier ∈ glossary.correction_tiers
-    （M10 修正 A2）-> 产出 replace edit 恢复规范大写（真实数据实测唯一
-    恢复命中 "am"->"AM" 属文本破坏，功能词重合由 stopword 守卫拦截，
-    §13；"as" 安全性：真实 glossary 的 AS 为 "Autonomous System"
-    type=term 的形态级命中，不满足 term 级条件）。
+    B4 exact corrections 先于模糊匹配占位（人工审定 Tier A replace）。
+    diagnostics 可传入 dict 接收 B3 停词守卫跳过数等诊断（兼容两返回值）。
     """
+    if diagnostics is not None:
+        diagnostics.update(
+            glossary_stopword_skips=0,
+            exact_correction_hits=0,
+            fuzzy_auto_applied=0,
+        )
     auto_score = float(_glossary_value(cfg, "auto_apply_score"))
     gray_score = float(_glossary_value(cfg, "gray_zone_low"))
     min_len = int(_glossary_value(cfg, "min_fuzzy_term_len"))
@@ -312,6 +346,13 @@ def scan_glossary(
     correction_tiers = frozenset(
         str(t) for t in _glossary_value(cfg, "correction_tiers"))
     gray_ceiling = 1.0 - gray_score  # Indel 距离下界对应的 score 上界预滤
+    # B1/B2：模糊命中默认不自动改写（Tier A 多词改产 glossary_ambiguous）；
+    # B3：surface/命中窗口停词守卫；B4：人工审定精确纠错。
+    fuzzy_auto_apply = bool(
+        _glossary_optional(cfg, "fuzzy_auto_apply", False))
+    surface_stopword_guard = bool(
+        _glossary_optional(cfg, "surface_stopword_guard", True))
+    exact_table = _exact_correction_table(cfg)
     # 大小写恢复的 stopword 守卫（R9 复用 mining.stopwords：英文封闭类
     # 功能词小写形态禁止标题化，实测 "am"->"AM" 命中即此）
     try:
@@ -326,6 +367,23 @@ def scan_glossary(
     n = len(texts)
     groups = _glossary_surfaces(
         glossary, abbr_max, max_term_words=max_term_words)
+
+    # B4：exact corrections 先于模糊匹配。按 casefold token 序列精确匹配，
+    # 只接受配置中的多词条目；命中的 span 先占位，阻止后续 glossary 命中覆盖。
+    exact_hits: list[tuple[int, int, str]] = []
+    if exact_table and n:
+        exact_widths = sorted({len(key) for key in exact_table})
+        for width in exact_widths:
+            if width > n:
+                continue
+            for start in range(n - width + 1):
+                key = tuple(normalize_text(t) for t in texts[start:start + width])
+                if any(not token for token in key):
+                    continue
+                target = exact_table.get(key)
+                if target is not None:
+                    exact_hits.append((start, width, target))
+    exact_hits.sort(key=lambda hit: (hit[0], -hit[1], hit[2]))
 
     hits: list[tuple] = []  # (start, width, score, kind, surface, raw)
     for width in sorted(groups):
@@ -346,11 +404,20 @@ def scan_glossary(
                     # 精确 casefold 相等（含纯大小写差异）：默认 matched-
                     # no-op；全大写缩写 surface 恢复规范大写（Part 0）。
                     # 短窗口也进入本分支——缩写恢复的主场景（"bgp"->"BGP"）
-                    if (raw != surface["string"]
-                            and surface["string"].isupper()
-                            and surface["acro_case"]
-                            and surface["compact"] not in stop_set
-                            and surface["tier"] in correction_tiers):
+                    if (
+                        raw != surface["string"]
+                        and surface["string"].isupper()
+                        and surface["acro_case"]
+                        and surface["compact"] not in stop_set
+                        and surface["tier"] in correction_tiers
+                    ):
+                        if surface_stopword_guard and (
+                            _has_stopword(win_words, stop_set)
+                            or _has_stopword(surface["joined"].split(), stop_set)
+                        ):
+                            if diagnostics is not None:
+                                diagnostics["glossary_stopword_skips"] += 1
+                            continue
                         hits.append((start, width, 1.0, "case", surface, raw))
                     continue
                 if win_morph == surface["morph"]:
@@ -366,15 +433,23 @@ def scan_glossary(
                 score = fuzz.ratio(surface["joined"], win_joined) / 100.0
                 if score < gray_score:
                     continue
-                # 运行期自动 replace 仅限 Tier A 多词 surface，且追加 §6 同式
-                # Levenshtein 守卫（fuzz 的 InDel 度量对功能词重合过宽，实测
-                # "this network"≈"ISP Network" 0.87 触发误替换；lev <= 1-auto
-                # 与 §6 相似度门同式度量自洽，§13）；Tier B/C 与单词 surface
-                # 一律灰区，M10 仲裁 accept 后过全部门
+                # B3：surface 或原始命中窗口含停词 -> 静默 no-op + metric；
+                # 例如 "network, it's" 窗口命中 "Network bits" 不得改写/flag。
+                if surface_stopword_guard and (
+                    _has_stopword(win_words, stop_set)
+                    or _has_stopword(surface["joined"].split(), stop_set)
+                ):
+                    if diagnostics is not None:
+                        diagnostics["glossary_stopword_skips"] += 1
+                    continue
+                # 运行期自动 replace 仅限配置显式开启 fuzzy_auto_apply
+                # （B1/B2 默认关闭）；Tier A 多词 fuzzy 命中改产
+                # glossary_ambiguous 交 LLM 仲裁。纯大小写恢复不受此开关影响。
                 lev = Levenshtein.normalized_distance(
                     surface["compact"], win_compact)
                 auto_edit = (
-                    score >= auto_score
+                    fuzzy_auto_apply
+                    and score >= auto_score
                     and lev <= 1.0 - auto_score
                     and surface["compact_len"] >= min_len
                     and surface["tier"] in correction_tiers
@@ -406,12 +481,26 @@ def scan_glossary(
     edits: list[Edit] = []
     gray: list[tuple[str, float, dict]] = []  # (term, score, flag)
     occupied: list[tuple[int, int]] = []
+    # B4 exact corrections 先占位（人工审定，不受模糊 Tier/停词守卫限制）。
+    for start, width, target in exact_hits:
+        end = start + width - 1
+        if any(start <= o_end and o_start <= end for o_start, o_end in occupied):
+            continue
+        occupied.append((start, end))
+        edits.append(Edit(
+            op="replace", span=(start, end), text=target,
+            source="glossary", reason="exact_correction"))
+        if diagnostics is not None:
+            diagnostics["exact_correction_hits"] += 1
+
     for start, width, score, kind, surface, raw in hits:
         end = start + width - 1
         if any(start <= o_end and o_start <= end for o_start, o_end in occupied):
             continue
         occupied.append((start, end))
         if kind in ("edit", "case"):
+            if kind == "edit" and diagnostics is not None:
+                diagnostics["fuzzy_auto_applied"] += 1
             edits.append(Edit(
                 op="replace", span=(start, end), text=surface["string"],
                 source="glossary",
@@ -453,7 +542,8 @@ def glossary_tier_a_spans(edits: list[Edit]) -> frozenset:
     """
     return frozenset(
         tuple(edit.span) for edit in edits
-        if edit.reason.startswith("glossary:A:"))
+        if edit.reason.startswith("glossary:A:")
+        or edit.reason == "exact_correction")
 
 
 def build_glossary_edits(
@@ -589,8 +679,10 @@ def process_video(
     tier_a_spans: frozenset = frozenset()
     glossary_edits: list[Edit] = []
     glossary_flags: list[dict] = []
+    glossary_diagnostics: dict = {}
     if glossary is not None:
-        glossary_edits, glossary_flags = scan_glossary(words, glossary, cfg)
+        glossary_edits, glossary_flags = scan_glossary(
+            words, glossary, cfg, diagnostics=glossary_diagnostics)
         tier_a_spans = glossary_tier_a_spans(glossary_edits)
 
     accepted, rejected = validate_edits(
@@ -640,6 +732,12 @@ def process_video(
         f"glossary_ambiguous flags={len(glossary_flags)}"
     )
     print(
+        f"  glossary 诊断: exact corrections="
+        f"{glossary_diagnostics.get('exact_correction_hits', 0)} "
+        f"停词守卫跳过={glossary_diagnostics.get('glossary_stopword_skips', 0)} "
+        f"模糊自动改写={glossary_diagnostics.get('fuzzy_auto_applied', 0)}"
+    )
+    print(
         f"  句末标点诊断: 被删词中携带 . ? ! 的数量={punct_count}"
         "（本步只统计，不转移标点）"
     )
@@ -652,6 +750,12 @@ def process_video(
         "filler_ratio": filler_ratio,
         "glossary_edit_candidates": len(glossary_edits),
         "glossary_flags": len(glossary_flags),
+        "glossary_exact_corrections": int(
+            glossary_diagnostics.get("exact_correction_hits", 0)),
+        "glossary_stopword_skips": int(
+            glossary_diagnostics.get("glossary_stopword_skips", 0)),
+        "glossary_fuzzy_auto_applied": int(
+            glossary_diagnostics.get("fuzzy_auto_applied", 0)),
         "sentence_end_punct": punct_count,
         "edits_path": edits_path,
         "rejected_path": rejected_path,

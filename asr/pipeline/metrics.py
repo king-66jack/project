@@ -6,7 +6,10 @@
 
 指标口径（M5 卡片"指标"清单）：
 - 超长条数：字符 > max_chars / 词数 > max_words / 时长 > max_duration /
-  行数 > en_max_lines（时长规整已按构造排除，正常必须为 0）。
+  行数 > en_max_lines（A2 终点收敛后正常必须为 0）。
+- A3 原始事实：over_duration_units = 原始显示单元时长 > max_duration 的数量；
+  max_unit_duration = 最大原始单元时长。不可拆原子单元超时长时不抛异常，
+  由 A1/A4 兜底并以该指标暴露。
 - CPS 单列分布（max/mean）与 cps_over_cues 计数：原始词时间紧凑（实测 48/70 句
   整句原始 CPS > 15），CPS 达标依赖 §9.4 静音延展（R8 唯一允许），部分密集
   语音片段无可延展空间时保留并计数，不中断（R12）。
@@ -124,6 +127,12 @@ def compute_metrics(
     duration_mean = sum(durations) / len(durations) if durations else 0.0
     cps_max = max(cps_values) if cps_values else 0.0
     cps_mean = sum(cps_values) / len(cps_values) if cps_values else 0.0
+    # A3：超时长事实按“原始显示单元”统计，不受 A2 cue 终点收敛影响。
+    unit_durations = [
+        max(0.0, float(unit.end) - float(unit.start)) for unit in units
+    ]
+    over_duration_units = sum(1 for duration in unit_durations if duration > max_duration)
+    max_unit_duration = max(unit_durations) if unit_durations else 0.0
 
     return {
         "cue_total": len(cues),
@@ -131,6 +140,8 @@ def compute_metrics(
         "fallback_cut_ratio": round(fallback_ratio, 4),
         "fallback_cut_ratio_ok": fallback_ratio < max_fallback_cut_ratio,
         "overlong_cues": overlong,
+        "over_duration_units": over_duration_units,
+        "max_unit_duration": round(max_unit_duration, 3),
         "cross_sentence_cues": cross_sentence,
         "atomic_split_count": atomic_split,
         "one_line_cues": one_line,
@@ -146,6 +157,12 @@ def compute_metrics(
         "unit_total": len(units),
         "coverage_ok": covered == len(units),
         "short_duration_cues": int(counters.get("short_duration_cues", 0)),
+        "duration_clamped_cues": int(counters.get("duration_clamped_cues", 0)),
+        "duration_relaxed_sentences": int(
+            counters.get("duration_relaxed_sentences", 0)
+        ),
+        "emergency_sentences": int(counters.get("emergency_sentences", 0)),
+        "emergency_cues": int(counters.get("emergency_cues", 0)),
         "wrap_overflow_count": int(counters.get("wrap_overflow_count", 0)),
         "zero_duration_merged": int(counters.get("zero_duration_merged", 0)),
     }
@@ -184,12 +201,23 @@ def print_metrics(metrics: dict) -> None:
         f"  时长 mean={metrics['duration_mean']:.3f}s "
         f"min={metrics['duration_min']:.3f}s max={metrics['duration_max']:.3f}s"
     )
+    print(
+        f"  原始单元超时长 = {metrics['over_duration_units']}，"
+        f"最大单元时长 = {metrics['max_unit_duration']:.3f}s"
+        f"（原始事实，不影响 cue 硬指标）"
+    )
     print(f"  英文 CPS max={metrics['cps_max']} mean={metrics['cps_mean']} "
           f"超限条数={metrics['cps_over_cues']}")
     print(
         f"  短时长未达标 = {metrics['short_duration_cues']}，"
+        f"时长上限收敛 = {metrics['duration_clamped_cues']}，"
         f"折行溢出 = {metrics['wrap_overflow_count']}，"
         f"全零时长并入 = {metrics['zero_duration_merged']}"
+    )
+    print(
+        f"  时长放宽句 = {metrics['duration_relaxed_sentences']}，"
+        f"紧急句 = {metrics['emergency_sentences']}，"
+        f"紧急 cue = {metrics['emergency_cues']}"
     )
     failed = [label for ok, label in checks if not ok]
     if failed:

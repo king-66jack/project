@@ -161,6 +161,8 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 
 **GPU 交接纪律**：ASR 释放 → 对齐释放 → Ollama 加载保温（3.4–3.6）→ 翻译结束**显式卸载** → 下一视频 ASR。
 
+**Stage 4 产物声明**：打印前逐路径校验存在；结尾逐视频汇总 `<video>.en.srt` / `<video>.srt` 的实际状态。进程退出码：**0** = 当前模式期望产物全部存在；**2** = 有降级但仍有部分字幕；**1** = 没有任何字幕。非 legacy 模式期望 `en.srt + .srt` 双语，legacy 模式期望 `.srt`。
+
 ## 6. 补丁校验门
 
 应用前逐条检查，任一不过 → 写 `rejected.json` + 警告。
@@ -209,12 +211,14 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 
 | 规则         | 值                                                        |
 | ------------ | --------------------------------------------------------- |
-| 自动 apply   | 分数 ≥ **0.85** 且术语长度 ≥ 4 字符                       |
-| 灰区 → flag  | **0.65–0.85**，或短术语非精确命中                         |
+| 自动 apply   | 纯大小写恢复与 `glossary.exact_corrections` 无条件自动；普通模糊命中仅当 `glossary.fuzzy_auto_apply=true`（默认 **false**）且分数 ≥ **0.85**、术语长度 ≥ 4 字符 |
+| 灰区 → flag  | **0.65–0.85**，或短术语非精确命中；默认模式下 Tier A 多词模糊命中（即使分数 ≥ 0.85）也改产 `glossary_ambiguous` 交 LLM 仲裁 |
 | flag 附加门  | 归一化 Levenshtein 距离 ≤ **glossary.flag_max_distance（0.15）**，且 tier ∈ glossary.correction_tiers（默认 ["A"]）；超出/不满足一律静默（M10 修正：真错拼 conestion→congestion 为 0.059，抽检假命中 0.26–0.36） |
+| 停词守卫     | `glossary.surface_stopword_guard=true`：surface 或原始命中窗口任一 token ∈ `mining.stopwords` → 不自动 replace、不产 flag，静默 no-op 并计入 `glossary_stopword_skips`（防止 "network, it's" ≈ "Network bits" 类文本破坏） |
+| exact corrections | `glossary.exact_corrections` 按 casefold token 序列精确匹配，先于模糊匹配占位；产出 `source=glossary`、`reason=exact_correction` 的 Tier A replace。条目必须 ≥2 词，禁止裸 `close`；人工审定条目不受停词守卫限制 |
 | 缩写折叠     | 匹配前 `B G P` → `BGP`                                    |
 | 短缩写       | 全大写且 ≤ 4 字符 → **大小写敏感精确匹配**（`AS` ≠ `as`） |
-| 纯大小写差异 | 自动 apply，不进审核队列                                  |
+| 纯大小写差异 | 自动 apply，不进审核队列（受停词守卫约束）                |
 
 ### 7.5 CS168 物料事实（M7 实现依据）
 
@@ -231,13 +235,13 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 
 | type                 | 触发条件                          |
 | -------------------- | --------------------------------- |
-| `long_run_on`        | 句长 > **45 词** 且内部无句末标点 |
-| `case_conflict`      | 句界后首词小写                    |
+| `long_run_on`        | 显示词数 > **45**；是否要求内部无句末标点由 `nlp.long_run_on_require_no_internal_punct` 控制（默认 **false**：pysbd 是句界权威，URL/缩写句点如 `facebook.com,` 不否决长句 flag） |
+| `case_conflict`      | 句界后首词小写，且首词 casefold 不在 `nlp.case_conflict_allowlist`；本轮仲裁自插句界的起点经 `skip_case_conflict_at` 跳过 |
 | `tiny_sentence`      | 句子 ≤ **2 词** 且以 `.` 结尾     |
 | `unmapped_region`    | 区域内含 `match=fallback` 词      |
 | `glossary_ambiguous` | 术语灰区命中                      |
 
-每条含 `{type, word_span, context, evidence}`。**NLP 只标记不硬修；LLM 只仲裁被标记区域。**
+每条含 `{type, word_span, context, evidence}`。**NLP 只标记不硬修；LLM 只仲裁被标记区域。** 轮间重建时，arbitrate 将此前轮次新插入句界的起点（`inserted idx + 1`）跨轮累积传入 `build_flags`，自己制造的句界不再产 `case_conflict`，避免 pass-2 自激调用。
 
 ### 8.2 三种输出 schema（LLM 唯一输出通道）
 
@@ -274,6 +278,10 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 
 时长必须**同时**满足英文与中文 CPS，取更严者。
 
+**时长上限不可满足兜底（A1/A4）**：句内 DP 在全部硬约束下无解时，仅放宽 `split.max_duration` 重解一次（字符/词数/行数/原子/不跨句全部保持），取总时长最小的可行解并计入 `metrics.duration_relaxed_sentences`；若仍无解，按单元强制切分并计入 `emergency_sentences` / `emergency_cues`，禁止抛异常终止。除事实层合并断言外，`split` 必须产出 `cues.json` / `metrics.json` / `en.srt`。
+
+**原始单元超时长指标（A3）**：`over_duration_units` 统计原始显示单元时长 > `max_duration` 的数量，`max_unit_duration` 为最大原始单元时长；二者是 ASR 对齐事实（不可拆单元），不回写事实层，也不等同于 cue 硬指标 `overlong_cues`。
+
 ### 9.2 切点优先级
 
 | 等级 | 位置                                           | 惩罚 |
@@ -294,14 +302,16 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 句内 **DP 最小代价切分，禁止贪心**。
 `cost = Σ切点惩罚 + Σcue惩罚(超长/CPS/行数/孤儿/两行不均衡)`，硬约束为 §9.1 上限 + 不跨句 + 不切原子。
 
+**不可满足回退顺序**：严格约束 DP → 整句词数低于下限时按 ≥1 词（既有 tiny 兜底）→ **仅放宽 `max_duration`** 重解一次（A1，取总时长最小可行解）→ 按单元强制切分（A4 emergency）。只有 `max_duration` 可被放宽，上限类硬约束从不软化；emergency 物化仍必须落盘，并通过 metrics 暴露，不得让单个异常句中断整条管线。
+
 ### 9.4 时长规整（切分后统一执行）
 
-1. 边界取首末词全局时间，零时长词经 min/max 自然跳过；
-2. < 1.0s → 向后延展，受下条 `start − 0.1s` 封顶；仍不足则与相邻**同句** cue 合并；
-3. > 6.0s → 回 §9.3 强制再切；
-4. 尾部静音延展 ≤ 0.3s；
-5. 全条无有效时间 → 并入相邻 cue + 警告；
-6. CPS 达标：连续词区的字符/时长为语音固有属性，切点选择无法改变；英文/中文 CPS 通过本阶段终点静音延展达成（封顶 下条 start − min_gap 与 start + max_duration）。无可延展空间时 CPS 超限保留 + 警告，属已知限制。
+1. 边界取首末词全局时间，零时长词经 min/max 自然跳过；全条无有效时间 → 并入相邻同句 cue + 警告；
+2. < 1.0s → 向后延展，受 `min(下条 start − min_gap, start + max_duration)` 封顶；仍不足则与相邻**同句** cue 合并；
+3. **上限收敛（A2）**：时长 > 6.0s 时，`end = min(start + max_duration, 下条 start − min_gap)` 且不早于 `start + min_duration`；保持 cue 单调不重叠，计入 `duration_clamped_cues`。该步在 CPS 延展**之前**，使超长 cue 收敛后仍会被 CPS 复核；
+4. CPS 达标：连续词区的字符/时长为语音固有属性，切点选择无法改变；英文/中文 CPS 通过本阶段终点静音延展达成（封顶 下条 start − min_gap 与 start + max_duration）。无可延展空间时 CPS 超限保留 + 警告并计入 `cps_over_cues`，属已知限制；
+5. 上限复核：A2 收敛后仍 > max_duration 属异常数据，打印警告并由 `overlong_cues` 暴露；
+6. 尾部静音延展 `tail_pad ≤ 0.3s`，且最终时长 ≤ max_duration、不越过下条 `start − min_gap`。
 
 ### 9.5 渲染规则
 
@@ -369,7 +379,13 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 数据版本控制   | 生成数据未忽略污染提交 → **refine/ 与 glossary 生成数据忽略；candidates.tsv、glossary.json 保留跟踪** |
 | 切分 DP 参数   | 代码内定 → **config split.dp_weights / split.max_fallback_cut_ratio（R9，M5）** |
 | 语气词占比诊断 | 阈值硬编码 → **edits.filler_warn_ratio（R9；M3 仅告警不中断，不转移标点）** |
-| CPS 达标方式   | 切分硬约束达标 → **时长规整静音延展（封顶下条 start − min_gap 与 start + max_duration）；无空间时超限保留 + 警告，属已知限制（M5 实测，§9.4 第 6 条）** |
+| CPS 达标方式   | 切分硬约束达标 → **时长规整静音延展（封顶下条 start − min_gap 与 start + max_duration）；无空间时超限保留 + 警告，属已知限制（M5 实测，§9.4 第 4 条）** |
+| 切分不可满足兜底 | 无解抛异常 → **严格 DP → tiny 词数兜底 → 仅放宽 max_duration 重解一次（取总时长最小可行解，`duration_relaxed_sentences`）→ 按单元 emergency 强制切分（`emergency_sentences` / `emergency_cues`）；除事实层合并断言外必须落盘 cues/metrics/en.srt（A1/A4）** |
+| 时长上限收敛 | 依赖 DP 上限“按构造不可能超时” → **规整阶段先做上限收敛 `end=min(start+max_duration, 下条 start−min_gap)` 且不早于 `start+min_duration`，在 CPS 延展前执行并计 `duration_clamped_cues`；原始事实另计 `over_duration_units` / `max_unit_duration`（A2/A3）** |
+| 模糊术语默认自动通道 | fuzzy ≥ auto_apply_score 自动 replace → **`glossary.fuzzy_auto_apply=false`：Tier A 多词模糊命中改产 glossary_ambiguous 交 LLM；纯大小写恢复与 `glossary.exact_corrections` 仍自动 apply（B1/B2/B4）** |
+| 术语停词守卫与 exact corrections | 仅缩写恢复查单 token stopword → **`glossary.surface_stopword_guard=true` 同时检查 surface 与原始命中窗口任一 token ∈ mining.stopwords，命中则静默 no-op + metric；新增 `glossary.exact_corrections` 按 casefold token 序列精确匹配、先于模糊占位，reason=`exact_correction`，禁止裸 close（B3/B4）** |
+| long_run_on 与 case_conflict 降噪 | 长句要求内部无句末标点（URL 漏 flag）；句首小写恒 flag（自造/自插句界噪声） → **`nlp.long_run_on_require_no_internal_punct=false` 仅按显示词数 >45 判长句；`nlp.case_conflict_allowlist` 过滤常见小写句首；arbitrate pass-2 通过 `skip_case_conflict_at` 跳过自插句界起点，跨轮累积（C/D1/D2）** |
+| Stage 4 产物诚实性 | 写出后直接打印路径、进程无退出码 → **打印前校验存在；结尾逐视频汇总 en.srt/.srt 实际状态；exit 0=期望产物全在，2=部分字幕/降级，1=无任何字幕；非 legacy 期望双语，legacy 期望 .srt（E）** |
 | Term.policy 生命周期 | 恒枚举 → **term_pool（中间态）允许空串表示未定；glossary.json（运行期）由 validate_glossary 强制 keep\|translate。与 zh 的既有分层一致** |
 | ASR 候选挖掘 OOV | 大写/频次/n-gram + OOV 字典比对 → **OOV 本期不实现（M8 卡片批准的范围简化）：大写非句首 token / 大写多词 n-gram / 单大写字母段折叠三信号 + mining.min_freq 频次阈值覆盖；ASR 小写与低频文本漏挖由 candidates.tsv 人工审核兜底** |
 | 挖掘频次阈值 | 代码内定 → **config mining.min_freq = 3（R9，M8）** |

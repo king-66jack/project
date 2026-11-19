@@ -17,11 +17,12 @@ from pipeline.nlp_b import (
     FLAG_TYPES,
     assign_unit_sentence_ids,
     build_display_text,
+    build_flags,
     map_word_sentence_ids,
     process_video,
     segment_sentences,
 )
-from pipeline.schema import DisplayUnit, Word
+from pipeline.schema import Annotation, DisplayUnit, Word
 
 CFG = load_config()  # 真实 config.yaml：nlp.* 阈值与缩写表唯一来源（R9）
 
@@ -294,6 +295,56 @@ def test_case_conflict_flagged(tmp_path):
     assert flags[0]["word_span"] == [0, 4]
     assert flags[0]["context"] == "the quick brown fox jumps."
     assert "the" in flags[0]["evidence"]
+
+
+def test_case_conflict_allowlist_suppresses_common_sentence_start(tmp_path):
+    """D1：句首词 casefold 命中 allowlist -> 不产 case_conflict。"""
+    alignment_dir = tmp_path / "alignment"
+    refine_dir = tmp_path / "refine"
+    write_b_fixtures(alignment_dir, refine_dir,
+                     ["and", "this", "is", "fine."])
+
+    summary = process_video("vid", alignment_dir=alignment_dir,
+                            refine_dir=refine_dir)
+    assert summary["flag_counts"]["case_conflict"] == 0
+
+
+def test_build_flags_skips_inserted_sentence_start():
+    """D2：skip_case_conflict_at 传入自插句界起点 -> 不产 case_conflict。"""
+    texts = ["wuzzle", "is", "fine."]
+    units = make_units(texts)
+    words = make_words(texts)
+    annotations = [
+        Annotation(idx=k, text=word.text, asr_span=(0, 1), sentence_id=0)
+        for k, word in enumerate(words)
+    ]
+    infos = [{"sentence_id": 0, "du_start": 0, "du_end": 2}]
+    assert any(
+        flag["type"] == "case_conflict"
+        for flag in build_flags(units, infos, annotations, CFG))
+    assert not any(
+        flag["type"] == "case_conflict"
+        for flag in build_flags(
+            units, infos, annotations, CFG, skip_case_conflict_at={0}))
+
+
+def test_long_run_on_flags_despite_internal_url_punct(tmp_path):
+    """C：106 词句含 facebook.com，内部句点不得否决 long_run_on。"""
+    alignment_dir = tmp_path / "alignment"
+    refine_dir = tmp_path / "refine"
+    texts = ["We"] + [f"word{k:02d}" for k in range(103)] + [
+        "facebook.com,", "today."]
+    assert len(texts) == 106
+    write_b_fixtures(alignment_dir, refine_dir, texts)
+
+    summary = process_video("vid", alignment_dir=alignment_dir,
+                            refine_dir=refine_dir)
+    assert summary["total_sentences"] == 1
+    assert summary["flag_counts"]["long_run_on"] == 1
+    flags = load_json(refine_dir / "vid" / "flags.json")
+    long_flag = next(f for f in flags if f["type"] == "long_run_on")
+    assert long_flag["word_span"] == [0, 105]
+    assert "facebook.com," in long_flag["context"]
 
 
 def test_tiny_sentence_flagged(tmp_path):

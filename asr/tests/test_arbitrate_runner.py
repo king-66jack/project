@@ -229,11 +229,13 @@ def test_end_to_end_reject_and_boundary_split(tmp_path, monkeypatch):
     ))
     summary = run(tmp_path)
 
-    assert summary["flag_total"] == 3        # 2 初始 + 轮间重建 case_conflict
-    assert summary["resolved_total"] == 3
-    assert summary["status_counts"] == {"applied": 1, "kept": 1, "rejected": 1}
+    # D1/D2：新句首 "and" 在 allowlist，且是仲裁自插句界 -> 不再产
+    # case_conflict（修复前 3 flag / 3 调用）。
+    assert summary["flag_total"] == 2
+    assert summary["resolved_total"] == 2
+    assert summary["status_counts"] == {"applied": 1, "rejected": 1}
     assert summary["passes"] == 2
-    assert summary["llm_calls"] == 3 and summary["llm_retries"] == 0
+    assert summary["llm_calls"] == 2 and summary["llm_retries"] == 0
     assert summary["sentence_total_before"] == 2
     assert summary["sentence_total_after"] == 3
     assert unloads == []                     # 默认保温（卡片 I）
@@ -243,7 +245,7 @@ def test_end_to_end_reject_and_boundary_split(tmp_path, monkeypatch):
     assert read_json(llm_dir_of(tmp_path) / "unresolved.json") == []
 
     # 审计（F）：payload / raw_output / parsed / gate_result / applied
-    assert len(task_paths(tmp_path, "*")) == 3
+    assert len(task_paths(tmp_path, "*")) == 2
     record = read_json(task_paths(tmp_path, "long_run_on")[0])
     for key in ("payload", "raw_output", "parsed", "gate_result", "applied"):
         assert key in record
@@ -257,7 +259,7 @@ def test_end_to_end_reject_and_boundary_split(tmp_path, monkeypatch):
 
     # 抽检（H）：applied 优先、before != after、含句界标记
     spot = read_json(llm_dir_of(tmp_path) / "spotcheck.json")
-    assert len(spot) == 3                     # 全部已裁决 flag（<= 20）
+    assert len(spot) == 2                     # 全部已裁决 flag（<= 20）
     assert spot[0]["status"] == "applied"
     assert spot[0]["before"] != spot[0]["after"]
     assert "|" in spot[0]["after"]
@@ -425,24 +427,27 @@ def test_unknown_flag_type_raises(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_pass2_rebuild_case_conflict(tmp_path, monkeypatch):
+def test_pass2_skips_self_inserted_case_conflict(tmp_path, monkeypatch):
+    """D2：仲裁自己插入的句界起点不产 case_conflict，轮间重建零新调用。
+
+    [5,10] 插入后新句以 "and" 开头；即使 "and" 不在 allowlist，自插句界
+    也必须跳过。这里同时验证 allowlist 与 D2 的组合不会引入重复调用。
+    """
     texts = ["We", "send", "it", "into", "the", "network", "and", "it",
              "travels", "far", "today", "Next", "we", "talk"]
     make_env(tmp_path, texts=texts, sids=[0] * 11 + [1] * 3,
              flags=[boundary_flag((0, 10))])
     install_llm(monkeypatch, responder_of(
         long_run_on={"sentence_ends": [5, 10]},
-        case_conflict=keep_ends,   # 轮间重建的新 flag（新句以 "and" 开头）
+        case_conflict=keep_ends,   # 若 D2 失效则会触发的新 flag
     ))
     summary = run(tmp_path)
 
     assert summary["passes"] == 2
-    assert summary["llm_calls"] == 2
-    assert summary["status_counts"] == {"applied": 1, "kept": 1}
+    assert summary["llm_calls"] == 1
+    assert summary["status_counts"] == {"applied": 1}
     assert disk_sids(tmp_path) == [0] * 6 + [1] * 5 + [2] * 3
-    case_record = read_json(task_paths(tmp_path, "case_conflict")[0])
-    assert case_record["pass"] == 2            # 轮间重建的新 flag
-    assert case_record["status"] == "kept"
+    assert task_paths(tmp_path, "case_conflict") == []
 
 
 def test_duplicate_signature_processed_once(tmp_path, monkeypatch):

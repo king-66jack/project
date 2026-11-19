@@ -772,6 +772,7 @@ def _rebuild_flags(
     *,
     alignment_dir: Path | None,
     refine_dir: Path | None,
+    skip_case_conflict_at: set[int] | None = None,
 ) -> list[dict]:
     """轮间重建边界/punct/unmapped 4 类 flag（卡片 D；复用 nlp_b.build_flags）。
 
@@ -780,10 +781,15 @@ def _rebuild_flags(
     punct 赋值不反映在单元文本——句结构活态为主信号，真实数据
     unmapped_region/case_conflict 均为 0，§13）。glossary_ambiguous 不
     重建（nlp_b.build_flags 只产 4 类，且该类不随覆写变化）。
+
+    skip_case_conflict_at：本轮及此前轮仲裁插入句界的起始词索引（D2），
+    自己造的句界不再产 case_conflict。
     """
     units = render_units(video, alignment_dir=alignment_dir, refine_dir=refine_dir)
     infos = _sentence_infos_from_annotations(units, annotations)
-    return nlp_b.build_flags(units, infos, annotations, cfg)
+    return nlp_b.build_flags(
+        units, infos, annotations, cfg,
+        skip_case_conflict_at=skip_case_conflict_at)
 
 
 def _load_preserved_rejected(path: Path) -> list[dict]:
@@ -1121,6 +1127,9 @@ def process_video(
     rejected_records: list[dict] = []
     state_changed = False
     passes_used = 0
+    # D2：本轮及此前轮仲裁插入的句界起点（word 索引），轮间累积传给
+    # nlp_b.build_flags，避免把自造句界当可疑句首反复 flag。
+    inserted_sentence_starts: set[int] = set()
     pass_flags = ordered
     for pass_no in range(1, max_passes + 1):
         passes_used = pass_no
@@ -1141,11 +1150,18 @@ def process_video(
                   f"{flag['word_span']} -> {record['status']}")
             if record["status"] == "applied":
                 state_changed = True
+                detail = record.get("applied")
+                if isinstance(detail, dict) and "inserted" in detail:
+                    region_end = int(detail.get("region_end", -1))
+                    for idx in detail["inserted"]:
+                        if int(idx) < region_end:
+                            inserted_sentence_starts.add(int(idx) + 1)
         if pass_no >= max_passes or not state_changed:
             break  # 无覆写时轮间重建必然同签名，直接收敛（§13）
         pass_flags = _rebuild_flags(
             video, annotations, cfg,
-            alignment_dir=base_alignment, refine_dir=base_refine)
+            alignment_dir=base_alignment, refine_dir=base_refine,
+            skip_case_conflict_at=inserted_sentence_starts)
 
     # 指标口径：全部轮次处理的去重签名数（含轮间重建新出现的 flag）
     total_flags = len(adjudicated)

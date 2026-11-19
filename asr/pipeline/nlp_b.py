@@ -30,10 +30,14 @@ sentence_id 分配（卡片 E，R7 防御）：
 
 flags（卡片 G，§8.1；每条 {"type", "sentence_id", "word_span" 闭区间,
 "context", "evidence"}）：
-  long_run_on     显示词数 > nlp.long_run_on_words 且句文本除末字符外
-                  无 . ! ?（§8.1"内部无句末标点"；缩写句点无法在字符级
-                  与句末标点区分，保守不触发，漏切由 case_conflict 覆盖）
-  case_conflict   句首显示词 text[0].islower()（允许误报，LLM 仲裁）
+  long_run_on     显示词数 > nlp.long_run_on_words；是否要求"内部无句末
+                  标点"由 nlp.long_run_on_require_no_internal_punct 控制
+                  （默认 false：pysbd 是句界权威，URL/缩写句点不否决长句
+                  flag，§8.1/§13）
+  case_conflict   句首显示词 text[0].islower() 且首词 casefold 不在
+                  nlp.case_conflict_allowlist（自造句界常见小写句首不产
+                  flag）；本轮仲裁自插句界经 skip_case_conflict_at 跳过
+                  （§8.1/§13）
   tiny_sentence   显示词数 <= nlp.tiny_sentence_words 且句文本以 . 结尾
   unmapped_region 句内含 match="fallback" 的词
   glossary_ambiguous 由 nlp_a 术语匹配写入（M8 分区合并）；本步不产出该类，
@@ -68,6 +72,16 @@ FLAG_TYPES = (
 )
 
 _SENTENCE_END_PUNCT = (".", "!", "?")
+_TOKEN_STRIP_CHARS = ",.!?;:\"'()[]{}…—–“”‘’"
+
+
+def _first_token(text: str) -> str:
+    """句首显示词（小写、去首尾标点）；空文本返回空串。"""
+    for token in text.split():
+        word = token.strip(_TOKEN_STRIP_CHARS).casefold()
+        if word:
+            return word
+    return ""
 
 
 def _nlp_value(cfg: dict, key: str):
@@ -206,10 +220,23 @@ def build_flags(
     sentence_infos: list[dict],
     annotations: list[Annotation],
     cfg: dict,
+    *,
+    skip_case_conflict_at: set[int] | None = None,
 ) -> list[dict]:
-    """按 §8.1 / 卡片 G 产出 flags（NLP 只标记不硬修）。"""
+    """按 §8.1 / 卡片 G 产出 flags（NLP 只标记不硬修）。
+
+    skip_case_conflict_at 为本轮仲裁新插入句界的起始词索引集合（D2：
+    自己造的句界不再当成可疑句界；由 arbitrate pass-2 重建时传入）。
+    """
     long_limit = int(_nlp_value(cfg, "long_run_on_words"))
     tiny_limit = int(_nlp_value(cfg, "tiny_sentence_words"))
+    require_no_internal_punct = bool(
+        _nlp_value(cfg, "long_run_on_require_no_internal_punct"))
+    case_allowlist = {
+        str(item).strip().casefold()
+        for item in _nlp_value(cfg, "case_conflict_allowlist")
+    }
+    skip_case = skip_case_conflict_at or set()
 
     flags: list[dict] = []
     for info in sentence_infos:
@@ -231,16 +258,22 @@ def build_flags(
                 "evidence": evidence,
             }
 
-        # long_run_on（§8.1：句长超限且内部无句末标点；末字符除外）
+        # long_run_on（§8.1：句长超限；是否要求内部无句末标点由 config 控制。
+        # C 修正：pysbd 是句界权威，URL/缩写句点（facebook.com,）不应否决）
         core = context[:-1] if context else ""
-        if unit_count > long_limit and not any(
-                ch in _SENTENCE_END_PUNCT for ch in core):
+        internal_punct = any(ch in _SENTENCE_END_PUNCT for ch in core)
+        if unit_count > long_limit and (
+                not require_no_internal_punct or not internal_punct):
             flags.append(flag(
                 "long_run_on",
-                f"显示词数 {unit_count} > {long_limit} 且句内无句末标点"))
+                f"显示词数 {unit_count} > {long_limit}"
+                + ("（要求内部无句末标点）" if require_no_internal_punct else "")))
 
-        # case_conflict（句首显示词小写；允许误报，LLM 仲裁）
-        if first_unit.text and first_unit.text[0].islower():
+        # case_conflict（句首显示词小写；allowlist 与自插句界跳过）
+        first_word = _first_token(first_unit.text)
+        if (first_unit.text and first_unit.text[0].islower()
+                and first_word not in case_allowlist
+                and word_start not in skip_case):
             flags.append(flag(
                 "case_conflict", f"句首词 {first_unit.text!r} 以小写开头"))
 

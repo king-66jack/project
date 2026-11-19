@@ -35,8 +35,13 @@ EXPECTED_EDITS = {
 
 EXPECTED_NLP = {
     "long_run_on_words": 45,
+    "long_run_on_require_no_internal_punct": False,
     "tiny_sentence_words": 2,
     "min_new_sentence_words": 3,
+    "case_conflict_allowlist": [
+        "and", "so", "but", "or", "because", "now", "then", "okay",
+        "yeah", "well", "also", "actually", "basically",
+    ],
     "extra_abbreviations": [
         "Prof", "Dr", "Mr", "Mrs", "Ms", "Fig", "Eq", "Ch", "Sec",
         "approx", "vs", "e.g", "i.e", "etc", "et al", "U.S", "U.K",
@@ -55,6 +60,18 @@ EXPECTED_GLOSSARY = {
     "max_term_words": 6,
     "flag_max_distance": 0.15,      # M10 修正 A1：flag 通道 lev 门
     "correction_tiers": ["A"],      # M10 修正 A2：纠错通道 Tier 限定
+    "fuzzy_auto_apply": False,      # B1/B2：模糊命中默认只产 glossary_ambiguous
+    "surface_stopword_guard": True, # B3：surface/窗口停词守卫
+    "exact_corrections": [          # B4：人工审定精确纠错对（禁止裸 close）
+        {"from": "close network", "to": "Clos network"},
+        {"from": "closed network", "to": "Clos network"},
+        {"from": "close networks", "to": "Clos networks"},
+        {"from": "closed networks", "to": "Clos networks"},
+        {"from": "close topology", "to": "Clos topology"},
+        {"from": "closed topology", "to": "Clos topology"},
+        {"from": "close topologies", "to": "Clos topologies"},
+        {"from": "closed topologies", "to": "Clos topologies"},
+    ],
 }
 
 EXPECTED_MINING = {

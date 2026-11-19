@@ -379,18 +379,17 @@ def test_process_video_glossary_edits_and_flags(tmp_path):
     summary = process_video(
         "vid", force=True, alignment_dir=alignment_dir, refine_dir=refine_dir,
         courses_path=courses, glossary_dir=glossary_dir)
-    assert summary["glossary_edit_candidates"] == 1
-    assert summary["glossary_flags"] == 0
+    assert summary["glossary_edit_candidates"] == 0   # B1/B2：默认不自动改
+    assert summary["glossary_flags"] == 1
 
     data = load_json(refine_dir / "vid" / "edits.json")
-    glossary_edits = [e for e in data if e["source"] == "glossary"]
-    assert len(glossary_edits) == 1
-    assert glossary_edits[0]["span"] == [0, 1]
-    assert glossary_edits[0]["text"] == "Congestion Control"
-    assert glossary_edits[0]["reason"] == "glossary:A:Congestion Control"
+    assert [e for e in data if e["source"] == "glossary"] == []
 
-    # 无灰区 flag 也落盘（空列表），表示术语扫描已执行
-    assert load_json(refine_dir / "vid" / "flags.json") == []
+    flags = load_json(refine_dir / "vid" / "flags.json")
+    assert len(flags) == 1
+    assert flags[0]["type"] == "glossary_ambiguous"
+    assert flags[0]["word_span"] == [0, 1]
+    assert "Congestion Control" in flags[0]["evidence"]
 
 
 def test_process_video_glossary_rerun_force_partition(tmp_path):
@@ -423,16 +422,16 @@ def test_process_video_glossary_rerun_force_partition(tmp_path):
     summary = process_video("vid", force=True, alignment_dir=alignment_dir,
                             refine_dir=refine_dir, courses_path=courses,
                             glossary_dir=glossary_dir)
-    assert summary["accepted"] == 1  # glossary replace（无 nlp 候选）
+    assert summary["accepted"] == 0  # B1/B2：模糊命中只产 flag，不产 edit
 
     data = load_json(edits_path)
-    assert len(data) == 2
-    assert data[0] == old_edits[0]           # llm 原样保留
-    assert data[1]["source"] == "glossary"   # glossary 条目本次重建（防重跑重复）
+    assert len(data) == 1
+    assert data[0] == old_edits[0]           # llm 原样保留；无 glossary 自动改写
 
     flags = load_json(flags_path)
-    # 旧 glossary_ambiguous 被本次扫描替换清空；nlp_b 的 4 类原样保留
-    assert [f["type"] for f in flags] == ["long_run_on"]
+    # 旧 glossary_ambiguous 被本次扫描替换；nlp_b 的 long_run_on 原样保留
+    assert [f["type"] for f in flags] == ["long_run_on", "glossary_ambiguous"]
+    assert flags[1]["word_span"] == [0, 1]
 
 
 def test_process_video_skips_glossary_when_unmapped(tmp_path, capsys):

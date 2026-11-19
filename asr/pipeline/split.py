@@ -18,6 +18,10 @@ D. 硬约束（不可行 cue 直接排除，禁止惩罚软化）：字符/词�
    48/70 句整句原始 CPS > 15（连续词区 chars/duration 是语音固定属性，切分无法
    改变），DP 硬约束无解；CPS 改由 G 阶段静音延展达标（R8 允许的唯一手段），
    残余计入 metrics.cps_over_cues。上限类硬约束仍然从不放宽。
+   不可满足兜底（A1）：若全部硬约束下无解，仅放宽 max_duration 重解一次
+   （字符/词数/行数/原子/不跨句全部保持），取总时长最小的可行解并记
+   duration_relaxed_sentences；仍无解时按单元强制切分并计入 emergency 指标，
+   禁止抛异常终止（A4）。
 E. DP 最小代价（禁止贪心）：Σ 切点等级惩罚 × dp_weights.boundary
    + 两行惩罚 × dp_weights.two_line + 两行长度差/行宽 × dp_weights.imbalance；
    代价相同取先到的 i（倾向更长末段/更少 cue）。
@@ -32,11 +36,15 @@ G. 时长规整（§9.4，DP 之后统一执行，数值全读 config）：
    3. 时长 < min_duration → 向后延展，上限 = min(下一 cue start − min_gap,
       start + max_duration)；仍不足与右邻同句 cue 循环合并重新折行；
       合并不可行则保留 + 警告 + short_duration_cues 计数。
-   4. CPS > en_cps_max → 终点向后延展至 chars/en_cps_max（同样的两个上限）；
+   4. 时长 > max_duration → 终点收敛至 min(start + max_duration,
+      下一 cue start − min_gap)，且不早于 start + min_duration；
+      计入 duration_clamped_cues（A2）。收敛在 CPS 延展前执行，使超长 cue
+      仍会被 CPS 复核并正确累计 cps_over_cues。
+   5. CPS > en_cps_max → 终点向后延展至 chars/en_cps_max（同样的两个上限）；
       空间不足保留 + cps_over_cues 计数（静音延展是 R8 允许的唯一手段）。
-   5. 时长 > max_duration 复核：DP 硬约束 + 延展/合并封顶使其按构造不可能，
-      一旦出现打印警告并由 overlong_cues 指标暴露（禁止软化）。
-   6. 尾部静音延展 tail_pad，且最终时长 ≤ max_duration、不越过下一 cue start − min_gap。
+   6. 时长 > max_duration 复核：A2 收敛后应不再出现；一旦出现打印警告并由
+      overlong_cues 指标暴露（禁止软化）。
+   7. 尾部静音延展 tail_pad，且最终时长 ≤ max_duration、不越过下一 cue start − min_gap。
 
 断点续跑（卡片 I）：cues.json 已存在且未 --force 时跳过。
 """
@@ -217,17 +225,21 @@ def _evaluate_cue(
     is_last: bool,
     cfg: dict,
     min_words_override: int | None = None,
+    max_duration_override: float | None = None,
 ) -> dict | None:
     """评估一个候选 cue；违反硬约束返回 None。
 
     min_words_override 用于 tiny_sentence 兜底（整句短于词数下限时按 ≥1 词重解），
-    上限类硬约束在任何情况下不放宽。
+    max_duration_override 仅由 A1 不可满足兜底用于放宽时长上限；字符/词数/
+    行数等上限类硬约束在任何情况下不放宽。
     """
     max_chars = int(_split_value(cfg, "max_chars"))
     max_words = int(_split_value(cfg, "max_words"))
     min_words = int(_split_value(cfg, "min_words"))
     min_words_last = int(_split_value(cfg, "min_words_last"))
     max_duration = float(_split_value(cfg, "max_duration"))
+    if max_duration_override is not None:
+        max_duration = max(max_duration, float(max_duration_override))
 
     text = " ".join(unit.text for unit in units)
     chars = len(text)
@@ -268,17 +280,43 @@ def _evaluate_cue(
 # ---------------------------------------------------------------------------
 
 
+def _relaxed_max_duration(units: list[DisplayUnit], cfg: dict) -> float:
+    """A1 放宽上限：至少覆盖任一原子单元及整句所有单元时长之和。
+
+    仅用于彻底无解时的第二次 DP；字符/词数/行数/原子/不跨句约束不变。
+    """
+    base = float(_split_value(cfg, "max_duration"))
+    unit_durations = [max(0.0, float(unit.end) - float(unit.start)) for unit in units]
+    # 整句一条 cue 的原始时长上限；sum 对非单调时间戳也安全。
+    span = max(0.0, float(units[-1].end) - float(units[0].start))
+    return max(base, span, sum(unit_durations))
+
+
 def segment_sentence(
-    units: list[DisplayUnit], cfg: dict
+    units: list[DisplayUnit],
+    cfg: dict,
+    *,
+    diagnostics: dict | None = None,
 ) -> tuple[list[tuple[int, int]], bool]:
     """句内 DP 最小代价切分。返回 (ranges, relaxed)。
 
     ranges 为 cue 的单元索引区间 [(i, j_exclusive), ...]，j==n 的 cue 是句内末条；
     relaxed=True 表示整句词数低于下限（tiny_sentence 已标记），按 ≥1 词兜底重解。
+
+    A1/A4：全部硬约束无解时，仅放宽 max_duration 重解一次（取总时长最小
+    可行解）；仍无解时按单元强制切分并标记 emergency，绝不抛异常终止。
+    diagnostics 可传入 dict 接收 duration_relaxed / emergency /
+    max_duration_override 等过程信息（兼容既有两返回值调用）。
     """
     n = len(units)
     if n == 0:
         raise ValueError("segment_sentence: 空句子")
+    if diagnostics is not None:
+        diagnostics.update(
+            duration_relaxed=False,
+            emergency=False,
+            max_duration_override=None,
+        )
     line_width = int(_split_value(cfg, "en_max_chars_per_line"))
     penalties = [float(p) for p in _split_value(cfg, "boundary_penalties")]
     w_boundary = _dp_weight(cfg, "boundary")
@@ -287,15 +325,22 @@ def segment_sentence(
     # levels[k] = 切在 units[k] 之前的等级；None = 禁止切点（卡片 C）
     levels: list[int | None] = [None] + [_cut_level(units, k) for k in range(1, n)]
 
-    def solve(min_words_override: int | None) -> list[tuple[int, int]] | None:
+    def solve(
+        min_words_override: int | None,
+        max_duration_override: float | None,
+        *,
+        prefer_duration: bool,
+    ) -> list[tuple[int, int]] | None:
         inf = float("inf")
-        dp = [inf] * (n + 1)
+        dp_cost = [inf] * (n + 1)
+        dp_duration = [inf] * (n + 1)
         parent = [-1] * (n + 1)
-        dp[0] = 0.0
+        dp_cost[0] = 0.0
+        dp_duration[0] = 0.0
         for j in range(1, n + 1):
             # 升序扫描 + 严格小于：代价相同取更小 i（倾向更长末段/更少 cue）
             for i in range(j):
-                if dp[i] == inf:
+                if dp_cost[i] == inf:
                     continue
                 if i > 0 and levels[i] is None:
                     continue  # 禁止切点：硬排除（卡片 C）
@@ -304,6 +349,7 @@ def segment_sentence(
                     is_last=(j == n),
                     cfg=cfg,
                     min_words_override=min_words_override,
+                    max_duration_override=max_duration_override,
                 )
                 if res is None:
                     continue  # 硬约束不可行：直接排除（卡片 D）
@@ -316,11 +362,26 @@ def segment_sentence(
                         w_two_line
                         + abs(len(lines[0]) - len(lines[1])) / line_width * w_imbalance
                     )
-                cost = dp[i] + boundary + two_line_cost
-                if cost < dp[j] - 1e-9:
-                    dp[j] = cost
+                cost = dp_cost[i] + boundary + two_line_cost
+                total_duration = dp_duration[i] + res["duration"]
+                if prefer_duration:
+                    # A1：先最小化总时长，再以常规 DP 代价破平。
+                    better = (
+                        total_duration < dp_duration[j] - 1e-9
+                        or (
+                            abs(total_duration - dp_duration[j]) <= 1e-9
+                            and cost < dp_cost[j] - 1e-9
+                        )
+                    )
+                else:
+                    # 保持既有行为：常规模式仍以卡片 E 代价为唯一目标，
+                    # 仅维护累计时长供 A1 放宽模式使用。
+                    better = cost < dp_cost[j] - 1e-9
+                if better:
+                    dp_cost[j] = cost
+                    dp_duration[j] = total_duration
                     parent[j] = i
-        if dp[n] == inf:
+        if dp_cost[n] == inf:
             return None
         starts: list[int] = []
         j = n
@@ -330,17 +391,41 @@ def segment_sentence(
         starts.reverse()
         return list(zip(starts, starts[1:] + [n]))
 
-    ranges = solve(None)
+    ranges = solve(None, None, prefer_duration=False)
     if ranges is not None:
         return ranges, False
     # 兜底：整句词数低于下限（tiny_sentence 已标记）→ 按 ≥1 词重解；
     # 上限类硬约束（字符/词数/原始时长/行数）仍然不放宽。
-    ranges = solve(1)
+    ranges = solve(1, None, prefer_duration=False)
     if ranges is not None:
         return ranges, True
-    raise ValueError(
-        f"句内 DP 无可行解（{n} 个显示单元；上限类硬约束不可满足，检查 split.* 配置）"
+
+    # A1：仅放宽 max_duration 再解一次；取总时长最小的可行解。
+    relaxed_limit = _relaxed_max_duration(units, cfg)
+    ranges = solve(None, relaxed_limit, prefer_duration=True)
+    relaxed_words = False
+    if ranges is None:
+        ranges = solve(1, relaxed_limit, prefer_duration=True)
+        relaxed_words = True
+    if ranges is not None:
+        if diagnostics is not None:
+            diagnostics["duration_relaxed"] = True
+            diagnostics["max_duration_override"] = relaxed_limit
+        print(
+            f"警告: 句内 DP 原上限不可满足，仅放宽 max_duration 至 "
+            f"{relaxed_limit:.3f}s 重解（字符/词数/行数/原子约束未放宽）"
+        )
+        return ranges, relaxed_words
+
+    # A4：仍无解（例如单单元超 max_chars 或无法折行）→ 按单元强制切分，
+    # 由 _make_working 紧急物化并以 metrics 暴露；绝不终止整条管线。
+    if diagnostics is not None:
+        diagnostics["emergency"] = True
+    print(
+        "警告: 句内 DP 放宽 max_duration 后仍无可行解，按单元强制切分"
+        "（emergency，计入 metrics 并交给后续阶段）"
     )
+    return [(i, i + 1) for i in range(n)], False
 
 
 # ---------------------------------------------------------------------------
@@ -430,7 +515,12 @@ def regularize(cues: list[dict], cfg: dict) -> tuple[list[dict], dict]:
     min_gap = float(_split_value(cfg, "min_gap"))
     tail_pad = float(_split_value(cfg, "tail_pad"))
     en_cps_max = float(_split_value(cfg, "en_cps_max"))
-    counters = {"zero_duration_merged": 0, "short_duration_cues": 0, "cps_over_cues": 0}
+    counters = {
+        "zero_duration_merged": 0,
+        "short_duration_cues": 0,
+        "duration_clamped_cues": 0,
+        "cps_over_cues": 0,
+    }
 
     cues = [dict(cue) for cue in cues]  # 浅拷贝；units 列表只读共享
 
@@ -490,7 +580,27 @@ def regularize(cues: list[dict], cfg: dict) -> tuple[list[dict], dict]:
             )
             i += 1
 
-    # ---- (4) CPS > en_cps_max：终点向后延展至 chars/en_cps_max（静音延展，R8）----
+    # ---- (4) 时长 > max_duration：终点上限收敛（A2；保持单调不重叠）----
+    # 先收敛再做 CPS 复核，使被收敛的超长 cue 仍能被 CPS 阶段检出。
+    for i, cue in enumerate(cues):
+        duration = cue["end"] - cue["start"]
+        if duration <= max_duration + 1e-9:
+            continue
+        cap = (
+            cues[i + 1]["start"] - min_gap if i + 1 < len(cues) else float("inf")
+        )
+        target = min(cue["start"] + max_duration, cap)
+        if target < cue["start"] + min_duration:
+            # 下一 cue 过近时优先保持不重叠；不足 min_duration 由短时长指标暴露。
+            target = max(cue["start"], cap)
+        cue["end"] = target
+        counters["duration_clamped_cues"] += 1
+        print(
+            f"警告: cue 时长 {duration:.3f}s > max_duration，终点收敛至 "
+            f"{cue['end'] - cue['start']:.3f}s: 句{cue['sentence_id']} {cue['en_lines']!r}"
+        )
+
+    # ---- (5) CPS > en_cps_max：终点向后延展至 chars/en_cps_max（静音延展，R8）----
     # 浮点容差：chars / (chars / en_cps_max) 可能得到 15.000000000000002
     cps_epsilon = 1e-9
     for i, cue in enumerate(cues):
@@ -513,7 +623,7 @@ def regularize(cues: list[dict], cfg: dict) -> tuple[list[dict], dict]:
                 f"en_cps_max 且无可延展空间，保留: 句{cue['sentence_id']} {cue['en_lines']!r}"
             )
 
-    # ---- (5) 时长 > max_duration 复核：按构造不可能，出现即警告（overlong 暴露）----
+    # ---- (6) 时长 > max_duration 复核：A2 收敛后应不再出现，出现即警告 ----
     for cue in cues:
         if cue["end"] - cue["start"] > max_duration:
             print(
@@ -521,7 +631,7 @@ def regularize(cues: list[dict], cfg: dict) -> tuple[list[dict], dict]:
                 f"（异常数据，计入超长指标）: 句{cue['sentence_id']} {cue['en_lines']!r}"
             )
 
-    # ---- (6) 尾部静音延展 tail_pad：不越过下一 cue start − min_gap，仍 ≤ max_duration ----
+    # ---- (7) 尾部静音延展 tail_pad：不越过下一 cue start − min_gap，仍 ≤ max_duration ----
     for i, cue in enumerate(cues):
         cap = (
             cues[i + 1]["start"] - min_gap if i + 1 < len(cues) else float("inf")
@@ -540,16 +650,43 @@ def _make_working(
     is_last: bool,
     relaxed: bool,
     cfg: dict,
+    max_duration_override: float | None = None,
 ) -> dict:
-    """把 DP 的一个 cue 区间物化为工作 dict（regularize 的输入/输出表示）。"""
+    """把 DP 的一个 cue 区间物化为工作 dict（regularize 的输入/输出表示）。
+
+    A4：DP 正常产出的 cue 应满足全部硬约束；若仍不可行（例如单个超宽
+    原子单元），降级为单行紧急 cue 并标记 emergency，禁止抛异常终止。
+    """
     res = _evaluate_cue(
         slice_units,
         is_last=is_last,
         cfg=cfg,
         min_words_override=1 if relaxed else None,
+        max_duration_override=max_duration_override,
     )
-    if res is None:  # DP 已用同参数验证可行；到这里说明内部不一致
-        raise ValueError("DP 产出的 cue 不可行（内部一致性错误）")
+    if res is None:
+        text = " ".join(unit.text for unit in slice_units)
+        wrapped = wrap_units(slice_units, cfg)
+        if wrapped is None:
+            line_width = int(_split_value(cfg, "en_max_chars_per_line"))
+            lines = [text]
+            overflow = 1 if len(text) > line_width else 0
+        else:
+            lines, overflow = wrapped
+        print(
+            f"警告: cue 无法满足硬约束，紧急物化为单行 cue（计入 emergency）: "
+            f"句{sid} {lines!r}"
+        )
+        return {
+            "sentence_id": sid,
+            "units": list(slice_units),
+            "start": float(slice_units[0].start),
+            "end": float(slice_units[-1].end),
+            "word_span": (slice_units[0].word_span[0], slice_units[-1].word_span[1]),
+            "en_lines": lines,
+            "overflow": overflow,
+            "emergency": True,
+        }
     return {
         "sentence_id": sid,
         "units": list(slice_units),
@@ -558,6 +695,7 @@ def _make_working(
         "word_span": (slice_units[0].word_span[0], slice_units[-1].word_span[1]),
         "en_lines": res["lines"],
         "overflow": res["overflow"],
+        "emergency": False,
     }
 
 
@@ -601,9 +739,17 @@ def process_video(
 
     fallback_total = 0
     fallback_level4 = 0
+    duration_relaxed_sentences = 0
+    emergency_sentences = 0
+    emergency_cues = 0
     working: list[dict] = []
     for sid, sent_units in groups:
-        ranges, relaxed = segment_sentence(sent_units, cfg)
+        diagnostics: dict = {}
+        ranges, relaxed = segment_sentence(sent_units, cfg, diagnostics=diagnostics)
+        if diagnostics.get("duration_relaxed"):
+            duration_relaxed_sentences += 1
+        if diagnostics.get("emergency"):
+            emergency_sentences += 1
         if relaxed:
             print(
                 f"警告: 句 {sid} 词数低于 split.min_words_last，"
@@ -614,17 +760,22 @@ def process_video(
                 fallback_total += 1
                 if _cut_level(sent_units, i) == 4:
                     fallback_level4 += 1
-            working.append(
-                _make_working(
-                    sid,
-                    sent_units[i:j],
-                    is_last=(j == len(sent_units)),
-                    relaxed=relaxed,
-                    cfg=cfg,
-                )
+            made = _make_working(
+                sid,
+                sent_units[i:j],
+                is_last=(j == len(sent_units)),
+                relaxed=relaxed,
+                cfg=cfg,
+                max_duration_override=diagnostics.get("max_duration_override"),
             )
+            if diagnostics.get("emergency") or made.get("emergency"):
+                emergency_cues += 1
+            working.append(made)
 
     cues, counters = regularize(working, cfg)
+    counters["duration_relaxed_sentences"] = duration_relaxed_sentences
+    counters["emergency_sentences"] = emergency_sentences
+    counters["emergency_cues"] = emergency_cues
     counters["fallback_cut_ratio"] = (
         fallback_level4 / fallback_total if fallback_total else 0.0
     )

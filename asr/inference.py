@@ -1,6 +1,7 @@
 import subprocess
 from pathlib import Path
 import json
+import sys
 import torch
 from transformers import AutoProcessor, AutoModelForMultimodalLM, AutoModelForTokenClassification
 from silero_vad import get_speech_timestamps, load_silero_vad
@@ -1008,6 +1009,51 @@ def generate_srt_files(
 
     return srt_paths
 
+def summarize_subtitle_outputs(
+    video_names,
+    *,
+    use_legacy_grouping: bool,
+) -> int:
+    """E：逐视频汇总 en.srt / <video>.srt 实际状态并返回进程退出码。
+
+    0 = 当前模式的期望产物全部存在；2 = 有降级但仍有部分字幕；
+    1 = 没有任何字幕产物。仅检查磁盘事实，不修改 Stage 1–4 产物。
+    """
+    rows: list[tuple[str, bool, bool, bool]] = []
+    any_subtitle = False
+    all_expected = True
+    for video_name in sorted(video_names):
+        en_path = SUBTITLE_DIR / f"{video_name}.en.srt"
+        bilingual_path = SUBTITLE_DIR / f"{video_name}.srt"
+        en_ok = en_path.exists()
+        bilingual_ok = bilingual_path.exists()
+        any_subtitle = any_subtitle or en_ok or bilingual_ok
+        expected_ok = (
+            bilingual_ok if use_legacy_grouping else (en_ok and bilingual_ok)
+        )
+        all_expected = all_expected and expected_ok
+        rows.append((video_name, en_ok, bilingual_ok, expected_ok))
+
+    print("\n========== 字幕产物汇总 ==========")
+    if not rows:
+        print("  无待汇总视频")
+    for video_name, en_ok, bilingual_ok, expected_ok in rows:
+        print(
+            f"  {video_name}: en.srt={'存在' if en_ok else '缺失'}，"
+            f".srt={'存在' if bilingual_ok else '缺失'}，"
+            f"{'达标' if expected_ok else '降级'}"
+        )
+
+    if not any_subtitle:
+        print("退出码 1：未产出任何字幕")
+        return 1
+    if all_expected:
+        print("退出码 0：全部期望字幕已产出")
+        return 0
+    print("退出码 2：存在降级，但已产出部分字幕")
+    return 2
+
+
 def main():
 
     # ==========================
@@ -1122,6 +1168,9 @@ def main():
         print("\n========== SRT 生成完成 ==========")
 
         for video_name, path in srt_paths.items():
+            if not Path(path).exists():
+                print(f"警告：旧版 SRT 未落盘: {video_name} -> {path}")
+                continue
             print(f"{video_name} -> {path}")
     else:
         print("\nconfig pipeline.use_legacy_grouping=false：跳过旧版 Stage 4 词级分组")
@@ -1129,18 +1178,25 @@ def main():
         for video_name in sorted(alignment_paths):
             try:
                 path = translate.write_bilingual_srt_for_video(video_name)
-                print(f"{video_name} -> {path}")
             except (FileNotFoundError, ValueError) as exc:
                 print(f"警告：双语 SRT 跳过（R12 降级，不中断管线）: {video_name}: {exc}")
+                continue
+            if not Path(path).exists():
+                print(f"警告：双语 SRT 未落盘: {video_name} -> {path}")
+                continue
+            print(f"{video_name} -> {path}")
         # 翻译结束显式卸载（§11：翻译是最后一个 Ollama 阶段）
         try:
             translate.unload_model()
         except (RuntimeError, ValueError) as exc:
             print(f"警告：翻译模型卸载跳过（R12 降级，不影响产物）: {exc}")
 
+    return summarize_subtitle_outputs(
+        alignment_paths, use_legacy_grouping=use_legacy_grouping)
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
     
 
 

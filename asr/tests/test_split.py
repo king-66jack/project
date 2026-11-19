@@ -11,7 +11,7 @@ import pytest
 
 from pipeline import split
 from pipeline.config import load_config
-from pipeline.metrics import count_words
+from pipeline.metrics import compute_metrics, count_words
 from pipeline.schema import Annotation, Cue, DisplayUnit
 from pipeline.srt import format_timestamp, write_en_srt
 
@@ -254,10 +254,90 @@ def test_tiny_sentence_relaxed():
     assert relaxed is True  # 整句 1 词 < min_words_last，按 >=1 词兜底
 
 
-def test_infeasible_sentence_raises():
+def test_infeasible_sentence_emergency_fallback():
+    """A4：上限类硬约束彻底无解也不抛异常，按单元强制切分并标记 emergency。"""
     units = make_units(["ok", "x" * 90, "tail"])  # 90 字符单元超 max_chars
-    with pytest.raises(ValueError):
-        split.segment_sentence(units, CFG)
+    diagnostics: dict = {}
+    ranges, relaxed = split.segment_sentence(
+        units, CFG, diagnostics=diagnostics)
+    assert ranges == [(0, 1), (1, 2), (2, 3)]
+    assert relaxed is False
+    assert diagnostics["emergency"] is True
+    assert diagnostics["duration_relaxed"] is False
+
+
+def test_duration_relaxed_single_unit_10s():
+    """A1/A5：单单元 10s 句仅放宽 max_duration 重解，不抛异常。"""
+    units = make_units(
+        ["This is a long single unit."],
+        times=[(0.0, 10.0)],
+    )
+    diagnostics: dict = {}
+    ranges, relaxed = split.segment_sentence(
+        units, CFG, diagnostics=diagnostics)
+    assert ranges == [(0, 1)]
+    assert relaxed is False
+    assert diagnostics["duration_relaxed"] is True
+    assert diagnostics["emergency"] is False
+    assert diagnostics["max_duration_override"] == pytest.approx(10.0)
+
+
+def test_duration_relaxed_20_units_with_13s_atomic():
+    """A5：20 单元句含 13.28s 原子单元时仅放宽 max_duration 重解，
+    不抛异常且原子单元仍只属于一个 cue。"""
+    texts = [f"w{k:02d}" for k in range(20)]
+    texts[10] = "atom,"
+    times = []
+    cursor = 0.0
+    for k in range(20):
+        duration = 13.28 if k == 10 else 0.4
+        times.append((cursor, cursor + duration))
+        cursor += duration + 0.05
+    atomic_flags = [False] * 20
+    atomic_flags[10] = True
+    units = make_units(texts, times=times, atomic_flags=atomic_flags)
+    diagnostics: dict = {}
+    ranges, relaxed = split.segment_sentence(
+        units, CFG, diagnostics=diagnostics)
+    assert relaxed is False
+    assert diagnostics["duration_relaxed"] is True
+    assert diagnostics["emergency"] is False
+    assert diagnostics["max_duration_override"] == pytest.approx(cursor - 0.05)
+    assert ranges[0][0] == 0 and ranges[-1][1] == 20
+    holders = [(i, j) for (i, j) in ranges if i <= 10 < j]
+    assert len(holders) == 1  # 原子单元未被拆分
+    assert [j for (_i, j) in ranges[:-1]] == [i for (i, _j) in ranges[1:]]
+
+
+def test_over_duration_units_metrics():
+    """A3/A5：超时长事实按原始单元统计；cue 终点收敛不回写事实层。"""
+    times = [(0.0, 10.0), (20.0, 33.28)]
+    units = make_units(
+        ["aa bb", "cc dd ee ff gg hh"],
+        times=times,
+        atomic_flags=[False, True],
+    )
+    cues = [
+        Cue(
+            cue_id=k, sentence_id=0, word_span=unit.word_span,
+            start=unit.start, end=unit.end,
+            en_lines=[unit.text], zh_lines=[],
+        )
+        for k, unit in enumerate(units)
+    ]
+    metrics = compute_metrics(
+        cues, units, word_sentences=[0, 0], sentence_total=1, config=CFG)
+    assert metrics["over_duration_units"] == 2
+    assert metrics["max_unit_duration"] == pytest.approx(13.28)
+
+
+def test_regularize_clamps_duration_above_max():
+    """A2：时长 > max_duration 的 cue 终点收敛至 start + max_duration。"""
+    cue = cue_dict(0, ["aa bb cc"], [(10.0, 17.28)])
+    cues, counters = split.regularize([cue], CFG)
+    assert cues[0]["end"] == pytest.approx(16.0)
+    assert counters["duration_clamped_cues"] == 1
+    assert cues[0]["end"] - cues[0]["start"] <= CFG["split"]["max_duration"]
 
 
 # ---------------------------------------------------------------------------

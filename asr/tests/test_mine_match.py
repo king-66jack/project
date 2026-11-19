@@ -58,13 +58,26 @@ CFG = {
         # A2 纠错通道 Tier 限定
         "flag_max_distance": 0.15,
         "correction_tiers": ["A"],
+        # B1–B4（与 config.yaml 基线一致）
+        "fuzzy_auto_apply": False,
+        "surface_stopword_guard": True,
+        "exact_corrections": [
+            {"from": "close network", "to": "Clos network"},
+            {"from": "closed network", "to": "Clos network"},
+            {"from": "close networks", "to": "Clos networks"},
+            {"from": "closed networks", "to": "Clos networks"},
+            {"from": "close topology", "to": "Clos topology"},
+            {"from": "closed topology", "to": "Clos topology"},
+            {"from": "close topologies", "to": "Clos topologies"},
+            {"from": "closed topologies", "to": "Clos topologies"},
+        ],
     },
     # 大小写恢复的 stopword 守卫读 mining.stopwords（config 的缩影，
     # 覆盖实测 "am"->"AM" 危险重合）
     "mining": {"stopwords": ["am", "as", "is", "it", "at", "or", "so", "no",
                              "do", "up", "if", "an", "be", "by", "of", "to",
                              "in", "can", "may", "has", "was", "are", "did",
-                             "the", "a", "and", "we", "not"]},
+                             "the", "a", "and", "we", "not", "it's"]},
 }
 
 # 测试用 stoplist（config mining.stopwords 的缩影；只挡纯频次记录）
@@ -986,14 +999,32 @@ def test_scan_glossary_matched_no_op_paths():
     assert flags == []
 
 
-def test_scan_glossary_tier_a_multiword_fuzzy_replaces():
-    """Tier A 多词 fuzzy >= 0.85 -> replace（替换文本=命中 pool 串，reason 编码豁免）。"""
+def test_scan_glossary_tier_a_multiword_fuzzy_flags_by_default():
+    """B1/B2：Tier A 多词 fuzzy >= auto 默认不再自动 replace，改产
+    glossary_ambiguous 交 LLM 仲裁；显式 fuzzy_auto_apply=true 保留旧路径。"""
     glossary = _glossary(_gterm("Congestion Control", zh="拥塞控制",
                                 policy="translate"))
     words = _words(["the", "conestion", "control", "problem"])
-    edits, flags = scan_glossary(words, glossary, CFG)
+    diagnostics: dict = {}
+    edits, flags = scan_glossary(
+        words, glossary, CFG, diagnostics=diagnostics)
+    assert edits == []
+    assert len(flags) == 1
+    assert flags[0]["type"] == "glossary_ambiguous"
+    assert flags[0]["word_span"] == [1, 2]
+    assert "Congestion Control" in flags[0]["evidence"]
+    assert diagnostics["fuzzy_auto_applied"] == 0
+
+    auto_cfg = {
+        **CFG,
+        "glossary": {**CFG["glossary"], "fuzzy_auto_apply": True},
+    }
+    diagnostics = {}
+    edits, flags = scan_glossary(
+        words, glossary, auto_cfg, diagnostics=diagnostics)
     assert flags == []
     assert len(edits) == 1
+    assert diagnostics["fuzzy_auto_applied"] == 1
     edit = edits[0]
     assert edit.op == "replace"
     assert edit.span == (1, 2)
@@ -1070,17 +1101,21 @@ def test_scan_glossary_short_window_not_scored():
 
 
 def test_scan_glossary_overlap_longer_wins():
-    """同起点重叠候选：长 surface（多词）胜出，短候选被占位丢弃。"""
+    """同起点重叠候选：长 surface（多词）胜出，短候选被占位丢弃。
+
+    B1/B2 后 fuzzy 默认只产 glossary_ambiguous，因此以 flag span 验证
+    重叠消解仍由更长 surface 优先。
+    """
     glossary = _glossary(
         _gterm("Border Gateway Protocol"),
         _gterm("Border Gateway"),
     )
     words = _words(["border", "gatewy", "protocol"])
     edits, flags = scan_glossary(words, glossary, CFG)
-    assert flags == []
-    assert len(edits) == 1
-    assert edits[0].span == (0, 2)
-    assert edits[0].text == "Border Gateway Protocol"
+    assert edits == []
+    assert len(flags) == 1
+    assert flags[0]["word_span"] == [0, 2]
+    assert "Border Gateway Protocol" in flags[0]["evidence"]
 
 
 def test_scan_glossary_subgray_and_punct_tokens_are_ignored():
@@ -1098,20 +1133,65 @@ def test_scan_glossary_wrappers_and_empty_table():
     assert build_glossary_flags(words, empty, CFG) == []
 
     glossary = _glossary(_gterm("Congestion Control"))
-    assert len(build_glossary_edits(words, [], glossary, CFG)) == 1
-    assert build_glossary_flags(words, glossary, CFG) == []
+    assert build_glossary_edits(words, [], glossary, CFG) == []
+    flags = build_glossary_flags(words, glossary, CFG)
+    assert len(flags) == 1 and flags[0]["word_span"] == [0, 1]
 
 
-def test_glossary_edit_passes_validate_edits_with_tier_a_spans():
+def test_exact_correction_passes_validate_edits_with_tier_a_spans():
+    """B4：人工审定 exact correction 以 reason=exact_correction 编码 Tier A
+    豁免，即使原始相似度超 §6 门也能通过 validate_edits。"""
     full = load_config()  # 真实 config.yaml（R9：校验门阈值唯一来源）
-    glossary = _glossary(_gterm("Congestion Control"))
-    words = _words(["conestion", "control"] + [f"pad{k:02d}" for k in range(48)])
-    edits, flags = scan_glossary(words, glossary, CFG)
-    assert len(edits) == 1 and flags == []
+    words = _words(["close", "network"] + [f"pad{k:02d}" for k in range(48)])
+    edits, flags = scan_glossary(words, _glossary(), CFG)
+    assert flags == []
+    assert len(edits) == 1
+    assert edits[0].span == (0, 1)
+    assert edits[0].text == "Clos network"
+    assert edits[0].source == "glossary"
+    assert edits[0].reason == "exact_correction"
     accepted, rejected = validate_edits(
         edits, words, tier_a_spans=glossary_tier_a_spans(edits), config=full)
     assert accepted == edits
     assert rejected == []
+
+
+def test_surface_stopword_guard_skips_without_edit_or_flag():
+    """B3：surface/命中窗口任一 token ∈ mining.stopwords -> 静默 no-op
+    并计数；不得自动改写，也不得产 glossary_ambiguous。"""
+    glossary = _glossary(_gterm("The Network"))
+    words = _words(["the", "netwurk"])
+    diagnostics: dict = {}
+    edits, flags = scan_glossary(words, glossary, CFG, diagnostics=diagnostics)
+    assert edits == []
+    assert flags == []
+    assert diagnostics["glossary_stopword_skips"] >= 1
+
+    glossary = _glossary(_gterm("Network Bits"))
+    words = _words(["network,", "it's"])
+    diagnostics = {}
+    edits, flags = scan_glossary(words, glossary, CFG, diagnostics=diagnostics)
+    assert edits == []
+    assert flags == []
+    assert diagnostics["glossary_stopword_skips"] >= 1
+
+
+def test_exact_correction_precedes_glossary_tier_and_never_bare_close():
+    """B4：exact corrections 先于 glossary fuzzy/形态匹配，reason 固定；
+    裸 close 不在审定条目内，不做任何改写。"""
+    glossary = _glossary(_gterm("Clos Networks", tier="B"))
+    words = _words(["close", "networks"])
+    edits, flags = scan_glossary(words, glossary, CFG)
+    assert flags == []
+    assert len(edits) == 1
+    assert edits[0].span == (0, 1)
+    assert edits[0].text == "Clos networks"
+    assert edits[0].source == "glossary"
+    assert edits[0].reason == "exact_correction"
+
+    edits, flags = scan_glossary(_words(["close", "the", "door"]),
+                                 _glossary(), CFG)
+    assert edits == [] and flags == []
 
 
 # ---------------------------------------------------------------------------
@@ -1134,16 +1214,18 @@ def test_part0_rule_a_single_word_translate_suppressed():
 
 
 def test_part0_rule_a_multiword_translate_not_suppressed():
-    """规则 a 只抑制单词 surface：多词 translate 术语走自动 replace
-    （M10 修正 A2 后 Tier A 多词 fuzzy ≥ auto 且 lev 门内直接改写，
-    不再产 flag；"slow startt" lev 1/10 = 0.1 ≤ 0.15）。"""
+    """规则 a 只抑制单词 surface：多词 translate 术语仍进入灰区候选。
+
+    B1/B2 后 Tier A 多词 fuzzy（"slow startt" lev 1/10=0.1）默认不再
+    自动 replace，而产 glossary_ambiguous 交 LLM 仲裁。
+    """
     glossary = _glossary(_gterm("Slow Start", policy="translate"))
     words = _words(["slow", "startt"])
     edits, flags = scan_glossary(words, glossary, CFG)
-    assert flags == []
-    assert len(edits) == 1
-    assert edits[0].span == (0, 1)
-    assert edits[0].text == "Slow Start"
+    assert edits == []
+    assert len(flags) == 1
+    assert flags[0]["word_span"] == [0, 1]
+    assert "Slow Start" in flags[0]["evidence"]
 
 
 def test_part0_rule_b_flag_min_score():

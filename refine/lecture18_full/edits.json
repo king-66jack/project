@@ -1,0 +1,494 @@
+[
+  {
+    "op": "delete",
+    "span": [
+      80,
+      80
+    ],
+    "source": "nlp",
+    "reason": "dup:to"
+  },
+  {
+    "op": "delete",
+    "span": [
+      841,
+      841
+    ],
+    "source": "nlp",
+    "reason": "dup:to"
+  },
+  {
+    "op": "delete",
+    "span": [
+      844,
+      844
+    ],
+    "source": "nlp",
+    "reason": "dup:to"
+  },
+  {
+    "op": "delete",
+    "span": [
+      1108,
+      1108
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      1761,
+      1761
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      1831,
+      1831
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      1832,
+      1832
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      1866,
+      1866
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      2194,
+      2194
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      2358,
+      2358
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      2638,
+      2638
+    ],
+    "source": "nlp",
+    "reason": "dup:in"
+  },
+  {
+    "op": "delete",
+    "span": [
+      2738,
+      2738
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      2953,
+      2953
+    ],
+    "source": "nlp",
+    "reason": "dup:to"
+  },
+  {
+    "op": "delete",
+    "span": [
+      3608,
+      3608
+    ],
+    "source": "nlp",
+    "reason": "dup:in"
+  },
+  {
+    "op": "delete",
+    "span": [
+      3740,
+      3740
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      3772,
+      3772
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      3860,
+      3860
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      3904,
+      3904
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      3905,
+      3905
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      4178,
+      4178
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      4324,
+      4324
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      4327,
+      4327
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      4380,
+      4380
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      4961,
+      4961
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      5205,
+      5205
+    ],
+    "source": "nlp",
+    "reason": "dup:in"
+  },
+  {
+    "op": "delete",
+    "span": [
+      5324,
+      5324
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "replace",
+    "span": [
+      5391,
+      5392
+    ],
+    "text": "Clos networks",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      5396,
+      5397
+    ],
+    "text": "Clos networks",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      5524,
+      5525
+    ],
+    "text": "Clos networks",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "delete",
+    "span": [
+      5590,
+      5590
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "replace",
+    "span": [
+      5642,
+      5643
+    ],
+    "text": "Clos network",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      5650,
+      5651
+    ],
+    "text": "Clos network",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      5711,
+      5712
+    ],
+    "text": "Clos network",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "delete",
+    "span": [
+      5758,
+      5758
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "replace",
+    "span": [
+      5807,
+      5808
+    ],
+    "text": "Clos networks",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "delete",
+    "span": [
+      5811,
+      5811
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "replace",
+    "span": [
+      5844,
+      5845
+    ],
+    "text": "Clos networks",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      5980,
+      5981
+    ],
+    "text": "Clos network",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "delete",
+    "span": [
+      6073,
+      6073
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "replace",
+    "span": [
+      6084,
+      6085
+    ],
+    "text": "Clos network",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      6200,
+      6201
+    ],
+    "text": "Clos networks",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "delete",
+    "span": [
+      6378,
+      6378
+    ],
+    "source": "nlp",
+    "reason": "dup:to"
+  },
+  {
+    "op": "replace",
+    "span": [
+      6613,
+      6614
+    ],
+    "text": "Clos topology",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "delete",
+    "span": [
+      6733,
+      6733
+    ],
+    "source": "nlp",
+    "reason": "dup:in"
+  },
+  {
+    "op": "delete",
+    "span": [
+      6898,
+      6898
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      7098,
+      7098
+    ],
+    "source": "nlp",
+    "reason": "dup:to"
+  },
+  {
+    "op": "replace",
+    "span": [
+      7138,
+      7139
+    ],
+    "text": "Clos topologies",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      7211,
+      7212
+    ],
+    "text": "Clos topology",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      7241,
+      7242
+    ],
+    "text": "Clos topology",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "delete",
+    "span": [
+      8743,
+      8743
+    ],
+    "source": "nlp",
+    "reason": "dup:in"
+  },
+  {
+    "op": "delete",
+    "span": [
+      8968,
+      8968
+    ],
+    "source": "nlp",
+    "reason": "dup:to"
+  },
+  {
+    "op": "delete",
+    "span": [
+      9215,
+      9215
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      9488,
+      9488
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  }
+]
