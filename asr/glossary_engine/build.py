@@ -45,6 +45,47 @@ from glossary_engine.zh_compile import check_llm_ready, propose_zh
 STEPS = ("fetch", "extract", "mine", "match", "compile", "glossary")
 
 
+def _read_existing_glossary(course_dir: Path) -> dict | None:
+    """读既有 glossary.json；缺失/损坏返回 None（compile 可独立跑）。"""
+    path = course_dir / "glossary.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        print(f"警告: 既有 glossary.json 解析失败，compile 不并入: {path} ({exc})")
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def merge_manual_supplements(compiled: list[dict], glossary: dict | None):
+    """并入既有 glossary 的 source=manual:supplement 条目（Part 0 根因）。
+
+    缺失条目追加（保序）；同名条目以既有 glossary 的 zh/policy 为人工
+    直接修订，优先于 zh_review 提案。返回 (terms, manual_by_name)。
+    """
+    manual = {}
+    if isinstance(glossary, dict):
+        manual = {
+            str(term["term"]): term
+            for term in glossary.get("terms", [])
+            if isinstance(term, dict)
+            and term.get("source") == "manual:supplement"
+        }
+    if not manual:
+        return compiled, {}
+    by_name = {term["term"]: term for term in compiled}
+    out = list(compiled)
+    for name, term in manual.items():
+        target = by_name.get(name)
+        if target is None:
+            out.append({**term, "aliases": list(term.get("aliases", []))})
+        else:
+            target["zh"] = term.get("zh", "")
+            target["policy"] = term.get("policy", "")
+    return out, manual
+
+
 def build_fetch(plugin: CoursePlugin, course_dir: Path, *, force: bool = False) -> str | None:
     """fetch 步骤：调 plugin.fetch 取版本号并写入 <course_dir>/.version。
 
@@ -165,7 +206,24 @@ def build_match(course_dir: Path, *, cfg: dict | None = None) -> list[dict]:
         for candidate in video_candidates
     ]
     rows = match_candidates(candidates, pool["terms"], cfg)
-    tsv_path = generate_candidates_tsv(rows, course_dir / "candidates.tsv")
+    tsv_path = course_dir / "candidates.tsv"
+    # 审核点 1 是人工产物：重跑 match 时保留既有 decision，并把本次未再
+    # 命中的既有行追加回去（生成/追加语义），新行 decision 留空。
+    if tsv_path.is_file():
+        existing = read_candidates_tsv(tsv_path)
+        existing_by_key = {
+            (row.get("kind", ""), row.get("asr_text", ""),
+             row.get("suggested_term", "")): row
+            for row in existing
+        }
+        for row in rows:
+            old = existing_by_key.pop(
+                (row.get("kind", ""), row.get("asr_text", ""),
+                 row.get("suggested_term", "")), None)
+            if old is not None:
+                row["decision"] = old.get("decision", "")
+        rows.extend(existing_by_key.values())
+    generate_candidates_tsv(rows, tsv_path)
     print(f"match 完成: {tsv_path} (rows={len(rows)})")
     print()
     print("=" * 72)
@@ -191,14 +249,17 @@ def build_compile(course_dir: Path, *, force: bool = False, cfg: dict | None = N
     cfg = cfg if cfg is not None else load_config()
 
     review_path = course_dir / "zh_review.tsv"
+    existing_glossary = _read_existing_glossary(course_dir)
     if not force and review_path.is_file():
         print(f"跳过（zh_review.tsv 已存在，--force 可强制重算）: {review_path}")
         rows = read_candidates_tsv(course_dir / "candidates.tsv")
         pool = json.loads((course_dir / "term_pool.json").read_text(encoding="utf-8"))
         validate_term_pool(pool)
         compiled, stats = compile_candidates(rows, pool["terms"])
+        compiled, manual = merge_manual_supplements(compiled, existing_glossary)
         print(f"compile（重算，未调 LLM）: 术语 {len(compiled)} 项；"
-              f"新增 {len(stats['supplements_added'])} / 升 A {len(stats['promoted'])}")
+              f"新增 {len(stats['supplements_added'])} / 升 A {len(stats['promoted'])}"
+              f" / 并入 manual:supplement {len(manual)}")
         return compiled
 
     tsv_path = course_dir / "candidates.tsv"
@@ -215,15 +276,23 @@ def build_compile(course_dir: Path, *, force: bool = False, cfg: dict | None = N
     validate_term_pool(pool)
 
     compiled, stats = compile_candidates(rows, pool["terms"])
+    compiled, manual = merge_manual_supplements(compiled, existing_glossary)
     print(f"compile 完成: 纠错 y/n/未审 = {stats['correction_y']}/"
           f"{stats['correction_n']}/{stats['correction_blank']}，"
           f"补充 y/n/未审 = {stats['supplement_y']}/{stats['supplement_n']}/"
           f"{stats['supplement_blank']}；升 A {len(stats['promoted'])} 项，"
           f"加 alias {stats['aliases_added']} 个，"
-          f"新增术语 {len(stats['supplements_added'])} 项 {stats['supplements_added']}")
+          f"新增术语 {len(stats['supplements_added'])} 项 {stats['supplements_added']}"
+          f"；并入 manual:supplement {len(manual)} 项")
 
     check_llm_ready(cfg)  # zh 阶段前置检查（卡片：否则停止提示）
     proposals = propose_zh(compiled, cfg)
+    # 人工直接修订（既有 glossary 的 manual:supplement）优先于新提案。
+    for name, term in manual.items():
+        proposals[name] = {
+            "zh": str(term.get("zh", "")),
+            "policy": str(term.get("policy", "")),
+        }
     generate_zh_review_tsv(compiled, proposals, review_path)
     print(f"zh 提案完成: {review_path} (terms={len(compiled)})")
     print()
@@ -274,14 +343,34 @@ def build_glossary(course_dir: Path, *, force: bool = False) -> dict | None:
     validate_term_pool(pool)
 
     compiled, stats = compile_candidates(rows, pool["terms"])
+    existing_glossary = _read_existing_glossary(course_dir)
+    compiled, manual = merge_manual_supplements(compiled, existing_glossary)
     print(f"compile（重算）: 纠错 y/n/未审 = {stats['correction_y']}/"
           f"{stats['correction_n']}/{stats['correction_blank']}，"
           f"补充 y/n/未审 = {stats['supplement_y']}/{stats['supplement_n']}/"
           f"{stats['supplement_blank']}；升 A {len(stats['promoted'])} 项，"
           f"加 alias {stats['aliases_added']} 个，"
-          f"新增术语 {len(stats['supplements_added'])} 项")
+          f"新增术语 {len(stats['supplements_added'])} 项"
+          f"；并入 manual:supplement {len(manual)} 项")
 
+    # 既有 manual:supplement 若不在 zh_review（例如历史人工补条），
+    # 以既有 glossary 的 zh/policy 合成已审定行；随后仍以人工直接修订覆盖。
+    reviewed = {row.get("term", "") for row in zh_rows}
+    for name, term in manual.items():
+        if name not in reviewed:
+            zh_rows.append({
+                "term": name,
+                "tier": term.get("tier", "A"),
+                "policy_proposed": term.get("policy", ""),
+                "zh_proposed": term.get("zh", ""),
+                "decision": "y",
+            })
     terms = apply_zh_review(compiled, zh_rows)
+    for term in terms:
+        manual_term = manual.get(term["term"])
+        if manual_term is not None:
+            term["zh"] = manual_term.get("zh", "")
+            term["policy"] = manual_term.get("policy", "")
     decisions = [row.get("decision", "").strip().casefold() for row in zh_rows]
     print(f"zh 审核应用: y={decisions.count('y')} "
           f"n={decisions.count('n')}（弃用提案走兜底）"

@@ -227,6 +227,24 @@ def test_term_alias_casefold_and_short_acro_case(tmp_path):
     assert by_cue[2] == [{"term": "AS", "zh": "AS", "policy": "keep"}]
 
 
+def test_literal_surface_disambiguates_same_normalized_terms(tmp_path):
+    """DCTCP 与 DC-TCP 归一后同形；原文 literal 决定注入哪一个。"""
+    glossary = {"course": "cs168", "terms": [
+        {"term": "DC-TCP", "aliases": [], "type": "term", "tier": "A",
+         "policy": "keep", "zh": "DC-TCP", "source": "test"},
+        {"term": "DCTCP", "aliases": [], "type": "term", "tier": "A",
+         "policy": "keep", "zh": "DCTCP", "source": "test"},
+    ]}
+    cues = [
+        _cue(0, 0, ["DC-TCP is one variant."]),
+        _cue(1, 1, ["DCTCP is another variant."]),
+    ]
+    blocks = _build(cues, glossary, tmp_path)
+    by_cue = blocks[0].terms_by_cue
+    assert [t["term"] for t in by_cue[0]] == ["DC-TCP"]
+    assert [t["term"] for t in by_cue[1]] == ["DCTCP"]
+
+
 def test_glossary_none_means_no_terms(tmp_path):
     blocks = _build(_cues_basic(), None, tmp_path)
     assert all(block.terms == [] for block in blocks)

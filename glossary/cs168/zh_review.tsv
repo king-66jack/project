@@ -56,7 +56,7 @@ IPv4	A	keep	IPv4	y
 ISP	A	keep	ISP	y
 LAN	A	keep	LAN	y
 Layering	A	translate	分层	y
-Layers	A	translate	层次	y
+Layers	A	translate	层	y
 Learning Switches	A	translate	学习交换机	y
 Linecard	A	translate	线路卡	y
 Link	A	translate	链路	y
@@ -441,7 +441,7 @@ What is a Datacenter?	B	translate	什么是数据中心？	y
 Why is the Datacenter Different?	B	translate	为什么数据中心不同？	y
 Datacenter Traffic Patterns	B	translate	数据中心流量模式	y
 Racks	B	translate	机架	y
-Bisection Bandwidth	B	translate	二分带宽	y
+Bisection Bandwidth	A	translate	二分带宽	y
 Datacenter Topology	B	translate	数据中心拓扑	y
 Clos Networks	B	translate	Clos 网络	y
 Fat-Tree Clos Topology	B	translate	Fat-Tree Clos 结构	y
@@ -548,3 +548,13 @@ This page has been moved.	B	translate	该页面已移动。	y
 Facebook	A	keep	Facebook	y
 YouTube	A	keep	YouTube	y
 internal traffic	A	translate	内部流量	y
+BBR	A	keep	BBR	y
+FCT	A	keep	FCT	y
+MapReduce	A	keep	MapReduce	y
+TCP Reno	A	keep	TCP Reno	y
+TCP	A	keep	TCP	y
+DC-TCP	A	keep	DC-TCP	y
+DCTCP	A	keep	DCTCP	y
+pFabric	A	keep	pFabric	y
+north-south traffic	A	translate	南北向流量	y
+east-west traffic	A	translate	东西向流量	y

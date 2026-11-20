@@ -71,6 +71,7 @@ EXPECTED_GLOSSARY = {
         {"from": "closed topology", "to": "Clos topology"},
         {"from": "close topologies", "to": "Clos topologies"},
         {"from": "closed topologies", "to": "Clos topologies"},
+        {"from": "bissection", "to": "bisection"},
     ],
 }
 

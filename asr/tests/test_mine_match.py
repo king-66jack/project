@@ -14,7 +14,13 @@ import pytest
 
 import glossary_engine.build as build_mod
 import glossary_engine.zh_compile as zh_compile
-from glossary_engine.build import build_compile, build_glossary, build_match, build_mine
+from glossary_engine.build import (
+    build_compile,
+    build_glossary,
+    build_match,
+    build_mine,
+    merge_manual_supplements,
+)
 from glossary_engine.match import fold_abbreviations, match_candidates
 from glossary_engine.mine import (
     _mining_min_freq,
@@ -70,6 +76,7 @@ CFG = {
             {"from": "closed topology", "to": "Clos topology"},
             {"from": "close topologies", "to": "Clos topologies"},
             {"from": "closed topologies", "to": "Clos topologies"},
+            {"from": "bissection", "to": "bisection"},
         ],
     },
     # 大小写恢复的 stopword 守卫读 mining.stopwords（config 的缩影，
@@ -341,6 +348,7 @@ def test_review_generate_and_read_roundtrip(tmp_path):
     assert lines[0].startswith("# candidates.tsv 审核点 1")
     assert any("In IP" in line for line in lines)          # 表头审核指引
     assert any("Nagle/Jacobson/TCP/UDP" in line for line in lines)
+    assert any("TCP/ECN/DCTCP/BBR/pFabric/MapReduce" in line for line in lines)
     assert "\t".join(COLUMNS) in text                      # 列头
 
     back = read_candidates_tsv(path)
@@ -412,14 +420,52 @@ def test_build_mine_and_match_end_to_end(tmp_path):
     nagle = [c for c in state["videos"]["v1"] if c["text"] == "Nagle"]
     assert nagle and nagle[0]["video"] == "v1"
 
+    # 既有审核表：同 key 的 y 必须保留；本次未命中的已审行也必须保留。
+    tsv = course_dir / "candidates.tsv"
+    generate_candidates_tsv([
+        {"kind": "supplement", "asr_text": "Nagle", "suggested_term": "Nagle",
+         "score": 0.7, "count": 3, "context": "old", "tier_proposed": "A",
+         "decision": "y"},
+        {"kind": "supplement", "asr_text": "OldTerm",
+         "suggested_term": "OldTerm", "score": 0.5, "count": 3,
+         "context": "old", "tier_proposed": "A", "decision": "n"},
+    ], tsv)
+
     rows = build_match(course_dir, cfg=CFG)
     texts = {row["asr_text"] for row in rows}
     assert "Nagle" in texts             # 方向 2：pool 没有的候选 -> 补充候选
-    tsv = course_dir / "candidates.tsv"
     assert tsv.is_file()
     back = read_candidates_tsv(tsv)
-    assert any(row["asr_text"] == "Nagle" and row["kind"] == "supplement"
-               for row in back)
+    nagle = next(row for row in back if row["asr_text"] == "Nagle"
+                 and row["kind"] == "supplement")
+    assert nagle["decision"] == "y"     # 既有 decision 保留
+    old = next(row for row in back if row["asr_text"] == "OldTerm")
+    assert old["decision"] == "n"       # 未再命中也不丢既有已审行
+
+
+def test_merge_manual_supplements_adds_missing_and_direct_revision_wins():
+    """Part 0：compile 并入既有 manual:supplement；人工直接修订覆盖提案。"""
+    compiled = [
+        {"term": "Layers", "zh": "", "policy": "", "tier": "A",
+         "source": "glossary.md", "aliases": [], "type": "term"},
+        {"term": "north-south traffic", "zh": "旧提案", "policy": "translate",
+         "tier": "B", "source": "candidates.tsv", "aliases": [], "type": "term"},
+    ]
+    glossary = {"terms": [
+        {"term": "north-south traffic", "zh": "南北向流量", "policy": "translate",
+         "tier": "A", "source": "manual:supplement", "aliases": [],
+         "type": "term"},
+        {"term": "east-west traffic", "zh": "东西向流量", "policy": "translate",
+         "tier": "A", "source": "manual:supplement", "aliases": [],
+         "type": "term"},
+    ]}
+    merged, manual = merge_manual_supplements(compiled, glossary)
+    by_name = {term["term"]: term for term in merged}
+    assert set(by_name) == {"Layers", "north-south traffic", "east-west traffic"}
+    assert by_name["north-south traffic"]["zh"] == "南北向流量"
+    assert by_name["east-west traffic"]["zh"] == "东西向流量"
+    assert by_name["east-west traffic"]["tier"] == "A"
+    assert set(manual) == {"north-south traffic", "east-west traffic"}
 
 
 # ---------------------------------------------------------------------------
@@ -1154,6 +1200,18 @@ def test_exact_correction_passes_validate_edits_with_tier_a_spans():
         edits, words, tier_a_spans=glossary_tier_a_spans(edits), config=full)
     assert accepted == edits
     assert rejected == []
+
+
+def test_exact_correction_single_token_bissection():
+    """Part 0：人工审定单 token 精确纠错 bissection -> bisection。"""
+    words = _words(["bissection", "bandwidth"])
+    edits, flags = scan_glossary(words, _glossary(), CFG)
+    assert flags == []
+    assert len(edits) == 1
+    assert edits[0].span == (0, 0)
+    assert edits[0].text == "bisection"
+    assert edits[0].source == "glossary"
+    assert edits[0].reason == "exact_correction"
 
 
 def test_surface_stopword_guard_skips_without_edit_or_flag():

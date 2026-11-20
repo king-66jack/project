@@ -1,57 +1,386 @@
+# candidates.tsv 审核点 1 —— 请填写 decision 列后回复 continue（禁止跳过）
+# decision 取值: y = 纳入（人审通过 -> Tier A）；n = 剔除；留空 = 未审
+# 未审的纠错自动项按 tier_proposed 处理（A=免审 apply / B=过全部门 apply / C=只 flag）；
+# 未审的补充项不纳入 glossary.json（补充候选仅供人审扩表）
+# 审核指引:
+#   - scrutinize 短/常见词别名与假别名（如 "In IP"、"Core"），疑似即 n
+#   - 补充候选里的人名/裸缩写（Nagle/Jacobson/TCP/UDP）确认拼写后 y
+#   - 裸缩写与专名（TCP/ECN/DCTCP/BBR/pFabric/MapReduce 等）确认拼写后 y；
+#     普通词与假别名 n；已有条目的重复命中 n
 kind	asr_text	suggested_term	score	count	context	tier_proposed	decision
-correction	data center	Data Plane	0.667	23	Today I'll be talking about data center topologies.	C	n
-correction	data center	Datacenter Topology	0.667	23	Today I'll be talking about data center topologies.	C	n
-correction	network	Clos Networks	0.700	16	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
-correction	network	Local Networks	0.667	16	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
-correction	server	Name servers	0.667	11	And so far we have looked at you've looked at the model of the internet top to bottom end…	C	n
-correction	server	DHCP Servers	0.667	11	And so far we have looked at you've looked at the model of the internet top to bottom end…	C	n
-supplement	Facebook	Facebook	0.700	9	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	y
-supplement	YouTube	YouTube	0.700	8	So take the simple diagram where you send data from your computer, which goes through you…	A	y
-supplement	able	able	0.500	11	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
-supplement	large	large	0.500	11	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
-correction	networks	Network bits	0.800	6	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
-correction	networks	Network mask	0.800	6	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
-correction	networks	Network Stack	0.762	6	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
-supplement	high	high	0.500	9	And the last point is data centers have very different requirements than what general pur…	A	n
-correction	internal	Internet	0.750	6	Okay, so we we we just talked about that the data center needs high performance, high net…	C	n
-correction	networks	ISP	0.737	6	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
-correction	example	HTTP Examples	0.700	6	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
-correction	networks	Network Name	0.700	6	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
-correction	request	HTTP Requests	0.700	6	So just to give an example, it's the same diagram that we've been using so far, where you…	C	n
-correction	request	RRTS	0.700	6	So just to give an example, it's the same diagram that we've been using so far, where you…	C	n
-correction	networks	Network Address	0.696	6	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
-supplement	serve	serve	0.500	6	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
-supplement	within	within	0.500	6	And this process results in a lot of internal traffic within the data center.	A	n
-correction	applications	Layer 7: Application	0.710	4	So a data center is essentially a building with these large interconnected machines that …	C	n
-correction	data center networks	Datacenters	0.710	4	So today we'll focus on data center networks, and as an example, we can take Google's dat…	C	n
-correction	data center networks	Datacenter Topology	0.667	4	So today we'll focus on data center networks, and as an example, we can take Google's dat…	C	n
-supplement	computer	computer	0.500	5	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
-supplement	take	take	0.500	5	So take the simple diagram where you send data from your computer, which goes through you…	A	n
-supplement	users	users	0.500	5	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
-correction	UC Berkeley network	underlay network	0.743	3	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
-correction	UC Berkeley network	overlay network	0.706	3	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
-correction	routers	Robustness	0.706	3	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
-supplement	collect	collect	0.500	4	But inside the data center, Facebook will be connecting from this one server to a bunch o…	A	n
-correction	connecting	Short Connections	0.667	3	You can have people connecting from their servers, connecting from their mobiles, and so …	C	n
-correction	connecting	Cheating	0.667	3	You can have people connecting from their servers, connecting from their mobiles, and so …	C	n
-supplement	designed	designed	0.500	4	Now we'll be switching gears and seeing how data centers are designed.	A	n
-supplement	far	far	0.500	4	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
-supplement	internal traffic	internal traffic	0.500	4	Okay, so we we we just talked about that the data center needs high performance, high net…	A	y
-supplement	large number	large number	0.500	4	So today we'll focus on data center networks, and as an example, we can take Google's dat…	A	n
-supplement	lot	lot	0.500	4	Okay, so we we we just talked about that the data center needs high performance, high net…	A	n
-correction	routers	Edge Router	0.667	3	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
-correction	routers	Port (Router)	0.667	3	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
-correction	traffic within	Traffic Engineering	0.667	3	And this process results in a lot of internal traffic within the data center.	C	n
-supplement	trying	trying	0.500	4	So just to give an example, it's the same diagram that we've been using so far, where you…	A	n
-supplement	across	across	0.500	3	So take the simple diagram where you send data from your computer, which goes through you…	A	n
-supplement	another	another	0.500	3	For example, one server backing up data to another server.	A	n
-supplement	entire	entire	0.500	3	And Facebook might not be able to store that entire data on one machine.	A	n
-supplement	focus	focus	0.500	3	And that's that's what we're going to focus today is on how do we design a data center?	A	n
-supplement	general	general	0.500	3	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	A	n
-supplement	looked	looked	0.500	3	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
-supplement	millions	millions	0.500	3	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
-supplement	move	move	0.500	3	You can run you can move across different buildings.	A	n
-supplement	put	put	0.500	3	So Google will bring all the large number of servers together, put them in one large buil…	A	n
-supplement	requirements	requirements	0.500	3	And one one of the key reasons for that is that data center networks have very different …	A	n
-supplement	small	small	0.500	3	But the concepts will be similar if you're building a small data center for for a smaller…	A	n
-supplement	smaller	smaller	0.500	3	But the concepts will be similar if you're building a small data center for for a smaller…	A	n
+correction	data center	Data Plane	0.667	95	Today I'll be talking about data center topologies.	C	n
+correction	data center	Datacenter Topology	0.667	95	Today I'll be talking about data center topologies.	C	n
+correction	network	Clos Networks	0.700	67	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
+correction	network	Local Networks	0.667	67	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
+correction	bissection bandwidth	Bisection Bandwidth	0.974	32	So now let's look at bissection bandwidth.	B	y
+correction	networks	Network bits	0.800	31	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+correction	networks	Network mask	0.800	31	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+correction	networks	Network Stack	0.762	31	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+supplement	Facebook	Facebook	0.700	33	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	y
+correction	networks	ISP	0.737	31	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+correction	networks	Network Name	0.700	31	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+correction	networks	Network Address	0.696	31	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+correction	layer	Layering	0.769	27	So a tree solves both our problems that we discussed, which is you can have a multi-layer…	C	n
+supplement	able	able	0.500	41	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+supplement	large	large	0.500	41	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+supplement	high	high	0.500	39	And the last point is data centers have very different requirements than what general pur…	A	n
+correction	look	Loop	0.750	24	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
+correction	server	Name servers	0.667	25	And so far we have looked at you've looked at the model of the internet top to bottom end…	C	n
+correction	server	DHCP Servers	0.667	25	And so far we have looked at you've looked at the model of the internet top to bottom end…	C	n
+correction	close	Core/Backbone Router	0.667	24	So Google will bring all the large number of servers together, put them in one large buil…	C	n
+supplement	switch	switch	0.500	28	At the same time, this network data center networks are much more homogeneous, where each…	A	n
+supplement	way	way	0.500	28	And the way they do this is they create large data centers to host all these servers and …	A	n
+correction	racks	packets	0.667	20	So inside a data center, servers are organized in physical racks.	C	n
+supplement	partition	partition	0.500	26	But there is a different different way of thinking about this, which is you again partiti…	A	n
+supplement	connected	connected	0.500	25	And how are routers and links connected to each other?	A	n
+correction	connecting	Short Connections	0.667	18	You can have people connecting from their servers, connecting from their mobiles, and so …	C	n
+correction	connecting	Cheating	0.667	18	You can have people connecting from their servers, connecting from their mobiles, and so …	C	n
+correction	internal	Internet	0.750	16	Okay, so we we we just talked about that the data center needs high performance, high net…	C	n
+supplement	take	take	0.500	24	So take the simple diagram where you send data from your computer, which goes through you…	A	n
+supplement	see	see	0.500	23	If the page is combined of multiple smaller so small smaller components, so you might be …	A	n
+supplement	YouTube	YouTube	0.700	16	So take the simple diagram where you send data from your computer, which goes through you…	A	y
+correction	example	HTTP Examples	0.700	16	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
+correction	hosts	Host bits	0.714	15	So Google, for example, has control over all all the links and all the hosts in their net…	C	n
+correction	congestion control	Congestion is Harmful	0.667	16	But now we want to revisit a topic that we started earlier, which is congestion control.	C	n
+correction	request	HTTP Requests	0.700	15	So just to give an example, it's the same diagram that we've been using so far, where you…	C	n
+correction	request	RRTS	0.700	15	So just to give an example, it's the same diagram that we've been using so far, where you…	C	n
+supplement	within	within	0.500	21	And this process results in a lot of internal traffic within the data center.	A	n
+correction	packets	Sockets	0.714	14	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
+supplement	say	say	0.500	20	That goes from your computer to your home router, and through the internet, it goes to on…	A	n
+correction	routers	Robustness	0.706	14	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
+correction	packets	Racks	0.667	14	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
+correction	routers	Edge Router	0.667	14	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
+correction	routers	Port (Router)	0.667	14	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
+correction	back	Racks	0.667	13	So what ends up happening is that the central server, which received your request, will n…	C	n
+correction	full bissection bandwidth	Bisection Bandwidth	0.864	10	So naturally, if you have n nodes and each of the node can send at a rate r, the full bis…	B	n
+correction	applications	Layer 7: Application	0.710	12	So a data center is essentially a building with these large interconnected machines that …	C	n
+supplement	gigabits	gigabits	0.500	17	If you're YouTube, you might, and if you're serving a large number of users, you'll need …	A	n
+supplement	per	per	0.500	17	You need to be able to serve at a very high bandwidth, as opposed to a general user who c…	A	n
+supplement	pod	pod	0.500	17	Now you want to connect these pods, and you do that by connecting them through a factory-…	A	n
+supplement	serve	serve	0.500	17	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+supplement	trying	trying	0.500	17	So just to give an example, it's the same diagram that we've been using so far, where you…	A	n
+supplement	users	users	0.500	17	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+supplement	amount	amount	0.500	16	Now, there is no external communication, but there is a large amount of data being moved …	A	n
+supplement	far	far	0.500	16	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
+supplement	smaller	smaller	0.500	16	But the concepts will be similar if you're building a small data center for for a smaller…	A	n
+supplement	build	build	0.500	15	So when we're defining these requirements and we're defining how to build this data cente…	A	n
+supplement	entire	entire	0.500	15	And Facebook might not be able to store that entire data on one machine.	A	n
+supplement	left	left	0.500	15	So imagine that you take the take the first graph on the left, and you break it into two …	A	n
+supplement	much	much	0.500	15	At the same time, this network data center networks are much more homogeneous, where each…	A	n
+correction	slow	Flow	0.750	10	The reason for that is TCP, the way it works, it tries to fill up queues, and when the qu…	C	n
+supplement	across	across	0.500	14	So take the simple diagram where you send data from your computer, which goes through you…	A	n
+supplement	computer	computer	0.500	14	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
+supplement	mice	mice	0.500	14	You largely have these two types of flows called mice flows and elephant flows.	A	n
+correction	come	Core/Backbone Router	0.750	9	So here's we will focus on the peering infrastructure, where the the the peering infrastr…	C	n
+correction	packet	Socket	0.667	10	So you can recall that when you're trying to send one packet from your computer to a serv…	C	n
+correction	using	Routing	0.667	10	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
+supplement	half	half	0.500	13	So R one, R two, R three is one half.	A	n
+supplement	higher	higher	0.500	13	So a tree solves both our problems that we discussed, which is you can have a multi-layer…	A	n
+supplement	imagine	imagine	0.500	13	So to to consider to to quantify this, imagine you're YouTube and you're serving millions…	A	n
+supplement	lot	lot	0.500	13	Okay, so we we we just talked about that the data center needs high performance, high net…	A	n
+supplement	queuing delay	queuing delay	0.500	13	Okay, so the goal of congestion control is one of the goals is to reduce the queuing dela…	A	n
+supplement	together	together	0.500	13	So Google will bring all the large number of servers together, put them in one large buil…	A	n
+correction	aggregation	Fragmentation	0.667	9	You have the aggregation layer and you have the edge layer.	C	n
+correction	peering	Layering	0.667	9	Okay, so let's go back to our the same simple diagram that we looked at so far, where you…	C	n
+supplement	internal traffic	internal traffic	0.500	12	Okay, so we we we just talked about that the data center needs high performance, high net…	A	y
+supplement	large number	large number	0.500	12	So today we'll focus on data center networks, and as an example, we can take Google's dat…	A	n
+correction	line	Link	0.750	8	So to go back, here the pink line represents north-south traffic, and the orange lines re…	C	n
+supplement	means	means	0.500	12	We've started to talk about what it means for a network to be well connected because we w…	A	n
+supplement	pods	pods	0.500	12	So the way they do this is they break an entire set of servers into different pods.	A	n
+supplement	put	put	0.500	12	So Google will bring all the large number of servers together, put them in one large buil…	A	n
+supplement	red	red	0.500	12	And the answer to that is all the links highlighted in red.	A	n
+correction	close networks	Clos Networks	0.963	6	And that's what leads us to something called close networks.	B	n
+correction	running	Routing	0.714	8	So today we'll focus on data center networks, and as an example, we can take Google's dat…	C	n
+correction	data center networks	Datacenters	0.710	8	So today we'll focus on data center networks, and as an example, we can take Google's dat…	C	n
+supplement	another	another	0.500	11	For example, one server backing up data to another server.	A	n
+supplement	gigabits per	gigabits per	0.500	11	So every server will have one direct connection from themselves to the top of rack switch…	A	n
+supplement	require	require	0.500	11	And the last point is data centers have very different requirements than what general pur…	A	n
+supplement	small	small	0.500	11	But the concepts will be similar if you're building a small data center for for a smaller…	A	n
+supplement	top	top	0.500	11	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
+correction	data center networks	Datacenter Topology	0.667	8	So today we'll focus on data center networks, and as an example, we can take Google's dat…	C	n
+correction	line	Linecard	0.667	8	So to go back, here the pink line represents north-south traffic, and the orange lines re…	C	n
+correction	multiple	Demultiplexing	0.727	7	If the page is combined of multiple smaller so small smaller components, so you might be …	C	n
+supplement	BBR	BBR	1.000	5	And we'll be talking at three of those: BBR, DC-TCP, and P-Fabric.	A	y
+supplement	break	break	0.500	10	We can actually take a two minute break here, and I'll answer any questions.	A	n
+supplement	mice flows	mice flows	0.500	10	You largely have these two types of flows called mice flows and elephant flows.	A	n
+correction	saying	Layering	0.714	7	Facebook stored stored a log saying this user tried to access facebook.com.	C	n
+supplement	try	try	0.500	10	So the the place where this happens geographically is there will be large buildings in ci…	A	n
+supplement	I'll	I'll	0.700	7	Today I'll be talking about data center topologies.	A	n
+correction	intuition	Virtualization	0.696	7	Okay, so the the the intuition here of this definition is that if you break it into two p…	C	n
+correction	close networks	Local Networks	0.786	6	And that's what leads us to something called close networks.	C	n
+correction	instead	Linecard	0.667	7	So even if the routers instead of supporting ones, they had ten thousand there, D would s…	C	n
+supplement	elephant	elephant	0.500	9	You largely have these two types of flows called mice flows and elephant flows.	A	n
+supplement	figure	figure	0.500	9	We've started to talk about what it means for a network to be well connected because we w…	A	n
+supplement	focus	focus	0.500	9	And that's that's what we're going to focus today is on how do we design a data center?	A	n
+supplement	general	general	0.500	9	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	A	n
+supplement	looked	looked	0.500	9	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
+supplement	move	move	0.500	9	You can run you can move across different buildings.	A	n
+supplement	remove	remove	0.500	9	You can contrast this with the UC Berkeley network again, where you as the user might be …	A	n
+supplement	requirements	requirements	0.500	9	And one one of the key reasons for that is that data center networks have very different …	A	n
+supplement	seen	seen	0.500	9	Okay, so so far we've seen that data centers have been growing in the amount of demand th…	A	n
+supplement	something	something	0.500	9	So what what Facebook would then do is take connect all their peering points to all their…	A	n
+correction	UC Berkeley network	underlay network	0.743	6	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
+correction	work	Network	0.727	6	I'm a I work Google the Assistance Research Group at Google, and I'm doing my PhD at the …	C	n
+correction	close networks	ISP	0.720	6	And that's what leads us to something called close networks.	C	n
+correction	low	Flow	0.857	5	You have low bissection bandwidth, which is what we were set to optimize for.	A	n
+correction	UC Berkeley network	overlay network	0.706	6	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
+correction	close networks	overlay network	0.690	6	And that's what leads us to something called close networks.	C	n
+correction	close networks	Network	0.667	6	And that's what leads us to something called close networks.	C	n
+correction	close networks	Joining Networks	0.667	6	And that's what leads us to something called close networks.	C	n
+supplement	collect	collect	0.500	8	But inside the data center, Facebook will be connecting from this one server to a bunch o…	A	n
+supplement	designed	designed	0.500	8	Now we'll be switching gears and seeing how data centers are designed.	A	n
+supplement	fact	fact	0.500	8	Now, so these are two important properties: the fact that this network is localized and i…	A	n
+supplement	minimum	minimum	0.500	8	You you can take take your graph, split it into two halves, and then figure out what is t…	A	n
+supplement	nodes	nodes	0.500	8	But there is a different different way of thinking about this, which is you again partiti…	A	n
+supplement	priority number	priority number	0.500	8	Now, so the the way you do this is you carry a priority number in your header.	A	n
+supplement	saw	saw	0.500	8	You don't need to as we saw in fact three.	A	n
+correction	store	Core/Backbone Router	0.667	6	And Facebook might not be able to store that entire data on one machine.	C	n
+correction	traffic within	Traffic Engineering	0.667	6	And this process results in a lot of internal traffic within the data center.	C	n
+correction	works	Network	0.667	6	You need to be able to serve at a very high bandwidth, as opposed to a general user who c…	C	n
+correction	close network	Clos Networks	0.923	4	Now, so far, when I was drawing this, when we had this animation, we were sending data fr…	B	n
+correction	equals	Duals	0.727	5	Now what we have here is a factory close network with k equals to four, or k represents t…	C	n
+correction	load	Payload	0.727	5	Okay, so we have some intuition that we want to be able to have something which has good …	C	n
+correction	systems	Host/End System	0.706	5	But the fact that a data center can be designed in a very homogeneous way, where you have…	C	n
+supplement	California	California	0.700	5	Facebook won't just make one data center in California and then serve all the users acros…	A	n
+supplement	aggregation layer	aggregation layer	0.500	7	You have the aggregation layer and you have the edge layer.	A	n
+supplement	bit	bit	0.500	7	And this is what they do in the ECN bit.	A	n
+supplement	case	case	0.500	7	You want to figure out what's the what's the worst case partition.	A	n
+supplement	facebook com	facebook com	0.500	7	So just to give an example, it's the same diagram that we've been using so far, where you…	A	n
+supplement	give	give	0.500	7	So just to give an example, it's the same diagram that we've been using so far, where you…	A	n
+supplement	halves	halves	0.500	7	You you can take take your graph, split it into two halves, and then figure out what is t…	A	n
+supplement	high performance	high performance	0.500	7	Okay, so we we we just talked about that the data center needs high performance, high net…	A	n
+supplement	mark	mark	0.500	7	What this what routers do is when their buffers are filling up, they'll start to mark thi…	A	n
+supplement	millions	millions	0.500	7	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+supplement	thousand	thousand	0.500	7	Just to put some quantification, Facebook in one of their papers mentioned that one reque…	A	n
+supplement	typically	typically	0.500	7	You need to be able to serve at a very high bandwidth, as opposed to a general user who c…	A	n
+correction	organization	Virtualization	0.692	5	The other key thing is that these data centers are controlled by and operated by a single…	C	n
+correction	good bissection bandwidth	Bisection Bandwidth	0.864	4	Now we want to go back to our original problem, which is given that we know how how diffe…	B	n
+correction	different data	Difference: Attenuation	0.667	5	They'll have different data centers: one in California, one in Illinois, one multiple suc…	C	n
+correction	edge layer	Edge Router	0.667	5	You have the aggregation layer and you have the edge layer.	C	n
+correction	high bandwidth	Bisection Bandwidth	0.667	5	And the last point is data centers have very different requirements than what general pur…	C	n
+correction	order	Core/Backbone Router	0.667	5	So every server will have one direct connection from themselves to the top of rack switch…	C	n
+correction	paths	packets	0.667	5	We achieve this by creating many by replacing that one switch with multiple smaller switc…	C	n
+correction	set	Socket	0.667	5	You have low bissection bandwidth, which is what we were set to optimize for.	C	n
+correction	set	Subnet	0.667	5	You have low bissection bandwidth, which is what we were set to optimize for.	C	n
+correction	takes	packets	0.667	5	Now once the once the network, let's say once Facebook takes takes the data from these pe…	C	n
+correction	layer switches	Learning Switches	0.774	4	So if you take the edge take the two core edge layer, you can see it's connecting to k by…	C	n
+supplement	Cool	Cool	0.500	6	Cool.	A	n
+supplement	ECN bit	ECN bit	0.500	6	And this is what they do in the ECN bit.	A	n
+supplement	FCT	FCT	1.000	3	What you have on the y-axis is a normalized FCT, which is a flow completion time.	A	y
+supplement	achieve	achieve	0.500	6	So you'll have say in order of hundred thousand of servers all sending at a very high rat…	A	n
+supplement	big	big	0.500	6	You can imagine AT and T, Verizon, Microsoft, Google, Facebook, all of them will come tog…	A	n
+supplement	blue	blue	0.500	6	The left half is blue colored.	A	n
+correction	close network	ISP	0.750	4	Now, so far, when I was drawing this, when we had this animation, we were sending data fr…	C	n
+supplement	connects	connects	0.500	6	Google in one of their papers made the case that it's possible to build such a large swit…	A	n
+supplement	constraints	constraints	0.500	6	So now let's look at now that we know that what are the requirements and constraints.	A	n
+supplement	factory	factory	0.500	6	Okay, so the idea this is one idea that we'll be talking about now, but there are other w…	A	n
+supplement	ideal	ideal	0.500	6	Now, this is what we have in the blue line at the bottom is an ideal FCT, which is what's…	A	n
+supplement	kinds	kinds	0.500	6	But the fact that a data center can be designed in a very homogeneous way, where you have…	A	n
+supplement	know	know	0.500	6	So now let's look at now that we know that what are the requirements and constraints.	A	n
+supplement	reason	reason	0.500	6	But the reason it's important to show here is because MapReduce takes a lot of generates …	A	n
+supplement	send traffic	send traffic	0.500	6	But there is a different different way of thinking about this, which is you again partiti…	A	n
+correction	close network	Local Networks	0.741	4	Now, so far, when I was drawing this, when we had this animation, we were sending data fr…	C	n
+correction	connection	Short Connections	0.741	4	So every server will have one direct connection from themselves to the top of rack switch…	C	n
+correction	layer switches	Layers in the OS	0.733	4	So if you take the edge take the two core edge layer, you can see it's connecting to k by…	C	n
+correction	peering router	Edge Router	0.720	4	Okay, so let's go back to our the same simple diagram that we looked at so far, where you…	C	n
+correction	peering router	Port (Router)	0.720	4	Okay, so let's go back to our the same simple diagram that we looked at so far, where you…	C	n
+correction	close network	overlay network	0.714	4	Now, so far, when I was drawing this, when we had this animation, we were sending data fr…	C	n
+correction	connection	Ending Connections	0.714	4	So every server will have one direct connection from themselves to the top of rack switch…	C	n
+supplement	Illinois	Illinois	0.700	4	I'm a I work Google the Assistance Research Group at Google, and I'm doing my PhD at the …	A	n
+supplement	Microsoft	Microsoft	0.700	4	You can imagine AT and T, Verizon, Microsoft, Google, Facebook, all of them will come tog…	A	n
+supplement	search	search	0.700	4	They might be running Google Search, YouTube, Google Maps, and so on.	A	n
+correction	connection	Inbound Connections	0.690	4	So every server will have one direct connection from themselves to the top of rack switch…	C	n
+correction	peering router	Scaling Routers	0.690	4	Okay, so let's go back to our the same simple diagram that we looked at so far, where you…	C	n
+correction	application	Encapsulation	0.667	4	And so far we have looked at you've looked at the model of the internet top to bottom end…	C	n
+correction	compared	Core/Backbone Router	0.667	4	So it captures the ratio of what your actual bissection bandwidth is compared to what the…	C	n
+correction	delays	Layers	0.667	4	So you can recall that when you're trying to send one packet from your computer to a serv…	C	n
+correction	increasing	Cheating	0.667	4	So this shows the amount, and this is in line with the fact that the number of applicatio…	C	n
+correction	layer switches	Virtual Switches	0.667	4	So if you take the edge take the two core edge layer, you can see it's connecting to k by…	C	n
+correction	peering router	Border Router	0.667	4	Okay, so let's go back to our the same simple diagram that we looked at so far, where you…	C	n
+correction	thing	Routing	0.667	4	The other key thing is that these data centers are controlled by and operated by a single…	C	n
+correction	think	Link	0.667	4	I'm not sure, but I think some variants of it are definitely still in use.	C	n
+correction	ACKs	Racks	0.889	3	So you have a TCP flow going on, and sender B is returning ACKs to back to sender A.	B	n
+supplement	access facebook	access facebook	0.500	5	So just to give an example, it's the same diagram that we've been using so far, where you…	A	n
+supplement	allows	allows	0.500	5	But the fact that a data center can be designed in a very homogeneous way, where you have…	A	n
+supplement	beefy	beefy	0.500	5	Can't we just make one big beefy switch that will connect to all the racks in the data ce…	A	n
+supplement	behind	behind	0.500	5	The idea behind close networks, the motivation behind close networks was that you want to…	A	n
+supplement	buffer	buffer	0.500	5	And then you have queuing delay, which is the amount of time your packet sits in the buff…	A	n
+supplement	capacity	capacity	0.500	5	If you're YouTube, you might, and if you're serving a large number of users, you'll need …	A	n
+supplement	come together	come together	0.500	5	So here's we will focus on the peering infrastructure, where the the the peering infrastr…	A	n
+supplement	dedicated	dedicated	0.500	5	One intuitive way to look at this is that each host has a dedicated path to reach a diffe…	A	n
+supplement	elephant flows	elephant flows	0.500	5	You largely have these two types of flows called mice flows and elephant flows.	A	n
+supplement	entire data	entire data	0.500	5	And Facebook might not be able to store that entire data on one machine.	A	n
+supplement	forty	forty	0.500	5	So that shelf here is called a rack, and each rack has forty units.	A	n
+supplement	given	given	0.500	5	And before we try to try to make these connections, let's try to try to understand what d…	A	n
+supplement	home	home	0.500	5	So take the simple diagram where you send data from your computer, which goes through you…	A	n
+supplement	less	less	0.500	5	You can be in less populated area, and a benefit of doing that is because you want large …	A	n
+supplement	minimum number	minimum number	0.500	5	You you can take take your graph, split it into two halves, and then figure out what is t…	A	n
+supplement	needs	needs	0.500	5	Okay, so we we we just talked about that the data center needs high performance, high net…	A	n
+supplement	power	power	0.500	5	So you typically often you typically choose less populated areas, and the kind of constra…	A	n
+supplement	reasons	reasons	0.500	5	And one one of the key reasons for that is that data center networks have very different …	A	n
+supplement	requires	requires	0.500	5	But if you're running tens of thousands or hundreds of thousands of machines, the amount …	A	n
+supplement	run	run	0.500	5	So Google will bring all the large number of servers together, put them in one large buil…	A	n
+supplement	sender	sender	0.500	5	When you say marking, does the router have to send create a packet and send it back to th…	A	n
+supplement	senders	senders	0.500	5	They can start marking more aggressively, marking the ECN bits more aggressively, and sen…	A	n
+supplement	sending data	sending data	0.500	5	Now, so far, when I was drawing this, when we had this animation, we were sending data fr…	A	n
+supplement	specialized	specialized	0.500	5	And one one of the key reasons for that is that data center networks have very different …	A	n
+supplement	subscription	subscription	0.500	5	Now over subscription, the the definition for over subscription says how overloaded your …	A	n
+supplement	talking	talking	0.500	5	Today I'll be talking about data center topologies.	A	n
+supplement	they're	they're	0.500	5	So we have this intuition, and we we know the fact that build the the other challenge wit…	A	n
+supplement	tried	tried	0.500	5	Now, this is this is the kind of traffic where a user tried to connect to a data center, …	A	n
+correction	buildings	Building CBTs	0.818	3	So Google will bring all the large number of servers together, put them in one large buil…	C	n
+correction	controlled	Control Plane	0.783	3	The other key thing is that these data centers are controlled by and operated by a single…	C	n
+correction	packet loss	packets	0.778	3	You must have studied TCP Reno congestion control in your previous lectures, which talks …	C	n
+correction	home router	Border Router	0.750	3	So take the simple diagram where you send data from your computer, which goes through you…	C	n
+correction	multiple smaller	Multiple Headers	0.750	3	If the page is combined of multiple smaller so small smaller components, so you might be …	C	n
+correction	reacting	Cheating	0.750	3	So you're essentially you you wanted to be able to detect congestion before the queue fil…	C	n
+correction	close topology	Fat-Tree Clos Topology	0.743	3	The reason, the primary reason is that factory close topology achieves full bisection ban…	C	n
+correction	rack switch	Packet Switching	0.741	3	So you have these forty let's say forty units in each rack, and now you use something cal…	C	n
+correction	ACKs	packets	0.727	3	So you have a TCP flow going on, and sender B is returning ACKs to back to sender A.	C	n
+correction	home router	Edge Router	0.727	3	So take the simple diagram where you send data from your computer, which goes through you…	C	n
+correction	home router	Port (Router)	0.727	3	So take the simple diagram where you send data from your computer, which goes through you…	C	n
+correction	place	Packet	0.727	3	So the the place where this happens geographically is there will be large buildings in ci…	C	n
+correction	maximum amount	MTU	0.718	3	But there is a different different way of thinking about this, which is you again partiti…	C	n
+correction	change	Cheating	0.714	3	Google might control the entire data center and can go ahead and change links however the…	C	n
+correction	change	Charging	0.714	3	Google might control the entire data center and can go ahead and change links however the…	C	n
+supplement	I'm	I'm	0.700	3	I'm a I work Google the Assistance Research Group at Google, and I'm doing my PhD at the …	A	n
+supplement	MapReduce	MapReduce	0.700	3	MapReduce is one application that's part of analyzing on the on making analysis on those …	A	y
+supplement	TCP Reno	TCP Reno	0.700	3	You must have studied TCP Reno congestion control in your previous lectures, which talks …	A	y
+correction	increase	MILD	0.696	3	So yeah, again, this becomes infeasible because this would be too expensive and will not …	C	n
+correction	packet loss	Packet Delay	0.696	3	You must have studied TCP Reno congestion control in your previous lectures, which talks …	C	n
+correction	home router	Core/Backbone Router	0.692	3	So take the simple diagram where you send data from your computer, which goes through you…	C	n
+correction	home router	First-hop router	0.692	3	So take the simple diagram where you send data from your computer, which goes through you…	C	n
+correction	entire data center	Datacenters	0.690	3	And the good part about a data center is that your one single organization controls the e…	C	n
+correction	entire data center	What is a Datacenter?	0.684	3	And the good part about a data center is that your one single organization controls the e…	C	n
+supplement	P fabric	P fabric	0.500	4	Okay, so now let's look at the last approach, which is P fabric.	A	n
+supplement	Similarly	Similarly	0.500	4	Similarly, in the graph, in in the second graph, you can see that you need to remove thre…	A	n
+supplement	access facebook com	access facebook com	0.500	4	So when you access facebook.com, you're not just accessing one page.	A	n
+correction	always	Layers	0.667	3	So you want to make sure that your services are always up and always connected to the net…	C	n
+supplement	big beefy switch	big beefy switch	0.500	4	Can't we just make one big beefy switch that will connect to all the racks in the data ce…	A	n
+correction	bring	Routing	0.667	3	So Google will bring all the large number of servers together, put them in one large buil…	C	n
+correction	bring	Roaming	0.667	3	So Google will bring all the large number of servers together, put them in one large buil…	C	n
+supplement	cause	cause	0.500	4	Just to put some quantification, Facebook in one of their papers mentioned that one reque…	A	n
+correction	changes	Cheating	0.667	3	Remember, we just said that in the data center, Google owns the entire infrastructure, so…	C	n
+correction	changes	Charging	0.667	3	Remember, we just said that in the data center, Google owns the entire infrastructure, so…	C	n
+supplement	cities	cities	0.500	4	So the the place where this happens geographically is there will be large buildings in ci…	A	n
+correction	close topology	Datacenter Topology	0.667	3	The reason, the primary reason is that factory close topology achieves full bisection ban…	C	n
+supplement	connectivity	connectivity	0.500	4	And you want to maximize connectivity, so the bissection bandwidth.	A	n
+correction	cooling	Flooding	0.667	3	Do you have sufficient cooling mechanisms because it's a data center with lots of machine…	C	n
+correction	crossing	Routing	0.667	3	So you can recall that when you're trying to send one packet from your computer to a serv…	C	n
+correction	crossing	Addressing	0.667	3	So you can recall that when you're trying to send one packet from your computer to a serv…	C	n
+correction	crossing	Roaming	0.667	3	So you can recall that when you're trying to send one packet from your computer to a serv…	C	n
+supplement	dedicated path	dedicated path	0.500	4	One intuitive way to look at this is that each host has a dedicated path to reach a diffe…	A	n
+supplement	different properties	different properties	0.500	4	And one one of the key reasons for that is that data center networks have very different …	A	n
+supplement	dropped	dropped	0.500	4	The reason for that is TCP, the way it works, it tries to fill up queues, and when the qu…	A	n
+supplement	essentially	essentially	0.500	4	So a data center is essentially a building with these large interconnected machines that …	A	n
+supplement	every	every	0.500	4	You need to be able to serve at a very high bandwidth, as opposed to a general user who c…	A	n
+supplement	goal	goal	0.500	4	Okay, so the goal of congestion control is one of the goals is to reduce the queuing dela…	A	n
+supplement	homogeneous	homogeneous	0.500	4	At the same time, this network data center networks are much more homogeneous, where each…	A	n
+supplement	hundred	hundred	0.500	4	Just to put some quantification, Facebook in one of their papers mentioned that one reque…	A	n
+supplement	identical	identical	0.500	4	These topologies are identical in the sense that they have same number of computers.	A	n
+supplement	k equals	k equals	0.500	4	Now what we have here is a factory close network with k equals to four, or k represents t…	A	n
+correction	larger	Layers	0.667	3	We're only saying that relative to the transmission propagation delay, the queuing delay …	C	n
+supplement	last	last	0.500	4	And the last point is data centers have very different requirements than what general pur…	A	n
+supplement	latency	latency	0.500	4	Imagine just sending one request, one small request from one host to another, but they're…	A	n
+supplement	left half	left half	0.500	4	The left half is blue colored.	A	n
+correction	lower	Flow	0.667	3	So this is this is the nice property which this is the property of closed networks that y…	C	n
+supplement	machines	machines	0.500	4	So a data center is essentially a building with these large interconnected machines that …	A	n
+supplement	many	many	0.500	4	So like an organization may have many data center.	A	n
+correction	marking	Layering	0.667	3	They can start marking more aggressively, marking the ECN bits more aggressively, and sen…	C	n
+correction	marking	Charging	0.667	3	They can start marking more aggressively, marking the ECN bits more aggressively, and sen…	C	n
+correction	minimum bandwidth	Bisection Bandwidth	0.667	3	And now you want to send as much traffic as you can from the blue the blue partition to t…	C	n
+correction	near	Linecard	0.667	3	Data centers are where the servers and the application infrastructure is hosted, and here…	C	n
+supplement	none	none	0.500	4	You don't want to build this in a remote town where none of the networks want to come, an…	A	n
+supplement	owns	owns	0.500	4	Google owns everything in their data center; they can change any links, they can change a…	A	n
+supplement	paper	paper	0.500	4	This is a paper from Google in 2015, which shows that in the six years prior to that, the…	A	n
+correction	papers	Layers	0.667	3	Just to put some quantification, Facebook in one of their papers mentioned that one reque…	C	n
+supplement	part	part	0.500	4	MapReduce is one application that's part of analyzing on the on making analysis on those …	A	n
+correction	parts	packets	0.667	3	You can have some some parts of the network where you don't have control.	C	n
+correction	place	packets	0.667	3	So the the place where this happens geographically is there will be large buildings in ci…	C	n
+supplement	points	points	0.500	4	Now once the once the network, let's say once Facebook takes takes the data from these pe…	A	n
+supplement	question	question	0.500	4	So a question to ask here is why is designing this network different from when you design…	A	n
+supplement	quickly	quickly	0.500	4	The the constraints that you focus on is you want to make sure that you can cool your dat…	A	n
+correction	rack switch	Virtual Switches	0.667	3	So you have these forty let's say forty units in each rack, and now you use something cal…	C	n
+correction	reacting	Routing	0.667	3	So you're essentially you you wanted to be able to detect congestion before the queue fil…	C	n
+correction	reacting	Roaming	0.667	3	So you're essentially you you wanted to be able to detect congestion before the queue fil…	C	n
+supplement	regular	regular	0.500	4	So this these sort of points us to a hint that instead of using one big beefy switch, can…	A	n
+supplement	require high	require high	0.500	4	They require high performance.	A	n
+supplement	says	says	0.500	4	So here's we will focus on the peering infrastructure, where the the the peering infrastr…	A	n
+supplement	scale	scale	0.500	4	Now, data center traffic has over the last two decades has grown significantly in scale.	A	n
+supplement	send data	send data	0.500	4	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
+supplement	show	show	0.500	4	They store all these logs, and then they run analytics on these logs as to to make infere…	A	n
+supplement	simple	simple	0.500	4	So take the simple diagram where you send data from your computer, which goes through you…	A	n
+supplement	solve	solve	0.500	4	Now, if this switch were made, this will solve your problem because all all racks can now…	A	n
+supplement	sometimes	sometimes	0.500	4	So you sometimes might choose something which is say near a river because you want to do …	A	n
+supplement	started	started	0.500	4	We've started to talk about what it means for a network to be well connected because we w…	A	n
+supplement	sure	sure	0.500	4	So you want to make sure that your services are always up and always connected to the net…	A	n
+supplement	talk	talk	0.500	4	So what ends up happening is that the central server, which received your request, will n…	A	n
+supplement	they'll	they'll	0.500	4	So what they'll do is they'll distribute that data across multiple machines, and you want…	A	n
+supplement	thousands	thousands	0.500	4	But if you're running tens of thousands or hundreds of thousands of machines, the amount …	A	n
+supplement	transmission delay	transmission delay	0.500	4	You'll have transmission delay, which is the amount of delay caused by the rate at which …	A	n
+supplement	typical	typical	0.500	4	One is in a in a large data center or in typical data center, you have a large number of …	A	n
+supplement	understand	understand	0.500	4	And we want to understand how to how can a network infrastructure be designed to serve al…	A	n
+supplement	value	value	0.500	4	So typical value of k.	A	n
+supplement	wants	wants	0.500	4	So what they'll do is they'll distribute that data across multiple machines, and you want…	A	n
+supplement	Google owns	Google owns	0.500	3	Google owns everything in their data center; they can change any links, they can change a…	A	n
+supplement	ahead	ahead	0.500	3	Google might control the entire data center and can go ahead and change links however the…	A	n
+supplement	amounts	amounts	0.500	3	You don't need different amounts of link speeds to be managed here.	A	n
+supplement	answer	answer	0.500	3	We can actually take a two minute break here, and I'll answer any questions.	A	n
+supplement	blue partition	blue partition	0.500	3	And now you want to send as much traffic as you can from the blue the blue partition to t…	A	n
+supplement	bookshelf	bookshelf	0.500	3	Imagine like a bookshelf, but just vertical, where you're putting this vertical bookshelf…	A	n
+supplement	bottleneck	bottleneck	0.500	3	Okay, so the the the intuition here of this definition is that if you break it into two p…	A	n
+supplement	choose	choose	0.500	3	So you typically often you typically choose less populated areas, and the kind of constra…	A	n
+supplement	circles	circles	0.500	3	Now we'll look at what each of these circles.	A	n
+supplement	collection	collection	0.500	3	So Google will bring all the large number of servers together, put them in one large buil…	A	n
+supplement	completely	completely	0.500	3	So now I try to connect the second host to the second host in each of the partition, and …	A	n
+supplement	compute	compute	0.500	3	So to compute this bissection bandwidth, here's what you can do.	A	n
+supplement	copy	copy	0.500	3	Is these data centers storing a copy of the same data or totally different data?	A	n
+supplement	delete	delete	0.500	3	You can delete.	A	n
+supplement	earlier	earlier	0.500	3	But now we want to revisit a topic that we started earlier, which is congestion control.	A	n
+supplement	everyone	everyone	0.500	3	Hi everyone.	A	n
+supplement	expensive	expensive	0.500	3	So yeah, again, this becomes infeasible because this would be too expensive and will not …	A	n
+supplement	factory close	factory close	0.500	3	Now what we have here is a factory close network with k equals to four, or k represents t…	A	n
+supplement	filled	filled	0.500	3	The reason for that is TCP, the way it works, it tries to fill up queues, and when the qu…	A	n
+supplement	full rate	full rate	0.500	3	Now, if this switch were made, this will solve your problem because all all racks can now…	A	n
+supplement	happens	happens	0.500	3	Let's look at what actually happens inside of your data center.	A	n
+supplement	high availability	high availability	0.500	3	They want to have high availability and serve serve data to users efficiently.	A	n
+supplement	higher layer	higher layer	0.500	3	So a tree solves both our problems that we discussed, which is you can have a multi-layer…	A	n
+supplement	important	important	0.500	3	Now, so these are two important properties: the fact that this network is localized and i…	A	n
+supplement	kind	kind	0.500	3	Now, this is this is the kind of traffic where a user tried to connect to a data center, …	A	n
+supplement	large data	large data	0.500	3	And the way they do this is they create large data centers to host all these servers and …	A	n
+supplement	latency sensitive	latency sensitive	0.500	3	Imagine just sending one request, one small request from one host to another, but they're…	A	n
+supplement	logs	logs	0.500	3	They store all these logs, and then they run analytics on these logs as to to make infere…	A	n
+supplement	marks	marks	0.500	3	Maybe when AT and T marks one, it means no congestion, and when they mark zero, it means …	A	n
+supplement	microseconds	microseconds	0.500	3	Okay, just to give some numbers to make this easy, easier and more intuitive, you can thi…	A	n
+supplement	much higher	much higher	0.500	3	So these two kinds of delay are much higher, but the queuing delay compared to these is m…	A	n
+supplement	much smaller	much smaller	0.500	3	So these two kinds of delay are much higher, but the queuing delay compared to these is m…	A	n
+supplement	much traffic	much traffic	0.500	3	And now you want to send as much traffic as you can from the blue the blue partition to t…	A	n
+supplement	normalized	normalized	0.500	3	What you have on the y-axis is a normalized FCT, which is a flow completion time.	A	n
+supplement	often	often	0.500	3	So you typically often you typically choose less populated areas, and the kind of constra…	A	n
+supplement	operated	operated	0.500	3	The other key thing is that these data centers are controlled by and operated by a single…	A	n
+supplement	organized	organized	0.500	3	Now let's look at we've seen how the constraints required, but now let's start looking at…	A	n
+supplement	peering points	peering points	0.500	3	Now once the once the network, let's say once Facebook takes takes the data from these pe…	A	n
+supplement	people	people	0.500	3	You can have people connecting from their servers, connecting from their mobiles, and so …	A	n
+supplement	possible	possible	0.500	3	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+supplement	property	property	0.500	3	So this is this is the nice property which this is the property of closed networks that y…	A	n
+supplement	quantify	quantify	0.500	3	So to to consider to to quantify this, imagine you're YouTube and you're serving millions…	A	n
+supplement	react	react	0.500	3	You must have studied TCP Reno congestion control in your previous lectures, which talks …	A	n
+supplement	red partition	red partition	0.500	3	And now you want to send as much traffic as you can from the blue the blue partition to t…	A	n
+supplement	represents	represents	0.500	3	So to go back, here the pink line represents north-south traffic, and the orange lines re…	A	n
+supplement	required	required	0.500	3	Now let's look at we've seen how the constraints required, but now let's start looking at…	A	n
+supplement	since	since	0.500	3	Now one thing to notice since the core layer never has anything on top of it, it's all it…	A	n
+supplement	single organization	single organization	0.500	3	The other key thing is that these data centers are controlled by and operated by a single…	A	n
+supplement	something called	something called	0.500	3	So what what Facebook would then do is take connect all their peering points to all their…	A	n
+supplement	speed	speed	0.500	3	So you'll have say in order of hundred thousand of servers all sending at a very high rat…	A	n
+supplement	speeds	speeds	0.500	3	But you're now in in an attempt to make in an attempt to improve the bissection bandwidth…	A	n
+supplement	squared	squared	0.500	3	The idea is that if you have k by factory, you have k by two squared servers in each pod.	A	n
+supplement	support	support	0.500	3	Now sometimes, quite or rather quite often, your network might not be able to support thi…	A	n
+supplement	times	times	0.500	3	This is a paper from Google in 2015, which shows that in the six years prior to that, the…	A	n
+supplement	twenty	twenty	0.500	3	Just to put some quantification, Facebook in one of their papers mentioned that one reque…	A	n
+supplement	whatever	whatever	0.500	3	You can work with whatever you get whatever you get off the shelf, and they have the same…	A	n
+supplement	world	world	0.500	3	Facebook won't just make one data center in California and then serve all the users acros…	A	n
+supplement	worst case	worst case	0.500	3	You want to figure out what's the what's the worst case partition.	A	n
+supplement	TCP	TCP	1.000	8	The reason for that is TCP, the way it works, it tries to fill up queues.	A	y
+supplement	DC-TCP	DC-TCP	1.000	5	BBR, DC-TCP, and P-Fabric. Okay, so let's start with BBR.	A	y
+supplement	DCTCP	DCTCP	1.000	2	more performant than DCTCP. It's harder to design than DCTCP or BBR	A	y
+supplement	P fabric	pFabric	0.500	4	BBR, DC-TCP, and P-Fabric. Okay, so let's start with BBR.	A	y

@@ -46,6 +46,7 @@ cue 误拒）。fuzzy/morph/lev 的纠错收紧（lev 门 / Tier A 限定 / 形�
 """
 
 import json
+import string
 
 from glossary_engine.match import _morph_key
 from pipeline.config import SCRIPT_DIR, load_config
@@ -157,6 +158,17 @@ def _raw_norm(token: str) -> str:
     return "".join(ch for ch in token if ch.isalnum())
 
 
+def _literal_key(text: str) -> str:
+    """保留词内连字符/大小写折叠的 literal 键（仅去词首尾标点）。
+
+    用于消解 normalize_text 后同形的术语冲突（DCTCP 与 DC-TCP）：
+    先按原文 literal 选中对应术语，未命中再回退精确/morph 通道。
+    """
+    parts = [token.strip(string.punctuation).casefold()
+             for token in str(text).split()]
+    return " ".join(part for part in parts if part)
+
+
 def _block_text_with_owner(cues: list[Cue]) -> tuple[str, list[int]]:
     """整块拼接英文 + token -> cue_id 归属表（块级扫描用）。
 
@@ -241,6 +253,13 @@ def _scan_block_terms(text: str, owner: list[int], surfaces: dict,
                 for surface in morph_map.get(win_morph, ()):
                     if all(surface is not c for c in candidates):
                         candidates.append(surface)
+                # literal 优先：normalize_text 会抹掉连字符，DCTCP 与
+                # DC-TCP 均归一为 dctcp；原文 literal 命中时只保留对应术语。
+                raw_literal = _literal_key(" ".join(tokens[start:start + width]))
+                literal_hits = [surface for surface in candidates
+                                if _literal_key(surface["string"]) == raw_literal]
+                if literal_hits:
+                    candidates = literal_hits
                 for surface in candidates:
                     exact = joined == surface["joined"]
                     morph_hit = (not surface["short_acro"]

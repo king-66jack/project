@@ -54,6 +54,8 @@ _HEADER_COMMENTS = [
     "# 审核指引:",
     "#   - scrutinize 短/常见词别名与假别名（如 \"In IP\"、\"Core\"），疑似即 n",
     "#   - 补充候选里的人名/裸缩写（Nagle/Jacobson/TCP/UDP）确认拼写后 y",
+    "#   - 裸缩写与专名（TCP/ECN/DCTCP/BBR/pFabric/MapReduce 等）确认拼写后 y；",
+    "#     普通词与假别名 n；已有条目的重复命中 n",
 ]
 
 

@@ -117,6 +117,56 @@
     "reason": "dup:to"
   },
   {
+    "op": "replace",
+    "span": [
+      3195,
+      3195
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      3251,
+      3251
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      3326,
+      3326
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      3343,
+      3343
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      3595,
+      3595
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
     "op": "delete",
     "span": [
       3608,
@@ -171,6 +221,26 @@
     "reason": "dup:the"
   },
   {
+    "op": "replace",
+    "span": [
+      4100,
+      4100
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      4150,
+      4150
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
     "op": "delete",
     "span": [
       4178,
@@ -178,6 +248,56 @@
     ],
     "source": "nlp",
     "reason": "dup:the"
+  },
+  {
+    "op": "replace",
+    "span": [
+      4206,
+      4206
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      4237,
+      4237
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      4245,
+      4245
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      4264,
+      4264
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      4276,
+      4276
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
   },
   {
     "op": "delete",
@@ -198,6 +318,16 @@
     "reason": "dup:the"
   },
   {
+    "op": "replace",
+    "span": [
+      4355,
+      4355
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
     "op": "delete",
     "span": [
       4380,
@@ -205,6 +335,86 @@
     ],
     "source": "nlp",
     "reason": "dup:the"
+  },
+  {
+    "op": "replace",
+    "span": [
+      4381,
+      4381
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      4402,
+      4402
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      4460,
+      4460
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      4533,
+      4533
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      4540,
+      4540
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      4558,
+      4558
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      4613,
+      4613
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      4688,
+      4688
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
   },
   {
     "op": "delete",
@@ -216,6 +426,36 @@
     "reason": "dup:the"
   },
   {
+    "op": "replace",
+    "span": [
+      5122,
+      5122
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      5160,
+      5160
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      5199,
+      5199
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
     "op": "delete",
     "span": [
       5205,
@@ -223,6 +463,26 @@
     ],
     "source": "nlp",
     "reason": "dup:in"
+  },
+  {
+    "op": "replace",
+    "span": [
+      5216,
+      5216
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      5289,
+      5289
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
   },
   {
     "op": "delete",
@@ -256,21 +516,22 @@
   {
     "op": "replace",
     "span": [
-      5524,
-      5525
+      5401,
+      5402
     ],
     "text": "Clos networks",
     "source": "glossary",
     "reason": "exact_correction"
   },
   {
-    "op": "delete",
+    "op": "replace",
     "span": [
-      5590,
-      5590
+      5524,
+      5525
     ],
-    "source": "nlp",
-    "reason": "dup:the"
+    "text": "Clos networks",
+    "source": "glossary",
+    "reason": "exact_correction"
   },
   {
     "op": "replace",
@@ -303,15 +564,6 @@
     "reason": "exact_correction"
   },
   {
-    "op": "delete",
-    "span": [
-      5758,
-      5758
-    ],
-    "source": "nlp",
-    "reason": "dup:the"
-  },
-  {
     "op": "replace",
     "span": [
       5807,
@@ -320,15 +572,6 @@
     "text": "Clos networks",
     "source": "glossary",
     "reason": "exact_correction"
-  },
-  {
-    "op": "delete",
-    "span": [
-      5811,
-      5811
-    ],
-    "source": "nlp",
-    "reason": "dup:the"
   },
   {
     "op": "replace",
@@ -351,15 +594,6 @@
     "reason": "exact_correction"
   },
   {
-    "op": "delete",
-    "span": [
-      6073,
-      6073
-    ],
-    "source": "nlp",
-    "reason": "dup:the"
-  },
-  {
     "op": "replace",
     "span": [
       6084,
@@ -380,15 +614,6 @@
     "reason": "exact_correction"
   },
   {
-    "op": "delete",
-    "span": [
-      6378,
-      6378
-    ],
-    "source": "nlp",
-    "reason": "dup:to"
-  },
-  {
     "op": "replace",
     "span": [
       6613,
@@ -399,31 +624,44 @@
     "reason": "exact_correction"
   },
   {
-    "op": "delete",
+    "op": "replace",
     "span": [
-      6733,
-      6733
+      6673,
+      6673
     ],
-    "source": "nlp",
-    "reason": "dup:in"
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
   },
   {
-    "op": "delete",
+    "op": "replace",
     "span": [
-      6898,
-      6898
+      6886,
+      6886
     ],
-    "source": "nlp",
-    "reason": "dup:the"
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
   },
   {
-    "op": "delete",
+    "op": "replace",
     "span": [
-      7098,
-      7098
+      6922,
+      6922
     ],
-    "source": "nlp",
-    "reason": "dup:to"
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      6992,
+      6992
+    ],
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
   },
   {
     "op": "replace",
@@ -432,6 +670,16 @@
       7139
     ],
     "text": "Clos topologies",
+    "source": "glossary",
+    "reason": "exact_correction"
+  },
+  {
+    "op": "replace",
+    "span": [
+      7163,
+      7163
+    ],
+    "text": "bisection",
     "source": "glossary",
     "reason": "exact_correction"
   },
@@ -456,39 +704,13 @@
     "reason": "exact_correction"
   },
   {
-    "op": "delete",
+    "op": "replace",
     "span": [
-      8743,
-      8743
+      10227,
+      10227
     ],
-    "source": "nlp",
-    "reason": "dup:in"
-  },
-  {
-    "op": "delete",
-    "span": [
-      8968,
-      8968
-    ],
-    "source": "nlp",
-    "reason": "dup:to"
-  },
-  {
-    "op": "delete",
-    "span": [
-      9215,
-      9215
-    ],
-    "source": "nlp",
-    "reason": "dup:the"
-  },
-  {
-    "op": "delete",
-    "span": [
-      9488,
-      9488
-    ],
-    "source": "nlp",
-    "reason": "dup:the"
+    "text": "bisection",
+    "source": "glossary",
+    "reason": "exact_correction"
   }
 ]

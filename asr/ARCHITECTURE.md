@@ -219,7 +219,7 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 灰区 → flag  | **0.65–0.85**，或短术语非精确命中；默认模式下 Tier A 多词模糊命中（即使分数 ≥ 0.85）也改产 `glossary_ambiguous` 交 LLM 仲裁 |
 | flag 附加门  | 归一化 Levenshtein 距离 ≤ **glossary.flag_max_distance（0.15）**，且 tier ∈ glossary.correction_tiers（默认 ["A"]）；超出/不满足一律静默（M10 修正：真错拼 conestion→congestion 为 0.059，抽检假命中 0.26–0.36） |
 | 停词守卫     | `glossary.surface_stopword_guard=true`：surface 或原始命中窗口任一 token ∈ `mining.stopwords` → 不自动 replace、不产 flag，静默 no-op 并计入 `glossary_stopword_skips`（防止 "network, it's" ≈ "Network bits" 类文本破坏） |
-| exact corrections | `glossary.exact_corrections` 按 casefold token 序列精确匹配，先于模糊匹配占位；产出 `source=glossary`、`reason=exact_correction` 的 Tier A replace。条目必须 ≥2 词，禁止裸 `close`；人工审定条目不受停词守卫与密度门限制；其余门按调用侧现有配置执行 |
+| exact corrections | `glossary.exact_corrections` 按 casefold token 序列精确匹配，先于模糊匹配占位；产出 `source=glossary`、`reason=exact_correction` 的 Tier A replace。默认至少 2 词，禁止裸 `close`；Part 0 人工审定单 token `bissection→bisection` 例外。人工审定条目不受停词守卫与密度门限制；其余门按调用侧现有配置执行 |
 | 缩写折叠     | 匹配前 `B G P` → `BGP`                                    |
 | 短缩写       | 全大写且 ≤ 4 字符 → **大小写敏感精确匹配**（`AS` ≠ `as`） |
 | 纯大小写差异 | 自动 apply，不进审核队列（受停词守卫约束）                |
@@ -422,6 +422,9 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 术语命中空白归一 | 规定译名与实际译文按原串 substring → **双方先去除全部空白字符再判定；Clos网络≡Clos 网络、TCP首部≡TCP 首部，`term_zh` 与 `term_keep` 同规则；真漏译仍拒（A1）** |
 | Layers 译名 | `Layers` 的 zh 由「层次」→ **「层」**：边缘层/汇聚层/核心层是标准网络译法，避免“边缘层次”；tier=A、source 不变（A2） |
 | exact_correction 密度豁免 | 密度门对所有 edit 生效 → **`reason=exact_correction` 的人工审定精确串替换豁免 `edits.max_density`（其余门保留）；修复 cue 633 同句三处 close networks 只改前两处造成的句内不一致（A3）** |
+| bissection 单 token 精确纠错 | exact corrections 仅允许多词 → **人工审定 `bissection→bisection` 单 token 例外；全量 32 处系统性多 s，替换零风险；仍先于模糊匹配、密度门豁免（Part 0）** |
+| manual:supplement 合并 | compile 只读 term_pool + candidates → **必须并入既有 glossary.json 的 `source=manual:supplement` 条目（缺失补回，同名去重）；zh/policy 优先级：既有 glossary 人工直接修订 > zh_review 提案；补回 north-south / east-west traffic，术语总数 553（Part 0）** |
+| 术语同形归一化 | `normalize_text` 抹连字符导致 DCTCP 与 DC-TCP 归一为同一 surface，首条吞并 → **surface 去重键改为 (joined, literal)，translate 扫描按原文 literal 优先选术语；DCTCP / DC-TCP 各自注入并命中（Part C 回归）** |
 | 缺译定向补救 | 缺 cue_id 一律缓存空串 → **主块压缩阶梯后逐缺失 cue 发单 cue 定向调用（同 §11 参数/同 schema/重试 ≤ 2），成功写缓存，仍失败才空串 + unresolved；禁止无限重试（A4）** |
 | 零时长 cue 归并 | 无同句邻居时保留 0 秒 cue → **优先同句；无同句可行邻居时跨句并入时间相邻 cue，记 R7 退化例外 + `zero_duration_forced_merge`，禁止产出 0 秒字幕（A5）** |
 | 阶段计时与轮次标识 | 仅 arbitrate/translate 有耗时 → **mapping/nlp_a/nlp_b 写各自 `metrics.json`（含 `elapsed_seconds`），split 的 `metrics.json` 增 `elapsed_seconds`；split/translate 增 `run_id` 时间戳（A6）** |

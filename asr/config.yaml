@@ -41,6 +41,7 @@ glossary:
     - {from: "closed topology", to: "Clos topology"}
     - {from: "close topologies", to: "Clos topologies"}
     - {from: "closed topologies", to: "Clos topologies"}
+    - {from: "bissection", to: "bisection"}   # 单 token 人工审定：bisection 系统性多 s
 
 mining:
   min_freq: 3   # ASR 侧候选挖掘频次阈值（M8：casefold 全量计数，大小写无关，§13）

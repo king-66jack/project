@@ -233,8 +233,9 @@ def _has_stopword(tokens, stop_set: set[str]) -> bool:
 def _exact_correction_table(cfg: dict) -> dict[tuple[str, ...], str]:
     """B4：人工审定 exact corrections -> {casefold token 序列: 替换文本}。
 
-    条目必须至少 2 词（禁止裸 close 之类功能词/短词自动改写）；非法条目
-    静默跳过，避免配置笔误影响整条管线。
+    人类审定条目默认至少 2 词（禁止裸 close 之类功能词/短词自动改写）；
+    Part 0 明确批准的单 token 精确拼写（bissection→bisection）同样允许。
+    非法条目静默跳过，避免配置笔误影响整条管线。
     """
     entries = _glossary_optional(cfg, "exact_corrections", [])
     table: dict[tuple[str, ...], str] = {}
@@ -251,7 +252,7 @@ def _exact_correction_table(cfg: dict) -> dict[tuple[str, ...], str]:
             token for token in (normalize_text(part) for part in source.split())
             if token
         )
-        if len(tokens) < 2 or not target.strip():
+        if not tokens or not target.strip():
             continue
         table[tokens] = target.strip()
     return table
@@ -271,7 +272,8 @@ def _glossary_surfaces(
     string（折叠形态，即替换文本）、joined（空格连接的 casefold 词序）、
     morph（形态键）、compact_len（去空格长度）、compact、short_acro（全大写
     且 <= abbr_max）。
-    同一 joined 串出现在多个术语时保留 glossary 顺序首个（确定性）。
+    同一 joined 且同一 literal 串出现在多个术语时保留 glossary 顺序首个；
+    joined 相同但 literal 不同（如 DCTCP / DC-TCP）各保留一条 surface。
 
     整个术语跳过匹配（Part 0 降噪规则 c）：canonical term 词数 >
     max_term_words（超长 fuzzy 窗口纯噪声）或 term 以 "?" 结尾（章节扫描
@@ -279,7 +281,7 @@ def _glossary_surfaces(
     由调用方从 config 传入）。
     """
     groups: dict[int, list[dict]] = {}
-    seen: set[str] = set()
+    seen: set[tuple[str, str]] = set()
     for term in glossary.get("terms", []):
         name = term["term"]
         if max_term_words is not None and (
@@ -294,9 +296,12 @@ def _glossary_surfaces(
             if not words:
                 continue
             joined = " ".join(words)
-            if joined in seen:
+            # normalize_text 会抹掉连字符；literal 保留原词形，确保
+            # DCTCP 与 DC-TCP 这类同形缩写各自保留一条 surface。
+            literal_key = (joined, folded.casefold())
+            if literal_key in seen:
                 continue
-            seen.add(joined)
+            seen.add(literal_key)
             compact = joined.replace(" ", "")
             groups.setdefault(len(words), []).append({
                 "term": name,

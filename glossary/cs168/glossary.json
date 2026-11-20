@@ -4427,10 +4427,12 @@
     },
     {
       "term": "Bisection Bandwidth",
-      "aliases": [],
+      "aliases": [
+        "bissection bandwidth"
+      ],
       "type": "term",
       "source": "datacenter/topology.md",
-      "tier": "B",
+      "tier": "A",
       "definition": "",
       "zh": "二分带宽",
       "policy": "translate"
@@ -5521,6 +5523,88 @@
       "definition": "",
       "zh": "内部流量",
       "policy": "translate"
+    },
+    {
+      "term": "BBR",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "BBR",
+      "policy": "keep"
+    },
+    {
+      "term": "FCT",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "FCT",
+      "policy": "keep"
+    },
+    {
+      "term": "MapReduce",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "MapReduce",
+      "policy": "keep"
+    },
+    {
+      "term": "TCP Reno",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "TCP Reno",
+      "policy": "keep"
+    },
+    {
+      "term": "TCP",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "TCP",
+      "policy": "keep"
+    },
+    {
+      "term": "DC-TCP",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "DC-TCP",
+      "policy": "keep"
+    },
+    {
+      "term": "DCTCP",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "DCTCP",
+      "policy": "keep"
+    },
+    {
+      "term": "pFabric",
+      "aliases": [
+        "P fabric"
+      ],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "pFabric",
+      "policy": "keep"
     },
     {
       "term": "north-south traffic",
