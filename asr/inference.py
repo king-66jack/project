@@ -1174,8 +1174,14 @@ def main():
             print(f"{video_name} -> {path}")
     else:
         print("\nconfig pipeline.use_legacy_grouping=false：跳过旧版 Stage 4 词级分组")
-        print("英文 en.srt 已由精修阶段（split）产出；双语 <video>.srt 由 3.6 翻译缓存产出")
         for video_name in sorted(alignment_paths):
+            en_path = SUBTITLE_DIR / f"{video_name}.en.srt"
+            if en_path.exists():
+                print(f"{video_name}: 英文 en.srt 已由精修阶段（split）产出；"
+                      f"双语 <video>.srt 由 3.6 翻译缓存产出")
+            else:
+                print(f"警告: {video_name}: 英文 en.srt 缺失（split 未产出）；"
+                      f"双语 <video>.srt 由 3.6 翻译缓存产出")
             try:
                 path = translate.write_bilingual_srt_for_video(video_name)
             except (FileNotFoundError, ValueError) as exc:

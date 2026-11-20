@@ -302,21 +302,34 @@ def test_unresolved_when_fold_not_allowed(env, capsys):
     assert metrics["unresolved_cues"] == 1
     assert metrics["unresolved_list"] == [1]
     assert metrics["missing_cues"] == 0  # 照常输出：zh 仍在
+    assert metrics["zh_merged_over_budget"] == 0
     audit = json.loads(
         (env.refine / env.video / "translate" / "blocks" / "block_1.json")
         .read_text(encoding="utf-8"))
     assert audit["status"] == "unresolved" and audit["retries"] == 2
     out = capsys.readouterr().out
     assert "unresolved" in out
-    # 双语 SRT 仍写出：cue1 zh 显示层截到 1 行（超限警告）
+    # 双语 SRT 仍写出：cue1 zh 两行合并为一行，内容完整不截显。
     bi = (env.subtitle / f"{env.video}.srt").read_text(encoding="utf-8")
-    assert "路由器转发" in bi
-    assert "超预算" in out
+    assert "路由器转发每个数据包" in bi
+    assert "仅显示前" not in out
+    assert "合并" in out
 
 
 # ---------------------------------------------------------------------------
 # LLM 不可用降级（R12）
 # ---------------------------------------------------------------------------
+
+
+def test_metrics_count_merged_over_budget(env):
+    """A：SRT 合并超字数行写入 translate metrics，内容不截显。"""
+    long_zh = "第一行中文内容必须完整保留\n第二行中文内容也不能丢失"
+    bad = _zh_for(env.all_ids, {1: long_zh})
+    env.state["responses"] = [dict(bad), dict(bad), dict(bad)]
+    metrics = _run(env)
+    assert metrics["zh_merged_over_budget"] == 1
+    bi = (env.subtitle / f"{env.video}.srt").read_text(encoding="utf-8")
+    assert "第一行中文内容必须完整保留第二行中文内容也不能丢失" in bi
 
 
 def test_missing_cue_targeted_recovery(env):

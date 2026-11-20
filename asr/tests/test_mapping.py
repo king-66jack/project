@@ -394,6 +394,24 @@ def test_process_video_resume_skips_existing(tmp_path):
     assert restored["stats"] == {"exact": 2, "fuzzy": 0, "fallback": 0}
 
 
+def test_process_video_force_warns_sentence_id_cleared(tmp_path, capsys):
+    """E2：mapping --force 前显著警告 sentence_id 清空及下游重跑。"""
+    alignment_dir = tmp_path / "alignment"
+    refine_dir = tmp_path / "refine"
+    write_alignment_fixtures(alignment_dir, [
+        ("chunk_0001", "Hello, world.", ["Hello,", "world."]),
+    ])
+    process_video("vid", alignment_dir=alignment_dir, refine_dir=refine_dir)
+    capsys.readouterr()
+
+    process_video(
+        "vid", force=True, alignment_dir=alignment_dir, refine_dir=refine_dir)
+    out = capsys.readouterr().out
+    assert "警告" in out
+    assert "sentence_id" in out
+    assert "nlp_b / arbitrate / split / translate" in out
+
+
 def test_process_video_missing_chunks_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
         process_video(

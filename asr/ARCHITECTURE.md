@@ -177,7 +177,7 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 不重叠        | span 排序后互不相交                                          | —                        |
 | 相似度        | `replace` 新文本与原 span 文本归一化编辑距离 ≤ **0.5**；**仅 Tier A 术语豁免** | `edits.max_distance`     |
 | delete 白名单 | 仅语气词 `uh/um/er/hmm/ah/eh` 与相邻重复词；**重复词白名单排除 `that`** | `edits.filler_whitelist` |
-| 密度          | 滑窗内被编辑词占比 ≤ **10%**；有效窗口 w = min(density_window, N)；`reason=exact_correction` 的人工审定精确纠错豁免密度门，其余门照常 | `edits.max_density`      |
+| 密度          | **只检查包含当前编辑 span 的有效滑窗**（不扫描全片无关窗口）；滑窗内普通编辑词占比 ≤ **10%**；有效窗口 w = min(density_window, N)；`reason=exact_correction` 的人工审定精确纠错豁免密度门且**不计入密度分子**，其余门照常 | `edits.max_density`      |
 
 ## 7. 术语表契约
 
@@ -220,6 +220,7 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | flag 附加门  | 归一化 Levenshtein 距离 ≤ **glossary.flag_max_distance（0.15）**，且 tier ∈ glossary.correction_tiers（默认 ["A"]）；超出/不满足一律静默（M10 修正：真错拼 conestion→congestion 为 0.059，抽检假命中 0.26–0.36） |
 | 停词守卫     | `glossary.surface_stopword_guard=true`：surface 或原始命中窗口任一 token ∈ `mining.stopwords` → 不自动 replace、不产 flag，静默 no-op 并计入 `glossary_stopword_skips`（防止 "network, it's" ≈ "Network bits" 类文本破坏） |
 | exact corrections | `glossary.exact_corrections` 按 casefold token 序列精确匹配，先于模糊匹配占位；产出 `source=glossary`、`reason=exact_correction` 的 Tier A replace。默认至少 2 词，禁止裸 `close`；Part 0 人工审定单 token `bissection→bisection` 例外。人工审定条目不受停词守卫与密度门限制；其余门按调用侧现有配置执行 |
+| 同形归一化   | `normalize_text` 抹连字符后同形（DCTCP / DC-TCP）时，按原文 literal **完全相等优先**；归一化同形但 literal 不同**不得互相替换**。`nlp_a` 纠错与 translate 注入共用 `pipeline.edits.literal_key` / `literal_priority`，禁止两处各写一份 |
 | 缩写折叠     | 匹配前 `B G P` → `BGP`                                    |
 | 短缩写       | 全大写且 ≤ 4 字符 → **大小写敏感精确匹配**（`AS` ≠ `as`） |
 | 纯大小写差异 | 自动 apply，不进审核队列（受停词守卫约束）                |
@@ -332,6 +333,7 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 术语       | 命中术语**必须**使用 `glossary.json` 的 `zh`；`policy=keep` 保留英文原文 |
 | 中文风格   | 达意优先，允许省略口吃/重复/填充词；阿拉伯数字；**句末不加句号**；口语讲课语气 |
 | 英文层     | **不受翻译影响，始终不动**                                   |
+| 双语 SRT 行预算 | `en_lines + zh_lines ≤ split.total_max_lines`；zh 超预算时**合并全部 zh 行为一行**（禁止丢弃任何行），允许超 `split.zh_max_chars_per_line` 并计 `zh_merged_over_budget`——内容完整 > 字数预算 |
 
 输出 schema：`{"translations": [{"cue_id": 128, "zh": "..."}]}`
 
@@ -421,10 +423,14 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 翻译数词规则与流量术语 | 模板仅"数字用阿拉伯数字"一句 → **translate.md 显式数词示例（five twenty one→521 / fifteen hundred→1500 / two thousand→2000）+ translate_validate 新增 zh_numeral 警告门（连续中文数字串 ≥3 字符，不硬拒避免误伤"一个/两种"）；glossary 补 north-south traffic→南北向流量 / east-west traffic→东西向流量（tier A、source manual:supplement、人工确认译名，543→545）；压缩反馈模板增"必须出现的译名"清单段（术语违规 cue 逐条列译名，B/C/D 修单）** |
 | 术语命中空白归一 | 规定译名与实际译文按原串 substring → **双方先去除全部空白字符再判定；Clos网络≡Clos 网络、TCP首部≡TCP 首部，`term_zh` 与 `term_keep` 同规则；真漏译仍拒（A1）** |
 | Layers 译名 | `Layers` 的 zh 由「层次」→ **「层」**：边缘层/汇聚层/核心层是标准网络译法，避免“边缘层次”；tier=A、source 不变（A2） |
-| exact_correction 密度豁免 | 密度门对所有 edit 生效 → **`reason=exact_correction` 的人工审定精确串替换豁免 `edits.max_density`（其余门保留）；修复 cue 633 同句三处 close networks 只改前两处造成的句内不一致（A3）** |
+| exact_correction 密度豁免 | 密度门对所有 edit 生效 → **`reason=exact_correction` 的人工审定精确串替换豁免 `edits.max_density`，且不计入密度分子（accepted 但不进入普通编辑索引）；其余门保留。修复 cue 633 同句三处 close networks 只改前两处造成的句内不一致（A3/D）** |
 | bissection 单 token 精确纠错 | exact corrections 仅允许多词 → **人工审定 `bissection→bisection` 单 token 例外；全量 32 处系统性多 s，替换零风险；仍先于模糊匹配、密度门豁免（Part 0）** |
 | manual:supplement 合并 | compile 只读 term_pool + candidates → **必须并入既有 glossary.json 的 `source=manual:supplement` 条目（缺失补回，同名去重）；zh/policy 优先级：既有 glossary 人工直接修订 > zh_review 提案；补回 north-south / east-west traffic，术语总数 553（Part 0）** |
-| 术语同形归一化 | `normalize_text` 抹连字符导致 DCTCP 与 DC-TCP 归一为同一 surface，首条吞并 → **surface 去重键改为 (joined, literal)，translate 扫描按原文 literal 优先选术语；DCTCP / DC-TCP 各自注入并命中（Part C 回归）** |
+| 术语同形归一化 | `normalize_text` 抹连字符导致 DCTCP 与 DC-TCP 归一为同一 surface，首条吞并 → **surface 去重键改为 (joined, literal)，`nlp_a` 纠错与 translate 注入共用 `pipeline.edits.literal_key` / `literal_priority`，按原文 literal 完全相等优先选术语；归一化同形但 literal 不同不得互相替换，DCTCP / DC-TCP 各自命中自身（B/Part C 回归）** |
 | 缺译定向补救 | 缺 cue_id 一律缓存空串 → **主块压缩阶梯后逐缺失 cue 发单 cue 定向调用（同 §11 参数/同 schema/重试 ≤ 2），成功写缓存，仍失败才空串 + unresolved；禁止无限重试（A4）** |
 | 零时长 cue 归并 | 无同句邻居时保留 0 秒 cue → **优先同句；无同句可行邻居时跨句并入时间相邻 cue，记 R7 退化例外 + `zero_duration_forced_merge`，禁止产出 0 秒字幕（A5）** |
 | 阶段计时与轮次标识 | 仅 arbitrate/translate 有耗时 → **mapping/nlp_a/nlp_b 写各自 `metrics.json`（含 `elapsed_seconds`），split 的 `metrics.json` 增 `elapsed_seconds`；split/translate 增 `run_id` 时间戳（A6）** |
+| 密度门局部窗口 | 扫描全片任意有效滑窗取最大 → **只检查包含当前编辑 span 的滑窗；远处密集簇不得拦住无关位置的编辑，本地密集仍拦；span 长于窗口时退化为相交窗口（C）** |
+| 双语 SRT 行预算 | en2+zh2 截显仅保留前 1 行 → **合并全部 zh 行为一行（禁止丢弃任何行），允许超 `split.zh_max_chars_per_line`，打印合并提示并计 `zh_merged_over_budget`；内容完整 > 字数预算（A/§10）** |
+| Stage 4 中间文案 | 无条件声称 en.srt 已由 split 产出 → **按 `en_path.exists()` 条件输出；缺失时打印警告，最终退出码仍由磁盘事实汇总（E1）** |
+| mapping --force 清空 sentence_id | 静默重建 annotations.json → **执行前显著警告：--force 会清空全部 sentence_id，执行后必须重跑 nlp_b / arbitrate / split / translate（E2 footgun）** |

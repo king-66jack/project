@@ -232,6 +232,11 @@ def process_video(
         raise FileNotFoundError(f"找不到 chunk json: {video_alignment_dir}")
 
     annotations_path = video_refine_dir / "annotations.json"
+    if force:
+        print(
+            "警告: mapping --force 将重建 annotations.json 并清空全部 "
+            "sentence_id；执行后必须重跑 nlp_b / arbitrate / split / translate。"
+        )
     if annotations_path.exists() and not force:
         print(f"跳过（产物已存在，--force 可强制重算）: {annotations_path}")
         return {}

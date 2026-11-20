@@ -534,6 +534,15 @@
     "reason": "exact_correction"
   },
   {
+    "op": "delete",
+    "span": [
+      5590,
+      5590
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
     "op": "replace",
     "span": [
       5642,
@@ -564,6 +573,15 @@
     "reason": "exact_correction"
   },
   {
+    "op": "delete",
+    "span": [
+      5758,
+      5758
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
     "op": "replace",
     "span": [
       5807,
@@ -572,6 +590,15 @@
     "text": "Clos networks",
     "source": "glossary",
     "reason": "exact_correction"
+  },
+  {
+    "op": "delete",
+    "span": [
+      5811,
+      5811
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
   },
   {
     "op": "replace",
@@ -594,6 +621,15 @@
     "reason": "exact_correction"
   },
   {
+    "op": "delete",
+    "span": [
+      6073,
+      6073
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
     "op": "replace",
     "span": [
       6084,
@@ -612,6 +648,15 @@
     "text": "Clos networks",
     "source": "glossary",
     "reason": "exact_correction"
+  },
+  {
+    "op": "delete",
+    "span": [
+      6378,
+      6378
+    ],
+    "source": "nlp",
+    "reason": "dup:to"
   },
   {
     "op": "replace",
@@ -634,6 +679,15 @@
     "reason": "exact_correction"
   },
   {
+    "op": "delete",
+    "span": [
+      6733,
+      6733
+    ],
+    "source": "nlp",
+    "reason": "dup:in"
+  },
+  {
     "op": "replace",
     "span": [
       6886,
@@ -642,6 +696,15 @@
     "text": "bisection",
     "source": "glossary",
     "reason": "exact_correction"
+  },
+  {
+    "op": "delete",
+    "span": [
+      6898,
+      6898
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
   },
   {
     "op": "replace",
@@ -662,6 +725,15 @@
     "text": "bisection",
     "source": "glossary",
     "reason": "exact_correction"
+  },
+  {
+    "op": "delete",
+    "span": [
+      7098,
+      7098
+    ],
+    "source": "nlp",
+    "reason": "dup:to"
   },
   {
     "op": "replace",
@@ -702,6 +774,42 @@
     "text": "Clos topology",
     "source": "glossary",
     "reason": "exact_correction"
+  },
+  {
+    "op": "delete",
+    "span": [
+      8743,
+      8743
+    ],
+    "source": "nlp",
+    "reason": "dup:in"
+  },
+  {
+    "op": "delete",
+    "span": [
+      8968,
+      8968
+    ],
+    "source": "nlp",
+    "reason": "dup:to"
+  },
+  {
+    "op": "delete",
+    "span": [
+      9215,
+      9215
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
+  },
+  {
+    "op": "delete",
+    "span": [
+      9488,
+      9488
+    ],
+    "source": "nlp",
+    "reason": "dup:the"
   },
   {
     "op": "replace",

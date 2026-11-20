@@ -46,16 +46,24 @@ def test_timestamps_and_index_identical_to_en_srt(tmp_path):
         assert bi_block[2:len(en_block)] == en_block[2:]  # 英文行原文在前
 
 
-def test_total_lines_capped_at_three(tmp_path, capsys):
-    """en 2 行 + zh 2 行 -> zh 只显示 1 行（总行数 <=3）并打印超限警告。"""
+def test_en2_zh2_merged_without_truncation(tmp_path, capsys):
+    """en 2 行 + zh 2 行 -> 合并为 1 行，中文内容完整无损，不截显。"""
     path = tmp_path / "bilingual.srt"
-    write_bilingual_srt(_cues(), {0: "甲", 1: "第一行\n第二行"}, path)
+    stats = write_bilingual_srt(
+        _cues(),
+        {0: "甲", 1: "第一行中文内容必须完整保留\n第二行中文内容也不能丢失"},
+        path,
+    )
     blocks = _entries(path)
     assert blocks[1] == [
         "2", "00:00:03,000 --> 00:00:07,000",
-        "the router forwards", "each packet", "第一行"]
+        "the router forwards", "each packet",
+        "第一行中文内容必须完整保留第二行中文内容也不能丢失"]
+    assert len(blocks[1][2:]) == 3  # 2 行英文 + 1 行合并中文（不含序号/时间轴）
     out = capsys.readouterr().out
-    assert "超预算" in out and "cue 1" in out
+    assert "仅显示前" not in out
+    assert "合并" in out and "内容完整优先" in out
+    assert stats["zh_merged_over_budget"] == 1
 
 
 def test_missing_zh_warns_and_keeps_index(tmp_path, capsys):

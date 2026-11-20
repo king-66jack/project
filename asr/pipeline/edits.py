@@ -10,6 +10,7 @@
 
 import bisect
 import json
+import string
 from pathlib import Path
 
 from rapidfuzz.distance import Levenshtein
@@ -21,6 +22,30 @@ from pipeline.schema import DisplayUnit, Edit, Word
 def normalize_text(s: str) -> str:
     """casefold 后仅保留字母与数字。"""
     return "".join(ch for ch in s.casefold() if ch.isalnum())
+
+
+def literal_key(text: str) -> str:
+    """保留词内连字符/大小写折叠的 literal 键（仅去词首尾标点）。
+
+    normalize_text 会抹掉连字符，DCTCP 与 DC-TCP 归一后同形；术语匹配
+    需要原文 literal 优先消歧。nlp_a 纠错与 translate 注入共用本函数，
+    禁止两处各写一份。
+    """
+    parts = [token.strip(string.punctuation).casefold()
+             for token in str(text).split()]
+    return " ".join(part for part in parts if part)
+
+
+def literal_priority(candidates: list[dict], raw_text: str) -> list[dict]:
+    """候选 surface 的 literal 优先消歧（nlp_a / translate 共用）。
+
+    原文 literal 与候选 literal 完全相等时只保留命中候选；没有 literal
+    命中才回退原候选集。DCTCP / DC-TCP 归一后同形但 literal 不同，
+    各自 literal 命中自身，禁止互相替换。
+    """
+    raw = literal_key(raw_text)
+    hits = [item for item in candidates if item.get("literal") == raw]
+    return hits if hits else list(candidates)
 
 
 # ---------------------------------------------------------------------------
@@ -81,19 +106,34 @@ def _delete_word_allowed(norm_texts: list[str], k: int,
     return False
 
 
-def _max_window_edited_ratio(edited_indices: list[int], n: int, window: int) -> float:
-    """任意有效滑窗内被编辑词的最大占比。
+def _max_window_edited_ratio(
+    edited_indices: list[int], n: int, window: int, span: tuple[int, int],
+) -> float:
+    """当前编辑 span 附近有效滑窗内被编辑词的最大占比。
 
-    有效窗口 w = min(window, N)：N >= window 时为恰好 window 长的滑窗
-    （起点 0..n-window）；N < window 时整条词流视为一个窗口，短词流同样受保护。
-    N=0 或无编辑词时返回 0.0（无门）。
+    只检查包含当前编辑 span 的滑窗，不扫描全片无关窗口：远处密集簇
+    不得拦住无关位置的编辑。有效窗口 w = min(window, N)；N < window
+    时整条词流视为一个窗口，短词流同样受保护。
+
+    span 长于有效窗口时，单个窗口无法完整包含 span，退化为检查与
+    span 相交的窗口（仍只看局部）。N=0 或无编辑词时返回 0.0（无门）。
     """
     if window <= 0 or n <= 0 or not edited_indices:
         return 0.0
     size = min(window, n)
+    i, j = span
+    # 包含整个 span 的窗口起点范围：start <= i 且 start+size-1 >= j。
+    first = max(0, j - size + 1)
+    last = min(i, n - size)
+    if first > last:
+        # span 长于窗口：改为与 span 相交的窗口。
+        first = max(0, i - size + 1)
+        last = min(j, n - size)
+        if first > last:
+            return 0.0
     merged = sorted(set(edited_indices))
     best = 0
-    for start in range(0, n - size + 1):
+    for start in range(first, last + 1):
         count = (
             bisect.bisect_right(merged, start + size - 1)
             - bisect.bisect_left(merged, start)
@@ -108,9 +148,10 @@ def validate_edits(edits, words, *, tier_a_spans=frozenset(), config=None):
 
     校验门顺序：越界 -> 不重叠（按 span 起点排序，与已接受 span 重叠者拒）
     -> 相似度（仅 replace；tier_a_spans 中的 span 豁免）
-    -> delete 白名单 -> 密度（有效滑窗 w = min(density_window, N) 内
-    被编辑词占比 <= max_density；reason=exact_correction 的人工审定
-    精确纠错豁免密度门，其余门照常）。
+    -> delete 白名单 -> 密度（仅检查包含当前编辑 span 的有效滑窗
+    w = min(density_window, N)，不扫描全片无关窗口；普通编辑词占比
+    <= max_density；reason=exact_correction 的人工审定精确纠错豁免
+    密度门且不计入分子，其余门照常）。
 
     tier_a_spans: 豁免相似度检查的 span 集合（仅 Tier A 术语，§7.2）。
     config: 缺省读 config.yaml；测试可注入同构 dict。
@@ -149,7 +190,8 @@ def validate_edits(edits, words, *, tier_a_spans=frozenset(), config=None):
 
     accepted: list[Edit] = []
     accepted_spans: list[tuple[int, int]] = []
-    accepted_indices: list[int] = []
+    # 密度分子只收普通编辑；curated exact_correction 虽 accepted 但不入。
+    density_indices: list[int] = []
 
     for edit in candidates:
         i, j = edit.span
@@ -195,14 +237,17 @@ def validate_edits(edits, words, *, tier_a_spans=frozenset(), config=None):
                     "也不是 dedup_whitelist 内的相邻重复词"))
                 continue
 
-        # 门 5：密度（含本 span 后，任意有效滑窗 w = min(density_window, N)
-        # 内被编辑词占比 <= max_density；N=0 时无门）。
-        # A3：人工审定的 exact_correction 是零风险精确串替换，豁免密度门；
-        # 其余 reason（含模糊/LLM 改写）仍照常受密度约束。
+        # 门 5：密度（含本 span 后，仅检查包含当前 span 的有效滑窗
+        # w = min(density_window, N) 内普通编辑词占比 <= max_density；
+        # N=0 时无门）。远处密集簇不扫描，不得拦住无关位置的编辑。
+        # A3/D：人工审定的 exact_correction 是零风险精确串替换，豁免
+        # 密度门且不计入密度分子；其余 reason（含模糊/LLM 改写）仍照常
+        # 受密度约束。
         if edit.reason != "exact_correction":
-            edited = accepted_indices + list(range(i, j + 1))
+            edited = density_indices + list(range(i, j + 1))
             effective_window = min(density_window, n)
-            if _max_window_edited_ratio(edited, n, effective_window) > max_density:
+            if _max_window_edited_ratio(
+                    edited, n, effective_window, (i, j)) > max_density:
                 rejected.append(_rejected_payload(
                     edit,
                     f"density: 有效滑窗 {effective_window} 词内被编辑词占比超过 {max_density}"))
@@ -210,8 +255,9 @@ def validate_edits(edits, words, *, tier_a_spans=frozenset(), config=None):
 
         accepted.append(edit)
         accepted_spans.append((i, j))
-        for k in range(i, j + 1):
-            bisect.insort(accepted_indices, k)
+        if edit.reason != "exact_correction":
+            for k in range(i, j + 1):
+                bisect.insort(density_indices, k)
 
     return accepted, rejected
 

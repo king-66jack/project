@@ -10,6 +10,7 @@ import json
 import pytest
 
 from pipeline.edits import (
+    _max_window_edited_ratio,
     apply_edits,
     normalize_text,
     validate_edits,
@@ -246,6 +247,14 @@ def test_density_gate_rejects_clustered_edits():
     assert rejected[0]["span"] == [5, 5]
 
 
+def test_density_gate_local_window_ignores_remote_cluster():
+    """C：只看包含当前 span 的窗口；远处密集簇不拦住无关编辑。"""
+    edited = list(range(6)) + [99]
+    assert _max_window_edited_ratio(edited, 100, 50, (99, 99)) == 1 / 50
+    # 本地密集仍应拦：span 0 的窗口覆盖 0-5。
+    assert _max_window_edited_ratio(edited, 100, 50, (0, 0)) == 6 / 50
+
+
 def test_density_gate_short_stream_rejects_dense_edits():
     # Part 0 修正：有效窗口 w = min(density_window, N)，
     # 短词流（N=30 < density_window=50）同样受密度门保护。
@@ -278,10 +287,11 @@ def test_density_gate_short_stream_allows_sparse_edits():
     assert [e.span for e in accepted] == [(5, 5), (20, 20)]
 
 
-def test_exact_correction_exempt_from_density_but_fuzzy_not():
-    """A3：同句 3 处 exact_correction 全过；普通/模糊 edit 仍受密度门。"""
-    texts = ["close", "networks"] * 3 + [f"tok{k:02d}" for k in range(24)]
-    words = make_words(texts)
+def test_exact_corrections_excluded_from_density_numerator():
+    """D：同句 3 处 exact_correction 后，邻近重复词删除仍应通过。"""
+    texts = ["close", "networks"] * 3 + ["the", "the"] + [
+        f"tok{k:02d}" for k in range(22)]
+    words = make_words(texts)  # N=30
     exact = [
         edit_replace(0, 1, "Clos networks", reason="exact_correction",
                      source="glossary"),
@@ -290,15 +300,13 @@ def test_exact_correction_exempt_from_density_but_fuzzy_not():
         edit_replace(4, 5, "Clos networks", reason="exact_correction",
                      source="glossary"),
     ]
-    fuzzy = edit_replace(6, 6, "tok00x", reason="fuzzy", source="glossary")
+    duplicate = edit_delete(7, 7, reason="dup:the")
     accepted, rejected = validate_edits(
-        [*exact, fuzzy], words,
+        [*exact, duplicate], words,
         tier_a_spans={tuple(e.span) for e in exact})
 
-    assert [e.span for e in accepted] == [(0, 1), (2, 3), (4, 5)]
-    assert len(rejected) == 1
-    assert rejected[0]["span"] == [6, 6]
-    assert rejected[0]["reject_reason"].startswith("density")
+    assert rejected == []
+    assert [e.span for e in accepted] == [(0, 1), (2, 3), (4, 5), (7, 7)]
 
 
 # ---------------------------------------------------------------------------

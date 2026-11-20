@@ -11,7 +11,8 @@ ollama_client 结构化调用，产出最终双语产物：
   {payload, raw_output, parsed, violations, retries, applied}；
   缓存命中块不重写审计文件（保留首跑记录）；
 - refine/<video>/translate/metrics.json + 控制台摘要（块数/调用数/
-  重试数/术语命中率/压缩重试率/超限率/漏译数/unresolved 数/耗时）；
+  重试数/术语命中率/压缩重试率/超限率/漏译数/unresolved 数/
+  双语 SRT 合并超字数/耗时）；
 - refine/<video>/translate/spotcheck.json：均匀抽 translate.spotcheck_size
   条（en_lines + zh_lines + 命中术语）供人工抽检；
 - resource/subtitle/<video>.srt 双语 SRT（srt.write_bilingual_srt）。
@@ -431,6 +432,8 @@ def process_video(
     unresolved_list = sorted(unresolved)
     missing_list = sorted(missing)
     term_ok = len(term_cues - term_bad)
+    # A：双语 SRT 行预算超限时合并 zh 行（不丢内容），计数入 metrics。
+    srt_stats = write_bilingual_srt(cues, cache, bilingual_path, cfg=cfg)
     metrics = {
         "video": video,
         "run_id": time.strftime("%Y%m%dT%H%M%S", time.localtime()),
@@ -447,6 +450,7 @@ def process_video(
         "unresolved_cues": len(unresolved_list),
         "unresolved_list": unresolved_list,
         "missing_cues": len(missing_list),
+        "zh_merged_over_budget": srt_stats["zh_merged_over_budget"],
         "term_cues": len(term_cues),
         "term_ok_cues": term_ok,
         "term_hit_rate": round(term_ok / len(term_cues), 4) if term_cues else 1.0,
@@ -473,7 +477,6 @@ def process_video(
     if unresolved_list:
         print(f"[translate] unresolved cue 清单: {unresolved_list}")
 
-    write_bilingual_srt(cues, cache, bilingual_path)
     en_hash_after = _sha256(en_srt_path)
     if en_hash_before is None:
         print(f"警告: en.srt 不存在，跳过 R3 哈希比对: {en_srt_path}")
@@ -534,7 +537,7 @@ def write_bilingual_srt_for_video(
         cues = [Cue.from_dict(item) for item in json.load(f)]
     cache = _read_cache(cache_path)
     bilingual_path = base_subtitle / f"{video}.srt"
-    write_bilingual_srt(cues, cache, bilingual_path)
+    write_bilingual_srt(cues, cache, bilingual_path, cfg=cfg)
     return bilingual_path
 
 

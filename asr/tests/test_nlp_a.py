@@ -351,6 +351,25 @@ def test_build_glossary_edits_empty_table_returns_empty():
     assert build_glossary_edits(words, annotations, {"terms": []}, CFG) == []
 
 
+def test_literal_disambiguation_prevents_dctcp_dc_tcp_cross_replace():
+    """B：DCTCP 与 DC-TCP 归一后同形，但 literal 不同不得互相替换。"""
+    glossary = {"terms": [
+        {"term": "DC-TCP", "aliases": [], "type": "term", "tier": "A",
+         "policy": "keep", "zh": "DC-TCP", "source": "test"},
+        {"term": "DCTCP", "aliases": [], "type": "term", "tier": "A",
+         "policy": "keep", "zh": "DCTCP", "source": "test"},
+    ]}
+    # 原文已各自命中自身 literal：不产生任何 replace。
+    assert build_glossary_edits(
+        make_words(["DCTCP", "DC-TCP"]), [], glossary, CFG) == []
+
+    # 小写原文也只恢复到自己 literal 的规范拼写，不跨术语互换。
+    edits = build_glossary_edits(
+        make_words(["dctcp", "dc-tcp"]), [], glossary, CFG)
+    assert [(e.span, e.text) for e in edits] == [
+        ((0, 0), "DCTCP"), ((1, 1), "DC-TCP")]
+
+
 def _write_glossary_files(tmp_path):
     """写 courses.yaml + 合法 glossary.json（含一个 Tier A 多词纠错术语）。"""
     courses = tmp_path / "courses.yaml"

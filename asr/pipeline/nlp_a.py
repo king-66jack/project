@@ -117,7 +117,13 @@ from pipeline.config import (
     SCRIPT_DIR,
     load_config,
 )
-from pipeline.edits import normalize_text, validate_edits, write_rejected
+from pipeline.edits import (
+    literal_key,
+    literal_priority,
+    normalize_text,
+    validate_edits,
+    write_rejected,
+)
 from pipeline.metrics import write_metrics
 from pipeline.schema import Annotation, Edit, Word
 
@@ -274,6 +280,8 @@ def _glossary_surfaces(
     且 <= abbr_max）。
     同一 joined 且同一 literal 串出现在多个术语时保留 glossary 顺序首个；
     joined 相同但 literal 不同（如 DCTCP / DC-TCP）各保留一条 surface。
+    literal 字段由 pipeline.edits.literal_key 生成，供 nlp_a 纠错与
+    translate 注入共用同一消歧键。
 
     整个术语跳过匹配（Part 0 降噪规则 c）：canonical term 词数 >
     max_term_words（超长 fuzzy 窗口纯噪声）或 term 以 "?" 结尾（章节扫描
@@ -298,10 +306,11 @@ def _glossary_surfaces(
             joined = " ".join(words)
             # normalize_text 会抹掉连字符；literal 保留原词形，确保
             # DCTCP 与 DC-TCP 这类同形缩写各自保留一条 surface。
-            literal_key = (joined, folded.casefold())
-            if literal_key in seen:
+            literal = literal_key(folded)
+            dedupe_key = (joined, literal)
+            if dedupe_key in seen:
                 continue
-            seen.add(literal_key)
+            seen.add(dedupe_key)
             compact = joined.replace(" ", "")
             groups.setdefault(len(words), []).append({
                 "term": name,
@@ -311,6 +320,7 @@ def _glossary_surfaces(
                 or term.get("type") == "acronym",
                 "string": folded,
                 "joined": joined,
+                "literal": literal,
                 "morph": _morph_key(joined),
                 "compact_len": len(compact),
                 "compact": compact,
@@ -406,7 +416,10 @@ def scan_glossary(
             win_compact = win_joined.replace(" ", "")
             win_morph = _morph_key(win_joined)
             raw = " ".join(window)
-            for surface in surfaces:
+            # literal 优先：normalize_text 抹掉连字符后 DCTCP 与 DC-TCP
+            # 同形；与 translate 注入共用 literal_priority，禁止互相替换。
+            candidates = literal_priority(surfaces, raw)
+            for surface in candidates:
                 if win_joined == surface["joined"]:
                     # 精确 casefold 相等（含纯大小写差异）：默认 matched-
                     # no-op；全大写缩写 surface 恢复规范大写（Part 0）。
