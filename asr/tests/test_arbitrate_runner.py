@@ -372,6 +372,25 @@ def test_retry_exhaustion_llm_failed(tmp_path, monkeypatch):
     assert record["raw_output"] is None and record["parsed"] is None
 
 
+def test_json_decode_error_keeps_raw_output_and_position(tmp_path, monkeypatch):
+    """C1：JSON 解析失败也必须落盘 raw_output + 错误位置 + 尝试次数。"""
+    make_env(tmp_path, texts=TEXTS_A, sids=SIDS_A,
+             flags=[glossary_flag((2, 2), "conestion", "congestion")])
+
+    def responder(payload, calls):
+        return '{"verdict": "accept"'  # 缺右括号
+
+    install_llm(monkeypatch, responder)
+    summary = run(tmp_path)
+    assert summary["status_counts"] == {"llm_failed": 1}
+    record = read_json(task_paths(tmp_path, "glossary_ambiguous")[0])
+    assert record["raw_output"] == '{"verdict": "accept"'
+    assert record["raw_output_unavailable_reason"] is None
+    assert record["error_detail"]["attempts"] == CFG["llm"]["max_retries"] + 1
+    assert record["error_detail"]["position"]["pos"] > 0
+    assert "json_decode_error" in record["error_detail"]["error"]
+
+
 def test_resume_skip_and_force(tmp_path, monkeypatch):
     make_env(tmp_path, texts=TEXTS_A, sids=SIDS_A,
              flags=[glossary_flag((2, 2), "conestion", "congestion")])

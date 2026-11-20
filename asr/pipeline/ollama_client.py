@@ -145,6 +145,9 @@ class OllamaClient:
             "num_predict": predict,
         }
         last_error = ""
+        last_raw = None
+        last_position = None
+        attempts = 0
         for attempt in range(self.max_retries + 1):
             if attempt > 0:
                 self.retries += 1
@@ -152,6 +155,7 @@ class OllamaClient:
                       f"{last_error}")
             timeout = self.timeout_first if self.calls == 0 else self.timeout_normal
             self.calls += 1
+            attempts += 1
             try:
                 text = _generate(
                     base_url=self.base_url, model=self.model, prompt=prompt,
@@ -160,17 +164,26 @@ class OllamaClient:
             except httpx.HTTPError as exc:
                 last_error = f"http_error: {exc}"
                 continue
+            last_raw = text
             try:
                 obj = json.loads(text)
             except json.JSONDecodeError as exc:
                 last_error = f"json_decode_error: {exc}"
+                last_position = {
+                    "pos": exc.pos, "line": exc.lineno, "column": exc.colno}
                 continue
             if not isinstance(obj, dict):
                 last_error = f"response_not_object: {type(obj).__name__}"
+                last_position = None
                 continue
             return obj, text
-        raise OllamaError(
+        err = OllamaError(
             f"Ollama 调用失败（{self.max_retries + 1} 次尝试后放弃）: {last_error}")
+        err.raw_output = last_raw
+        err.attempts = attempts
+        err.error_position = last_position
+        err.last_error = last_error
+        raise err
 
     def unload(self) -> None:
         """显式卸载（§11；失败仅警告，不影响产物）。"""

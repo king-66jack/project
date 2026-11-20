@@ -262,6 +262,8 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 
 `glossary_ambiguous` → `unmapped_region` → 边界三类。**最多 2 轮**，残余写 `unresolved.json`。覆写后做确定性 `sentence_id` 全局重编号。
 
+**超长边界 flag 细分（B）**：`build_task` 运行时调用 `assert_budget`；`long_run_on` span 词数 > `llm.max_flag_words`（默认 120）或 prompt 估算 > `llm.max_prompt_tokens` 时，按合法候选位（等级 1–2 优先）切分为多个子窗，逐窗仲裁并合并 `sentence_ends`；无合法候选位则按词边界等分 + 警告。计入 `llm/metrics.json` 的 `flag_subdivided` / `subwindow_total`。
+
 ## 9. 切分与显示约束
 
 ### 9.1 参数基线（运行时读 config.yaml）
@@ -315,8 +317,8 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 2. < 1.0s → 向后延展，受 `min(下条 start − min_gap, start + max_duration)` 封顶；仍不足则与相邻**同句** cue 合并；
 3. **上限收敛（A2）**：时长 > 6.0s 时，`end = min(start + max_duration, 下条 start − min_gap)` 且不早于 `start + min_duration`；保持 cue 单调不重叠，计入 `duration_clamped_cues`。该步在 CPS 延展**之前**，使超长 cue 收敛后仍会被 CPS 复核；
 4. CPS 达标：连续词区的字符/时长为语音固有属性，切点选择无法改变；英文/中文 CPS 通过本阶段终点静音延展达成（封顶 下条 start − min_gap 与 start + max_duration）。无可延展空间时 CPS 超限保留 + 警告并计入 `cps_over_cues`，属已知限制；
-5. 上限复核：A2 收敛后仍 > max_duration 属异常数据，打印警告并由 `overlong_cues` 暴露；
-6. 尾部静音延展 `tail_pad ≤ 0.3s`，且最终时长 ≤ max_duration、不越过下条 `start − min_gap`。
+5. 尾部静音延展 `tail_pad ≤ 0.3s`，且最终时长 ≤ max_duration、不越过下条 `start − min_gap`；
+6. 上限复核：**在 tail_pad 之后**执行；A2 收敛后仍 > max_duration 属异常数据，打印警告并由 `overlong_cues` 暴露；浮点 ULP 容差与规整/指标复核同式使用 `1e-9`（避免 `start + max_duration` 的 6.000000000000001 被误判）。
 
 ### 9.5 渲染规则
 
@@ -337,11 +339,15 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 
 输出 schema：`{"translations": [{"cue_id": 128, "zh": "..."}]}`
 
-**校验门**：cue_id 集合精确匹配 → 行数（`en_lines + zh_lines ≤ 3`，逐 cue 动态预算：英文 2 行则中文只许 1 行）→ 中文 CPS ≤ 8 → 术语命中检查 → 语言纯度（警告级）。
+**校验门**：cue_id 集合精确匹配（重复 cue_id 整块 error）→ **content_valid（A1，error）**：占位词/诊断串/无 CJK（keep 术语整串除外）拒绝 → 行数（`en_lines + zh_lines ≤ 3`，逐 cue 动态预算：英文 2 行则中文只许 1 行）→ 中文 CPS ≤ 8 → 术语命中检查 → 语言纯度（警告级）。
 
-**压缩阶梯（禁止回退重切、禁止硬截断）**：压缩重试 ≤ 2 → 仍超且总行数允许 → 中文折 2 行 → 仍超 → 标 `unresolved` + 照常输出 + 警告。
+**压缩阶梯（禁止回退重切、禁止硬截断）**：压缩重试 ≤ 2 → 仍超且总行数允许 → 中文折 2 行 → 仍超 → 标 `unresolved` + 有效译文照常输出 + 警告。
 
-**缺译定向补救（A4）**：主块阶梯走完仍完全缺某个 cue_id 时，对该 cue 发单 cue 定向调用（同 §11 参数、同 schema、重试 ≤ 2）；成功写缓存，仍失败才缓存空串并计 `missing_cues` / `unresolved`。OllamaError 块不做定向追加调用。
+**无效译文（A2/A3）**：content_valid / 重复 cue_id 的译文不得进入 `translation.json` 与 SRT；走 A4 单 cue 定向补译，仍无效则缓存空串、SRT 仅英文 + 警告。`missing_cues` 口径统一为 `invalid_cues = missing_empty ∪ invalid_content`，metrics 同时保留 `missing_empty` / `invalid_content` 分项。
+
+**缺译定向补救（A4）**：主块阶梯后仍缺某个 cue_id 或该 cue 被 content_valid 判无效时，对该 cue 发单 cue 定向调用（同 §11 参数、同 schema、重试 ≤ 2）；成功写缓存，仍失败才缓存空串并计 `invalid_cues` / `unresolved`。OllamaError 块不做定向追加调用。
+
+**句组细分（B3）**：单句组自身超过 `translate.block_max_cues` / `block_max_words` 时按 cue 边界预拆为多个子块（打破句组原子，退化例外），打印警告并计 `sentence_group_split`；子块间沿用前子块尾双语锚。
 
 ## 11. 运行时资源契约
 
@@ -358,6 +364,8 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 
 **显存预算**：Q4 权重 ≈ 2.5GB + 4096 KV ≈ 0.6GB ≈ 3.1GB（8GB 卡内安全）。
 **禁止 32k 上下文**（KV ≈ 4.5GB，会与 ASR 争抢导致 OOM 或静默 CPU offload）。
+
+**失败审计（C）**：`llm_failed` 任务必须保留 `payload` + `raw_output`（无原文时写 `null` + `raw_output_unavailable_reason`）+ `error_detail`（错误位置/尝试次数）；翻译块 `status=error` 的审计同样保留 `raw_output` 字段与不可用原因。
 
 ## 12. 依赖与工程纪律
 
@@ -434,3 +442,9 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | 双语 SRT 行预算 | en2+zh2 截显仅保留前 1 行 → **合并全部 zh 行为一行（禁止丢弃任何行），允许超 `split.zh_max_chars_per_line`，打印合并提示并计 `zh_merged_over_budget`；内容完整 > 字数预算（A/§10）** |
 | Stage 4 中间文案 | 无条件声称 en.srt 已由 split 产出 → **按 `en_path.exists()` 条件输出；缺失时打印警告，最终退出码仍由磁盘事实汇总（E1）** |
 | mapping --force 清空 sentence_id | 静默重建 annotations.json → **执行前显著警告：--force 会清空全部 sentence_id，执行后必须重跑 nlp_b / arbitrate / split / translate（E2 footgun）** |
+| 译文内容有效性 | 非空串即视为有效 → **新增 error 级 `content_valid`：占位词整串、诊断串、无 CJK（keep 术语整串除外）拒绝；重复 cue_id 整块 error；无效译文不得进入 translation.json/SRT，走 A4 定向补译，仍失败缓存空串（A1/A2/A3）** |
+| 缺译指标口径 | `missing_cues` 仅查空串 → **统一为 `invalid_cues = missing_empty ∪ invalid_content`；metrics 保留 `missing_empty` / `invalid_content` 分项，SRT 无效 cue 仅英文 + 警告（A3）** |
+| 边界 payload 运行时门 | `assert_budget` 仅存在于测试 → **`build_task` 运行时调用；`llm.max_flag_words`（默认 120）或 prompt 超预算时按合法候选位细分 long_run_on，逐窗合并 sentence_ends，计 `flag_subdivided` / `subwindow_total`，无候选位等分 + 警告（B1/B2）** |
+| 翻译句组原子退化 | 单句组超限仍整组独占超预算 → **按 cue 边界预拆子块，破原子作为退化例外，计 `sentence_group_split` + 警告；子块沿用前块尾双语锚（B3）** |
+| LLM 失败审计 | llm_failed 的 raw_output 丢弃 → **异常路径先写 `raw_output`（无则 null + `raw_output_unavailable_reason`）+ `error_detail`（错误位置/尝试次数）；翻译 error 块同样保留 raw_output 字段（C1/C2）** |
+| split tail_pad 与上限复核顺序 | 上限复核在 tail_pad 前，浮点 ULP 误计超长 → **tail_pad 后再复核；规整/指标统一 `1e-9` ULP 容差，lecture21 cue 2 的 6.000000000000001s 不再计 overlong（D1/D2）** |

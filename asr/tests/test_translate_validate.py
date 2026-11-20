@@ -127,6 +127,51 @@ def test_duplicate_cue_id_rejects_block():
 
 
 # ---------------------------------------------------------------------------
+# A1：content_valid（垃圾译文 error 门）
+# ---------------------------------------------------------------------------
+
+
+def test_content_valid_placeholder_rejected():
+    block = _block([_cue(0, ["hello world"])])
+    ok, violations = validate_response(block, _resp((0, "缺失")), CFG)
+    assert not ok
+    assert _checks(violations) == ["content_valid"]
+    assert "占位词" in violations[0]["reason"]
+
+
+def test_content_valid_diagnostic_patterns_rejected():
+    block = _block([_cue(0, ["hello world"])])
+    for text in ("16字/1.52s=10.5字/秒", "第1行25字", "25字>22"):
+        ok, violations = validate_response(block, _resp((0, text)), CFG)
+        assert not ok, text
+        assert _checks(violations) == ["content_valid"], text
+
+
+def test_content_valid_requires_cjk_unless_keep_term():
+    block = _block([_cue(0, ["hello world"])])
+    ok, violations = validate_response(block, _resp((0, "OK")), CFG)
+    assert not ok
+    assert _checks(violations) == ["content_valid"]
+
+    keep_block = _block(
+        [_cue(0, ["BGP"])], terms_by_cue={
+            0: [{"term": "BGP", "zh": "BGP", "policy": "keep"}]})
+    ok, violations = validate_response(keep_block, _resp((0, "BGP")), CFG)
+    assert ok and violations == []
+
+
+def test_duplicate_cue_id_is_error_gate():
+    cues = [_cue(0, ["a"]), _cue(1, ["b"])]
+    resp = {"translations": [{"cue_id": 0, "zh": "甲"},
+                             {"cue_id": 0, "zh": "甲二"},
+                             {"cue_id": 1, "zh": "乙"}]}
+    ok, violations = validate_response(_block(cues), resp, CFG)
+    assert not ok
+    assert _checks(violations) == ["cue_id_set"]
+    assert "重复" in violations[0]["reason"]
+
+
+# ---------------------------------------------------------------------------
 # 门 2：行数与每行字数预算
 # ---------------------------------------------------------------------------
 

@@ -653,21 +653,25 @@ def regularize(cues: list[dict], cfg: dict) -> tuple[list[dict], dict]:
                 f"en_cps_max 且无可延展空间，保留: 句{cue['sentence_id']} {cue['en_lines']!r}"
             )
 
-    # ---- (6) 时长 > max_duration 复核：A2 收敛后应不再出现，出现即警告 ----
-    for cue in cues:
-        if cue["end"] - cue["start"] > max_duration:
-            print(
-                f"警告: cue 时长 {cue['end'] - cue['start']:.3f}s > max_duration"
-                f"（异常数据，计入超长指标）: 句{cue['sentence_id']} {cue['en_lines']!r}"
-            )
-
     # ---- (7) 尾部静音延展 tail_pad：不越过下一 cue start − min_gap，仍 ≤ max_duration ----
+    # 先做尾部延展，再做 (6) 上限复核：延展封顶值为二进制的
+    # start + max_duration，可能比 max_duration 多 1 ULP；若复核放在延展前
+    # 会漏掉这一状态（lecture21 cue 2 即此路径）。
     for i, cue in enumerate(cues):
         cap = (
             cues[i + 1]["start"] - min_gap if i + 1 < len(cues) else float("inf")
         )
         limit = min(cap, cue["start"] + max_duration)
         cue["end"] = max(cue["end"], min(cue["end"] + tail_pad, limit))
+
+    # ---- (6) 时长 > max_duration 复核：放在 tail_pad 之后；ULP 容差与
+    # 上限收敛/指标复核同式（1e-9），避免 6.000000000000001 被当超长 ----
+    for cue in cues:
+        if cue["end"] - cue["start"] > max_duration + 1e-9:
+            print(
+                f"警告: cue 时长 {cue['end'] - cue['start']:.3f}s > max_duration"
+                f"（异常数据，计入超长指标）: 句{cue['sentence_id']} {cue['en_lines']!r}"
+            )
 
     counters["wrap_overflow_count"] = sum(cue["overflow"] for cue in cues)
     return cues, counters

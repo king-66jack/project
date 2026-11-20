@@ -88,6 +88,7 @@ llm:
   max_retries: 2
   max_passes: 2
   max_prompt_tokens: 2400    # prompt 预算 guard（Part 0：= num_ctx 4096 − num_predict_translate 1500 再留余量；M11/M12 块缩块用，§13）
+  max_flag_words: 120        # 超长边界 flag 运行时细分上限（B2；超出按合法候选位切子窗，§8/§13）
   punct_whitelist: [".", ",", "?", "!", ";", ":"]
 
 translate:

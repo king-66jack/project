@@ -10,6 +10,8 @@ zh 内以 "\\n" 分行。返回 (ok, violations)：
 
 校验门（§10 + M11 修订单，§9.1 数值均出自 config，R9）：
 1. cue_id 集合与块精确一致：漏/多/重 -> error（整块拒）；
+1b. content_valid（A1，error）：占位词整串 / 诊断串 / 无 CJK
+    （全 ASCII 仅 keep 术语整串例外）拒绝；
 2. 逐 cue 行数预算：en_lines + zh_lines <= split.total_max_lines(3)；
    en 2 行 -> zh 恰 1 行；en 1 行 -> zh <= 2 行；zh 每行非空白字符
    <= split.zh_max_chars_per_line(22)；
@@ -39,6 +41,23 @@ _ABBR_MAX = 4
 # 中文数字串（>=3 连续；警告级，"一个/两种" 等 1-2 字组合不误伤，C 修单）
 _ZH_NUM_RUN = re.compile(r"[一二三四五六七八九十百千万零两]{3,}")
 
+# A1a：整串占位词黑名单（strip + casefold 后整串比较）
+_PLACEHOLDER_TEXTS = {
+    "缺失", "未翻译", "待翻译", "无", "暂无",
+    "n/a", "todo", "null", "none", "-",
+}
+# A1b：诊断串模式（出现即拒）
+_DIAG_PATTERNS = (
+    re.compile(r"\d+字\s*/\s*[\d.]+s"),
+    re.compile(r"字/秒"),
+    re.compile(r"第\d+行"),
+    re.compile(r"\d+字\s*[>＞]"),
+)
+# 纯数字 + 单位组合（整串命中才拒，避免误伤正常数字译文）
+_DIAG_FULL = re.compile(
+    r"\d+(?:\.\d+)?\s*(?:字|词|行|字符|秒|s|token|tokens)")
+_CJK_CHAR = re.compile(r"[\u4e00-\u9fff]")
+
 
 def _cfg_value(cfg: dict, section: str, key: str):
     try:
@@ -56,6 +75,32 @@ def _zh_lines(zh: str) -> list[str]:
 def _visible(line: str) -> int:
     """行内非空白字符数（中文字数口径，M11 修订单）。"""
     return len("".join(line.split()))
+
+
+def _content_valid_reason(zh: str, terms: list[dict]) -> str | None:
+    """A1 译文内容有效性检查；返回拒绝原因，None 表示通过。
+
+    - 整串占位词（缺失/未翻译/…）拒绝；
+    - 诊断串（`16字/1.52s`、`字/秒`、`第1行`、`25字>`、纯数字+单位）拒绝；
+    - 必须含至少一个 CJK 字符；全 ASCII 仅允许“keep 术语整串单独成句”。
+    """
+    stripped = str(zh).strip()
+    folded = stripped.casefold()
+    if folded in _PLACEHOLDER_TEXTS:
+        return f"占位词「{stripped}」"
+    for pattern in _DIAG_PATTERNS:
+        if pattern.search(stripped):
+            return f"诊断串「{stripped}」"
+    if _DIAG_FULL.fullmatch(stripped):
+        return f"纯数字单位串「{stripped}」"
+    if not _CJK_CHAR.search(stripped):
+        keep_names = {
+            _squash_ws(str(term.get("term", ""))).casefold()
+            for term in terms if term.get("policy") == "keep"
+        }
+        if _squash_ws(stripped).casefold() not in keep_names:
+            return f"不含 CJK 且不是 keep 术语「{stripped}」"
+    return None
 
 
 def _shape_violations(resp) -> list[dict]:
@@ -158,6 +203,14 @@ def _cue_check_violations(block, by_id: dict[int, str], cfg) -> list[dict]:
         if zh_chars == 0:
             bad.append({"cue_id": cue_id, "check": "zh_empty",
                         "reason": "zh 为空", "level": "error"})
+            continue
+
+        # A1：content_valid（error）——垃圾译文不得进入缓存/SRT
+        invalid_reason = _content_valid_reason(
+            zh, block.terms_by_cue.get(cue_id, []))
+        if invalid_reason is not None:
+            bad.append({"cue_id": cue_id, "check": "content_valid",
+                        "reason": invalid_reason, "level": "error"})
             continue
 
         # 门 2：行数预算（en1 -> <=2 行；en2 -> 恰 1 行；与总行数上限取小）

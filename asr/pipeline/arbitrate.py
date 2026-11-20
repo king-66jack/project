@@ -72,6 +72,7 @@ from pipeline import ollama_client as oc
 from pipeline.config import ALIGNMENT_DIR, REFINE_DIR, SCRIPT_DIR, load_config
 from pipeline.edits import validate_edits
 from pipeline.nlp_a import glossary_tier_a_spans, resolve_glossary
+from pipeline.payload import assert_budget, estimate_tokens
 from pipeline.render import render_units
 from pipeline.schema import Annotation, Edit, Word
 from pipeline.split import is_forbidden_cut, word_cut_grade
@@ -282,6 +283,7 @@ def build_task(
     cfg: dict | None = None,
     templates_dir: Path | None = None,
     atomic_spans=frozenset(),
+    enforce_budget: bool = True,
 ) -> dict:
     """构造单个 flag 的仲裁任务（纯函数，不写文件、不联网）。
 
@@ -400,6 +402,11 @@ def build_task(
     payload_json = json.dumps(
         payload, ensure_ascii=False,
         indent=None if kind == "boundary" else 2)
+    prompt = template.replace("{{payload}}", payload_json)
+    if enforce_budget:
+        assert_budget(
+            prompt, int(_cfg_value(cfg, "llm", "max_prompt_tokens")),
+            f"{kind} prompt")
 
     return {
         "type": flag["type"],
@@ -410,7 +417,7 @@ def build_task(
         "context_after": after,
         "term": term_info,
         "schema": load_schema(KIND_SCHEMA[kind]),
-        "prompt": template.replace("{{payload}}", payload_json),
+        "prompt": prompt,
         "payload": payload,  # M10 审计直接复用（与 prompt 注入内容一致）
     }
 
@@ -904,6 +911,200 @@ def _build_spotcheck(
     return entries
 
 
+def _make_subflag(flag: dict, start: int, end: int) -> dict:
+    """父 flag -> 子窗 flag（保留类型/evidence 并标注子窗范围）。"""
+    parent_s, parent_e = _flag_span(flag)
+    return {
+        **flag,
+        "word_span": [start, end],
+        "evidence": (
+            f"{flag['evidence']}; subdivided [{start},{end}] "
+            f"of parent [{parent_s},{parent_e}]"
+        ),
+    }
+
+
+def _boundary_task_estimate(
+    flag: dict,
+    *, words: list, annotations: list[Annotation], glossary: dict | None,
+    cfg: dict, atomic_spans,
+) -> int:
+    """子窗 prompt 估算（enforce_budget=False，仅用于细分尺寸选择）。"""
+    task = build_task(
+        flag, words, annotations, glossary, cfg=cfg,
+        atomic_spans=atomic_spans, enforce_budget=False)
+    return estimate_tokens(task["prompt"])
+
+
+def _subdivide_long_flag(
+    flag: dict,
+    *,
+    words: list,
+    annotations: list[Annotation],
+    glossary: dict | None,
+    cfg: dict,
+    atomic_spans,
+) -> list[dict]:
+    """B2：超长 long_run_on 按合法候选位细分为 <= max_flag_words 的子窗。
+
+    等级 1–2 候选位优先（_boundary_candidates 已按等级组收窄）；当前窗
+    内无合法候选位时在词边界等分并警告。每个子窗再经 prompt 预算估算，
+    超预算则把步长减半，保证 build_task 运行时 assert_budget 可通过。
+    """
+    s, e = _flag_span(flag)
+    max_words = int(_cfg_value(cfg, "llm", "max_flag_words"))
+    max_tokens = int(_cfg_value(cfg, "llm", "max_prompt_tokens"))
+    candidates = _boundary_candidates(
+        flag, annotations, cfg=cfg, atomic_spans=atomic_spans)
+    spans: list[tuple[int, int]] = []
+    start = s
+    warned_equal = False
+    while start <= e:
+        remain = e - start + 1
+        step = max_words if remain > max_words else remain
+        while step > 1:
+            end = start + step - 1
+            sub = _make_subflag(flag, start, end)
+            try:
+                est = _boundary_task_estimate(
+                    sub, words=words, annotations=annotations,
+                    glossary=glossary, cfg=cfg, atomic_spans=atomic_spans)
+            except ValueError:
+                est = max_tokens + 1
+            if est <= max_tokens:
+                break
+            step = max(1, step // 2)
+        end = start + step - 1
+        legal = [c for c in candidates if start < c <= end]
+        if legal:
+            cut = max(legal)
+        else:
+            cut = end
+            if not warned_equal:
+                print(
+                    "警告: 超长 flag 子窗无合法候选位，按词边界等分切窗: "
+                    f"[{start},{end}]"
+                )
+                warned_equal = True
+        spans.append((start, cut))
+        start = cut + 1
+    return [_make_subflag(flag, a, b) for a, b in spans]
+
+
+def _adjudicate_flag_with_subdivision(
+    flag: dict,
+    *,
+    words: list,
+    annotations: list[Annotation],
+    glossary: dict | None,
+    cfg: dict,
+    client: "oc.OllamaClient",
+    existing_edits: list[Edit],
+    tier_a_spans: frozenset,
+    atomic_spans: set,
+    rejected_records: list[dict],
+    pass_no: int,
+    tasks_dir: Path,
+) -> tuple[dict, int]:
+    """long_run_on 超词数/预算时分窗仲裁；返回 (父记录, 子窗数)。"""
+    s, e = _flag_span(flag)
+    if flag.get("type") != "long_run_on":
+        record = _adjudicate_flag(
+            flag, words=words, annotations=annotations, glossary=glossary,
+            cfg=cfg, client=client, existing_edits=existing_edits,
+            tier_a_spans=tier_a_spans, atomic_spans=atomic_spans,
+            rejected_records=rejected_records, pass_no=pass_no,
+            tasks_dir=tasks_dir)
+        return record, 1
+
+    max_words = int(_cfg_value(cfg, "llm", "max_flag_words"))
+    max_tokens = int(_cfg_value(cfg, "llm", "max_prompt_tokens"))
+    try:
+        est = _boundary_task_estimate(
+            flag, words=words, annotations=annotations, glossary=glossary,
+            cfg=cfg, atomic_spans=atomic_spans)
+    except ValueError:
+        est = max_tokens + 1
+    if e - s + 1 <= max_words and est <= max_tokens:
+        record = _adjudicate_flag(
+            flag, words=words, annotations=annotations, glossary=glossary,
+            cfg=cfg, client=client, existing_edits=existing_edits,
+            tier_a_spans=tier_a_spans, atomic_spans=atomic_spans,
+            rejected_records=rejected_records, pass_no=pass_no,
+            tasks_dir=tasks_dir)
+        return record, 1
+
+    subflags = _subdivide_long_flag(
+        flag, words=words, annotations=annotations, glossary=glossary,
+        cfg=cfg, atomic_spans=atomic_spans)
+    if len(subflags) <= 1:
+        record = _adjudicate_flag(
+            flag, words=words, annotations=annotations, glossary=glossary,
+            cfg=cfg, client=client, existing_edits=existing_edits,
+            tier_a_spans=tier_a_spans, atomic_spans=atomic_spans,
+            rejected_records=rejected_records, pass_no=pass_no,
+            tasks_dir=tasks_dir)
+        return record, 1
+
+    print(
+        f"超长 flag 细分: {flag['type']} [{s},{e}] "
+        f"({e - s + 1} 词) -> {len(subflags)} 子窗"
+    )
+    records = [
+        _adjudicate_flag(
+            sub, words=words, annotations=annotations, glossary=glossary,
+            cfg=cfg, client=client, existing_edits=existing_edits,
+            tier_a_spans=tier_a_spans, atomic_spans=atomic_spans,
+            rejected_records=rejected_records, pass_no=pass_no,
+            tasks_dir=tasks_dir)
+        for sub in subflags
+    ]
+    statuses = [r["status"] for r in records]
+    if "applied" in statuses:
+        status = "applied"
+    elif all(s == "kept" for s in statuses):
+        status = "kept"
+    elif "llm_failed" in statuses:
+        status = "llm_failed"
+    elif any(s in ("gate_rejected", "task_failed", "apply_failed")
+             for s in statuses):
+        status = "gate_rejected"
+    else:
+        status = records[-1]["status"] if records else "kept"
+
+    inserted: list[int] = []
+    removed: list[int] = []
+    region_end = e
+    for r in records:
+        detail = r.get("applied")
+        if isinstance(detail, dict):
+            inserted.extend(detail.get("inserted", []))
+            removed.extend(detail.get("removed", []))
+            if detail.get("region_end") is not None:
+                region_end = max(region_end, int(detail["region_end"]))
+    parent = {
+        "flag_id": _flag_id(flag),
+        "type": flag["type"],
+        "kind": "boundary",
+        "pass": pass_no,
+        "word_span": [s, e],
+        "payload": None,
+        "raw_output": None,
+        "parsed": None,
+        "gate_result": None,
+        "applied": {
+            "subdivided": len(subflags),
+            "windows": [[a, b] for a, b in
+                        (_flag_span(sub) for sub in subflags)],
+            "inserted": sorted(set(inserted)),
+            "removed": sorted(set(removed)),
+            "region_end": region_end,
+        },
+        "status": status,
+    }
+    return parent, len(subflags)
+
+
 def _adjudicate_flag(
     flag: dict,
     *,
@@ -961,6 +1162,17 @@ def _adjudicate_flag(
     try:
         parsed, raw = client.chat_json(task["prompt"], task["schema"])
     except oc.OllamaError as exc:
+        raw = getattr(exc, "raw_output", None)
+        record["raw_output"] = raw
+        record["raw_output_unavailable_reason"] = (
+            None if raw is not None
+            else "Ollama 未返回可解析原始文本；错误位置见 error_detail")
+        record["error_detail"] = {
+            "error": str(exc),
+            "position": getattr(exc, "error_position", None),
+            "attempts": getattr(exc, "attempts", None),
+            "last_error": getattr(exc, "last_error", None),
+        }
         return finish("llm_failed", reason=f"llm_failed: {exc}")
     record["raw_output"] = raw
     record["parsed"] = parsed
@@ -1098,6 +1310,7 @@ def process_video(
             "video": video, "passes": 0, "flag_total": 0, "flag_by_type": {},
             "resolved_total": 0, "resolved_by_type": {}, "status_counts": {},
             "unresolved_total": 0, "edit_accepted": 0, "edit_rejected": 0,
+            "flag_subdivided": 0, "subwindow_total": 0,
             "llm_calls": 0, "llm_retries": 0,
             "sentence_total_before": len({
                 a.sentence_id for a in original if a.sentence_id is not None}),
@@ -1127,6 +1340,8 @@ def process_video(
     rejected_records: list[dict] = []
     state_changed = False
     passes_used = 0
+    flag_subdivided = 0
+    subwindow_total = 0
     # D2：本轮及此前轮仲裁插入的句界起点（word 索引），轮间累积传给
     # nlp_b.build_flags，避免把自造句界当可疑句首反复 flag。
     inserted_sentence_starts: set[int] = set()
@@ -1138,13 +1353,16 @@ def process_video(
             signature = _flag_signature(flag)
             if signature in adjudicated:
                 continue  # 卡片 D：已裁决（含未解决）签名不重复处理
-            record = _adjudicate_flag(
+            record, window_count = _adjudicate_flag_with_subdivision(
                 flag,
                 words=words, annotations=annotations, glossary=glossary,
                 cfg=cfg, client=client, existing_edits=existing_edits,
                 tier_a_spans=tier_a_spans, atomic_spans=atomic_spans,
                 rejected_records=rejected_records, pass_no=pass_no,
                 tasks_dir=tasks_dir)
+            if window_count > 1:
+                flag_subdivided += 1
+                subwindow_total += window_count
             adjudicated[signature] = (flag, record)
             print(f"  [{len(adjudicated)}] {flag['type']} "
                   f"{flag['word_span']} -> {record['status']}")
@@ -1220,6 +1438,8 @@ def process_video(
         "unresolved_total": len(unresolved),
         "edit_accepted": len(llm_edits),
         "edit_rejected": len(rejected_records),
+        "flag_subdivided": flag_subdivided,
+        "subwindow_total": subwindow_total,
         "llm_calls": client.calls,
         "llm_retries": client.retries,
         "sentence_total_before": sentence_total_before,
@@ -1252,6 +1472,7 @@ def process_video(
         f"{k}={v}" for k, v in metrics["status_counts"].items()))
     print(f"  LLM 调用={client.calls} 重试={client.retries} "
           f"轮次={passes_used} 耗时={elapsed:.1f}s")
+    print(f"  超长 flag 细分: {flag_subdivided} 个（子窗 {subwindow_total}）")
     print(f"  句子数: {sentence_total_before} -> {sentence_total_after}")
     print(f"  edit: accepted={len(llm_edits)} rejected={len(rejected_records)}")
     print(f"  产物: {metrics_path} / unresolved.json / spotcheck.json / tasks/")

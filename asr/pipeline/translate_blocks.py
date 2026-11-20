@@ -135,6 +135,26 @@ def _group_word_count(group: list[Cue]) -> int:
     return sum(len(line.split()) for cue in group for line in cue.en_lines)
 
 
+def _split_oversized_group(
+    group: list[Cue], max_cues: int, max_words: int,
+) -> list[list[Cue]]:
+    """按 cue 边界拆分超限句组（B3 退化例外，保持构造序）。"""
+    chunks: list[list[Cue]] = []
+    current: list[Cue] = []
+    for cue in group:
+        if current and (
+            len(current) + 1 > max_cues
+            or _group_word_count(current + [cue]) > max_words
+        ):
+            chunks.append(current)
+            current = [cue]
+        else:
+            current.append(cue)
+    if current:
+        chunks.append(current)
+    return chunks
+
+
 # ---------------------------------------------------------------------------
 # 术语注入（§7.4 口径精确命中）
 # ---------------------------------------------------------------------------
@@ -410,7 +430,8 @@ def _make_block(no: int, group_idx: list[int], prev_group_idx: list[int],
 
 
 def build_blocks(cues, glossary, translations, cfg=None, *,
-                 courses_path=None, templates_dir=None) -> list[Block]:
+                 courses_path=None, templates_dir=None,
+                 stats: dict | None = None) -> list[Block]:
     """构造翻译块（§10，纯函数；不写文件、不联网）。
 
     cues: list[Cue]（cues.json 顺序）；glossary: load_glossary() 的 dict
@@ -421,7 +442,9 @@ def build_blocks(cues, glossary, translations, cfg=None, *,
     的可测性关键字）。
 
     自动缩块（D）：渲染后估算 token 超预算则从块尾弹出句组移交下一块；
-    单句组仍超限则警告 + 保留。返回块列表（no 1 起始连续）。
+    单句组仍超限则警告 + 保留。B3：句组自身超过 cue/词数上限时按 cue
+    边界预拆为多个子块（打破句组原子，退化例外），并计入
+    `stats["sentence_group_split"]`。返回块列表（no 1 起始连续）。
     """
     cfg = cfg if cfg is not None else load_config()
     max_cues = int(_cfg_value(cfg, "translate", "block_max_cues"))
@@ -448,6 +471,28 @@ def build_blocks(cues, glossary, translations, cfg=None, *,
     groups = _sentence_groups(list(cues))
     if not groups:
         return []
+    if stats is not None:
+        stats["sentence_group_split"] = 0
+
+    # B3：单句组自身超限 -> 按 cue 边界预拆（打破原子，退化例外）。
+    prepared_groups: list[list[Cue]] = []
+    split_count = 0
+    for group in groups:
+        chunks = _split_oversized_group(group, max_cues, max_words)
+        if len(chunks) > 1:
+            split_count += 1
+            print(
+                f"警告: 句组拆分（退化例外）: sentence_id "
+                f"{group[0].sentence_id} 共 {len(group)} cue / "
+                f"{_group_word_count(group)} 词，按 cue 边界拆为 "
+                f"{len(chunks)} 个子块"
+            )
+            prepared_groups.extend(chunks)
+        else:
+            prepared_groups.append(group)
+    groups = prepared_groups
+    if stats is not None:
+        stats["sentence_group_split"] = split_count
 
     queue = list(range(len(groups)))  # 待分配句组下标（FIFO）
     blocks: list[Block] = []

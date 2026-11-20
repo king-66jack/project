@@ -89,6 +89,28 @@ def _std_annotations():
     return make_annotations(TEXTS, [0] * 6 + [1] * 3 + [2] * 3)
 
 
+def test_subdivide_1151_word_flag_windows_within_budget():
+    """B2/B4：1151 词长 flag 细分为多窗，每窗词数与 prompt 预算达标。"""
+    n = 1151
+    texts = ["word"] * n
+    puncts = ["," if (i + 1) % 50 == 0 else "" for i in range(n)]
+    words = make_words(texts)
+    anns = make_annotations(texts, [0] * n, puncts=puncts)
+    flag = boundary_flag((0, n - 1), evidence="显示词数 1151 > 45")
+    parts = arbitrate._subdivide_long_flag(
+        flag, words=words, annotations=anns, glossary=None,
+        cfg=CFG, atomic_spans=set())
+    assert len(parts) > 1
+    max_words = int(CFG["llm"]["max_flag_words"])
+    max_tokens = int(CFG["llm"]["max_prompt_tokens"])
+    assert all(e - s + 1 <= max_words for s, e in
+               (tuple(p["word_span"]) for p in parts))
+    for part in parts:
+        task = arbitrate.build_task(
+            part, words, anns, None, cfg=CFG, enforce_budget=False)
+        assert arbitrate.estimate_tokens(task["prompt"]) <= max_tokens
+
+
 def test_build_task_boundary_payload_and_prompt():
     words = make_words(TEXTS)
     flag = boundary_flag((6, 8), evidence="e: run-on 41 words")

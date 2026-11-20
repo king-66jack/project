@@ -507,6 +507,24 @@ def test_regularize_tail_pad_capped_by_max_duration():
     assert cues[0]["end"] == pytest.approx(16.0)  # start + max_duration 封顶
 
 
+def test_regularize_tail_pad_at_max_not_overlong(capsys):
+    """D：tail_pad 在启动上限处产生 1 ULP 时不得计 overlong。"""
+    text = "a" * 84
+    a = cue_dict(2, [text], [(5.44, 11.28)])
+    cues, _counters = split.regularize([a], CFG)
+    duration = cues[0]["end"] - cues[0]["start"]
+    assert duration <= 6.0 + 1e-9
+    assert duration > 6.0  # 复现二进制 6.000000000000001
+    assert "异常数据" not in capsys.readouterr().out
+    unit = DisplayUnit(text=text, start=5.44, end=cues[0]["end"],
+                       word_span=(0, 0), atomic=False)
+    cue = Cue(cue_id=0, sentence_id=2, word_span=(0, 0),
+              start=5.44, end=cues[0]["end"], en_lines=[text], zh_lines=[])
+    metrics = compute_metrics(
+        [cue], [unit], word_sentences=[2], sentence_total=1, config=CFG)
+    assert metrics["overlong_cues"] == 0
+
+
 def test_regularize_tail_pad_no_shrink_when_gap_tight():
     a = cue_dict(0, ["aa bb"], [(10.0, 11.0)])
     b = cue_dict(1, ["cc dd ee"], [(11.05, 12.3)])

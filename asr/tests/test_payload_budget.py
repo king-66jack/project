@@ -118,3 +118,14 @@ def test_boundary_prompt_within_budget():
     # 窗口 guard（保守估算 ≥ 真实，估算不超即真实不超）
     est = payload.assert_budget(prompt, max_tokens, "boundary prompt")
     assert est == payload.estimate_tokens(prompt)
+
+
+def test_build_task_calls_assert_budget_at_runtime():
+    """B1：build_task 运行时过预算必须抛，而不是只在测试里断言。"""
+    cfg = load_config()
+    cfg["llm"]["max_prompt_tokens"] = 10
+    with pytest.raises(ValueError, match="prompt 预算"):
+        arbitrate.build_task(
+            _boundary_flag(),
+            _make_words(PREV_TEXTS + TARGET_TEXTS + NEXT_TEXTS),
+            _make_annotations(), None, cfg=cfg, templates_dir=TEMPLATES_DIR)

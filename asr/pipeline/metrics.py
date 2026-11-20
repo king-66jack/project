@@ -92,7 +92,7 @@ def compute_metrics(
         if (
             chars > max_chars
             or words > max_words
-            or duration > max_duration
+            or duration > max_duration + 1e-9
             or line_count > en_max_lines
         ):
             overlong += 1

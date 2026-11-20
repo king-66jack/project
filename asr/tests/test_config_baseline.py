@@ -118,6 +118,7 @@ EXPECTED_LLM = {
     "max_retries": 2,
     "max_passes": 2,
     "max_prompt_tokens": 2400,   # Part 0 prompt 预算 guard（§13）
+    "max_flag_words": 120,       # B2 超长 flag 运行时细分上限（§8/§13）
     "punct_whitelist": [".", ",", "?", "!", ";", ":"],
 }
 

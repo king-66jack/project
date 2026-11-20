@@ -157,8 +157,9 @@ def test_happy_path_end_to_end(env, capsys):
         (env.refine / env.video / "translate" / "blocks" / "block_1.json")
         .read_text(encoding="utf-8"))
     assert set(audit) == {"block_no", "cue_ids", "status", "payload",
-                          "raw_output", "parsed", "violations", "retries",
-                          "applied"}
+                          "raw_output", "raw_output_unavailable_reason",
+                          "parsed", "violations", "retries",
+                          "invalid_applied_ids", "applied"}
     assert audit["status"] == "ok" and audit["retries"] == 0
     assert len(audit["applied"]) == 12 and audit["raw_output"]
 
@@ -377,6 +378,45 @@ def test_missing_cue_targeted_failure_cached_as_empty(env):
     assert metrics2["unresolved_list"] == [5]
 
 
+def test_invalid_content_cue_targeted_recovery_success(env):
+    """A2：content_valid 无效 cue 走单 cue 补译，成功后才写缓存。"""
+    bad = _zh_for(env.all_ids, {1: "缺失"})
+    env.state["responses"] = [dict(bad), dict(bad), dict(bad), _zh_for([1])]
+    metrics = _run(env)
+    assert metrics["invalid_cues"] == 0
+    assert metrics["missing_empty"] == 0
+    assert metrics["invalid_content"] == 0
+    cache = json.loads(
+        (env.refine / env.video / "translate" / "translation.json")
+        .read_text(encoding="utf-8"))
+    zh = {item["cue_id"]: item["zh"] for item in cache["translations"]}
+    assert zh[1] == "路由器转发每个数据包"
+
+
+def test_invalid_content_cue_targeted_failure_caches_empty_only(env):
+    """A2：补译仍无效 -> 空串缓存，垃圾串不得进入 translation.json/.srt。"""
+    bad = _zh_for(env.all_ids, {1: "缺失"})
+    bad_one = {"translations": [{"cue_id": 1, "zh": "缺失"}]}
+    env.state["responses"] = [
+        dict(bad), dict(bad), dict(bad),
+        dict(bad_one), dict(bad_one), dict(bad_one),
+    ]
+    metrics = _run(env)
+    assert metrics["invalid_cues"] == 1
+    assert metrics["missing_empty"] == 1
+    assert metrics["invalid_content"] == 1
+    cache_text = (
+        env.refine / env.video / "translate" / "translation.json"
+    ).read_text(encoding="utf-8")
+    assert "缺失" not in cache_text
+    cache = json.loads(cache_text)
+    zh = {item["cue_id"]: item["zh"] for item in cache["translations"]}
+    assert zh[1] == ""
+    bi = (env.subtitle / f"{env.video}.srt").read_text(encoding="utf-8")
+    assert "缺失" not in bi
+    assert "the router forwards" in bi  # 仅英文保底
+
+
 def test_llm_error_does_not_cache_empty(env):
     """OllamaError 块不缓存空串：修复服务后重跑应真重试。"""
     boom = httpx.ConnectError("boom")
@@ -401,6 +441,8 @@ def test_llm_error_degrades_without_crash(env):
         (env.refine / env.video / "translate" / "blocks" / "block_1.json")
         .read_text(encoding="utf-8"))
     assert audit["status"] == "error" and audit["applied"] == []
+    assert audit["raw_output"] == []
+    assert "raw_output_unavailable_reason" in audit
     cache = json.loads(
         (env.refine / env.video / "translate" / "translation.json")
         .read_text(encoding="utf-8"))

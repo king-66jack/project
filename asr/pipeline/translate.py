@@ -188,6 +188,27 @@ def _compress_feedback(prompt: str, violations: list[dict], block,
     return prompt + "\n\n" + text.replace("{{terms_required}}", terms_required)
 
 
+def _invalid_applied_ids(violations: list[dict]) -> set[int]:
+    """从违规条目提取不得写入缓存的 cue_id。
+
+    content_valid 是垃圾译文；cue_id_set 中的重复 cue_id 映射有歧义，
+    两者均不得进入 translation.json / SRT。
+    """
+    bad: set[int] = set()
+    for v in violations:
+        cid = v.get("cue_id")
+        if not isinstance(cid, int):
+            continue
+        if v.get("level") != "error":
+            continue
+        if v.get("check") == "content_valid":
+            bad.add(cid)
+        elif (v.get("check") == "cue_id_set"
+              and "重复出现" in str(v.get("reason", ""))):
+            bad.add(cid)
+    return bad
+
+
 def _translate_block(block, client, cfg, schema, num_predict,
                      templates_dir) -> dict:
     """跑一个未缓存块：调用 -> 校验 -> 压缩阶梯 -> 折行 -> 应用。
@@ -205,7 +226,9 @@ def _translate_block(block, client, cfg, schema, num_predict,
         return {"status": "error", "applied": {}, "violations": [
             {"cue_id": None, "check": "llm_error", "reason": str(exc),
              "level": "error"}],
-            "retries": retries, "raw_output": raws, "parsed": None}
+            "retries": retries, "raw_output": raws, "parsed": None,
+            "raw_output_unavailable_reason": (
+                "all attempts failed before JSON parse; see llm_error reason")}
     raws.append(raw)
     ok, violations = validate_response(block, obj, cfg)
     while not ok and retries < max_retries:
@@ -232,13 +255,19 @@ def _translate_block(block, client, cfg, schema, num_predict,
             if (isinstance(item, dict) and isinstance(item.get("cue_id"), int)
                     and isinstance(item.get("zh"), str) and item["zh"].strip()):
                 applied.setdefault(item["cue_id"], item["zh"])
-    applied = {cid: applied[cid] for cid in block.cue_ids if cid in applied}
+    invalid_ids = _invalid_applied_ids(violations)
+    applied = {
+        cid: applied[cid] for cid in block.cue_ids
+        if cid in applied and cid not in invalid_ids
+    }
     status = "ok" if ok else "unresolved"
     if not ok:
-        print(f"警告: 块 {block.no} 校验未通过，按 unresolved 处理（照常输出）: "
+        print(f"警告: 块 {block.no} 校验未通过，按 unresolved 处理"
+              f"（有效译文照常输出）: "
               f"{sum(1 for v in violations if v.get('level') == 'error')} 项 error")
     return {"status": status, "applied": applied, "violations": violations,
-            "retries": retries, "raw_output": raws, "parsed": obj}
+            "retries": retries, "raw_output": raws, "parsed": obj,
+            "invalid_applied_ids": sorted(invalid_ids)}
 
 
 def _recover_missing_cues(
@@ -285,10 +314,12 @@ def _recover_missing_cues(
         zh = targeted.get("applied", {}).get(cid)
         if not zh:
             continue
+        # 定向补译成功：旧块对该 cue 的所有违规（content_valid / 行数 /
+        # CPS / 术语 / 重复 id）全部替换为单 cue 结果，避免旧 error 残留。
         result.setdefault("applied", {})[cid] = zh
         result["violations"] = [
             v for v in result.get("violations", [])
-            if not (v.get("cue_id") == cid and v.get("check") == "cue_id_set")
+            if v.get("cue_id") != cid
         ]
         result["violations"].extend(targeted.get("violations", []))
     result["status"] = (
@@ -342,9 +373,10 @@ def process_video(
 
     glossary = resolve_glossary(
         video, courses_path=courses_path, glossary_dir=glossary_dir)
+    block_stats: dict = {}
     blocks = build_blocks(cues, glossary, cache, cfg,
                           courses_path=courses_path,
-                          templates_dir=templates_dir)
+                          templates_dir=templates_dir, stats=block_stats)
     pending = [block for block in blocks
                if not all(cid in cache for cid in block.cue_ids)]
     print(f"[translate] {video}: {len(cues)} cue / {len(blocks)} 块"
@@ -363,7 +395,8 @@ def process_video(
     blocks_cached = 0
     compress_retry_blocks = 0
     unresolved: set[int] = set()
-    missing: set[int] = set()
+    missing_empty: set[int] = set()
+    invalid_content: set[int] = set()
     term_cues: set[int] = set()
     term_bad: set[int] = set()
     cue_terms: dict[int, list[dict]] = {}
@@ -376,7 +409,17 @@ def process_video(
             resp = {"translations": [
                 {"cue_id": cid, "zh": cache[cid]} for cid in block.cue_ids]}
             ok, violations = validate_response(block, resp, cfg)
-            applied = {cid: cache[cid] for cid in block.cue_ids}
+            invalid_cached = _invalid_applied_ids(violations)
+            applied = {
+                cid: cache[cid] for cid in block.cue_ids
+                if cid not in invalid_cached
+            }
+            # 旧缓存中的垃圾串不得继续进入 SRT；清空后按缺译显示英文，
+            # 并把空串写回 translation.json（A2：垃圾串不得留在缓存）。
+            if invalid_cached:
+                for cid in invalid_cached:
+                    cache[cid] = ""
+                _write_cache(cache_path, cache)
         else:
             result = _translate_block(block, client, cfg, schema, num_predict,
                                       templates_dir)
@@ -400,9 +443,13 @@ def process_video(
             audit = {"block_no": block.no, "cue_ids": block.cue_ids,
                      "status": result["status"], "payload": block.payload,
                      "raw_output": result["raw_output"],
+                     "raw_output_unavailable_reason": result.get(
+                         "raw_output_unavailable_reason"),
                      "parsed": result["parsed"],
                      "violations": violations,
                      "retries": result["retries"],
+                     "invalid_applied_ids": result.get(
+                         "invalid_applied_ids", []),
                      "applied": [{"cue_id": cid, "zh": zh}
                                  for cid, zh in applied.items()]}
             blocks_dir.mkdir(parents=True, exist_ok=True)
@@ -423,14 +470,23 @@ def process_video(
             v.get("cue_id") for v in violations
             if v.get("level") == "error"
             and v.get("check") in ("term_zh", "term_keep"))
-        missing.update(cid for cid in block.cue_ids
-                       if not str(applied.get(cid, "")).strip())
+        invalid_content.update(
+            v.get("cue_id") for v in violations
+            if v.get("level") == "error"
+            and v.get("check") == "content_valid"
+            and isinstance(v.get("cue_id"), int))
+        missing_empty.update(
+            cid for cid in block.cue_ids
+            if not str(applied.get(cid, "")).strip())
 
     seconds = time.perf_counter() - t0
     llm_calls = (client.calls if client is not None else 0) - calls_before
     llm_retries = (client.retries if client is not None else 0) - retries_before
     unresolved_list = sorted(unresolved)
-    missing_list = sorted(missing)
+    missing_empty_list = sorted(missing_empty)
+    invalid_content_list = sorted(invalid_content)
+    invalid_union = missing_empty | invalid_content
+    invalid_list = sorted(invalid_union)
     term_ok = len(term_cues - term_bad)
     # A：双语 SRT 行预算超限时合并 zh 行（不丢内容），计数入 metrics。
     srt_stats = write_bilingual_srt(cues, cache, bilingual_path, cfg=cfg)
@@ -440,6 +496,7 @@ def process_video(
         "blocks_total": len(blocks),
         "blocks_cached": blocks_cached,
         "blocks_translated": len(blocks) - blocks_cached,
+        "sentence_group_split": block_stats.get("sentence_group_split", 0),
         "llm_calls": llm_calls,
         "llm_retries": llm_retries,
         "compress_retry_blocks": compress_retry_blocks,
@@ -449,7 +506,10 @@ def process_video(
         "overrun_rate": round(len(unresolved_list) / len(cues), 4) if cues else 0.0,
         "unresolved_cues": len(unresolved_list),
         "unresolved_list": unresolved_list,
-        "missing_cues": len(missing_list),
+        "missing_empty": len(missing_empty_list),
+        "invalid_content": len(invalid_content_list),
+        "invalid_cues": len(invalid_list),
+        "missing_cues": len(invalid_list),  # A3：口径改为 invalid_cues
         "zh_merged_over_budget": srt_stats["zh_merged_over_budget"],
         "term_cues": len(term_cues),
         "term_ok_cues": term_ok,
@@ -472,7 +532,9 @@ def process_video(
         f"压缩重试块 {compress_retry_blocks}（{metrics['compress_retry_rate']:.0%}），"
         f"术语命中率 {metrics['term_hit_rate']:.0%}"
         f"（{term_ok}/{len(term_cues)} cue），"
-        f"unresolved {len(unresolved_list)}，漏译 {len(missing_list)}，"
+        f"unresolved {len(unresolved_list)}，invalid_cues {len(invalid_list)}"
+        f"（missing_empty {len(missing_empty_list)} / "
+        f"invalid_content {len(invalid_content_list)}），"
         f"耗时 {seconds:.1f}s")
     if unresolved_list:
         print(f"[translate] unresolved cue 清单: {unresolved_list}")

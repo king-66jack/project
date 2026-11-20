@@ -179,14 +179,37 @@ def test_word_limit_starts_new_block(tmp_path):
         assert len(sids) == 1  # 句组原子：每块恰好一个句
 
 
-def test_oversize_single_group_kept_whole_with_warning(tmp_path, capsys):
+def test_117_cue_sentence_group_split_into_budget_blocks(tmp_path, capsys):
+    """B3/B4：117 cue 单句组按 cue 边界细分，每块 prompt <= 预算。"""
+    cues = [_cue(i, 0, ["one two three"]) for i in range(117)]
+    stats: dict = {}
+    blocks = build_blocks(
+        cues, None, {}, CFG, courses_path=_courses_yaml(tmp_path),
+        stats=stats)
+    assert stats["sentence_group_split"] == 1
+    assert len(blocks) > 1
+    assert [cid for b in blocks for cid in b.cue_ids] == list(range(117))
+    assert all(len(b.cue_ids) <= int(CFG["translate"]["block_max_cues"])
+               for b in blocks)
+    assert all(b.en_words <= int(CFG["translate"]["block_max_words"])
+               for b in blocks)
+    assert all(payload.estimate_tokens(b.prompt) <= MAX_TOKENS
+               for b in blocks)
+    assert "句组拆分（退化例外）" in capsys.readouterr().out
+
+
+def test_oversize_single_group_split_by_cue_boundary(tmp_path, capsys):
+    """B3：超限句组按 cue 边界拆分，不再整组独占超预算。"""
     cues = [_cue(i, 0, ["word one", "two three"]) for i in range(20)]
     cues += _cues_basic(start_cid=20, start_sid=1)
     blocks = _build(cues, _glossary(), tmp_path)
-    assert len(blocks) == 3  # [20 cue 大句组] + [s1+s2] + [s3+s4]
-    assert blocks[0].cue_ids == list(range(20))
-    assert blocks[0].groups == [list(range(20))]  # 原子：不拆句组
-    assert "句组自身超限" in capsys.readouterr().out
+    assert len(blocks) == 4  # 20 cue 组拆 15+5，其余基本组继续贪心合块
+    assert [cid for b in blocks for cid in b.cue_ids] == list(range(44))
+    assert blocks[0].cue_ids == list(range(15))
+    for block in blocks:
+        assert len(block.cue_ids) <= int(CFG["translate"]["block_max_cues"])
+        assert block.en_words <= int(CFG["translate"]["block_max_words"])
+    assert "句组拆分（退化例外）" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------
