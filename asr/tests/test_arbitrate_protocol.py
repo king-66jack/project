@@ -111,6 +111,25 @@ def test_subdivide_1151_word_flag_windows_within_budget():
         assert arbitrate.estimate_tokens(task["prompt"]) <= max_tokens
 
 
+def test_subdivide_seam_boundaries_revalidated_globally():
+    """子窗各自合法但接缝处形成 2 词短句时，合并后全局门必须拒绝。"""
+    texts = ["word"] * 9
+    words = make_words(texts)
+    anns = make_annotations(texts, [0] * 9)
+    flag = boundary_flag((0, 8), evidence="subdivision seam")
+    # 子窗 1 在接缝前 1 词（idx 4），子窗 2 在接缝后 1 词（idx 6）。
+    records = [
+        {"type": "boundary", "status": "applied",
+         "applied": {"inserted": [4]}},
+        {"type": "boundary", "status": "applied",
+         "applied": {"inserted": [6]}},
+    ]
+    ok, reason = arbitrate._merged_boundary_seams_ok(
+        flag, records, anns, cfg=CFG)
+    assert not ok
+    assert "new_boundary_side_under" in reason
+
+
 def test_build_task_boundary_payload_and_prompt():
     words = make_words(TEXTS)
     flag = boundary_flag((6, 8), evidence="e: run-on 41 words")

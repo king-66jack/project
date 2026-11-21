@@ -991,6 +991,35 @@ def _subdivide_long_flag(
     return [_make_subflag(flag, a, b) for a, b in spans]
 
 
+def _merged_boundary_seams_ok(
+    flag: dict,
+    records: list[dict],
+    annotations: list[Annotation],
+    *,
+    cfg: dict,
+    atomic_spans=frozenset(),
+) -> tuple[bool, str]:
+    """子窗合并后按父 flag 再跑一次全局句界门（跨接缝校验）。
+
+    每个子窗自身的 validate_response 只看得见本窗 span，无法发现接缝两侧
+    各插一个边界后形成的 2 词短句；这里把各子窗已 applied 的新边界汇总，
+    连同当前 annotations 中已有边界一起交给父 flag 的全局门复核。
+    """
+    s, e = _flag_span(flag)
+    inserted_all: set[int] = set()
+    for record in records:
+        if record.get("type") != "boundary" or record.get("status") != "applied":
+            continue
+        detail = record.get("applied") or {}
+        inserted_all.update(
+            int(idx) for idx in detail.get("inserted", [])
+            if isinstance(idx, int) and not isinstance(idx, bool))
+    merged = {"sentence_ends": sorted(
+        _existing_ends(annotations, s, e) | inserted_all)}
+    return validate_response(
+        flag, merged, annotations, cfg=cfg, atomic_spans=atomic_spans)
+
+
 def _adjudicate_flag_with_subdivision(
     flag: dict,
     *,
@@ -1102,6 +1131,12 @@ def _adjudicate_flag_with_subdivision(
         },
         "status": status,
     }
+    # B5：子窗各自的语义门看不见跨子窗接缝，合并后必须整体过全局门。
+    seam_ok, seam_reason = _merged_boundary_seams_ok(
+        flag, records, annotations, cfg=cfg, atomic_spans=atomic_spans)
+    if not seam_ok:
+        parent["status"] = "gate_rejected"
+        parent["gate_result"] = {"ok": False, "reason": seam_reason}
     return parent, len(subflags)
 
 
