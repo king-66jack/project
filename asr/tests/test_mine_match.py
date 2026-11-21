@@ -1459,6 +1459,35 @@ def test_build_glossary_end_to_end(tmp_path, capsys):
     assert forced["terms"] == glossary["terms"]
 
 
+def test_build_glossary_preserves_existing_zh_policy_all_sources(tmp_path):
+    """B4：既有 glossary 的 zh/policy 对全部 source 优先于 zh_review 提案。"""
+    course_dir = tmp_path / "glossary" / "cs168"
+    course_dir.mkdir(parents=True)
+    names = ["Layers", "ASes Want Autonomy and Privacy", "DHCP Servers",
+             "Duals", "Step 1: DHCP"]
+    baseline = {"Layers": ("\u5c42", "translate"),
+                "ASes Want Autonomy and Privacy": ("AS \u5e0c\u671b\u81ea\u6cbb\u4e0e\u9690\u79c1", "translate"),
+                "DHCP Servers": ("DHCP \u670d\u52a1\u5668", "translate"),
+                "Duals": ("\u5bf9\u5076", "translate"),
+                "Step 1: DHCP": ("\u6b65\u9aa41\uff1aDHCP", "translate")}
+    pool = {"course": "cs168", "source_repo": "", "source_commit": "abc123",
+            "terms": [_term(n) for n in names]}
+    (course_dir / "term_pool.json").write_text(
+        json.dumps(pool, ensure_ascii=False), encoding="utf-8")
+    generate_candidates_tsv([], course_dir / "candidates.tsv")
+    (course_dir / "glossary.json").write_text(
+        json.dumps({"course": "cs168", "source_repo": "", "source_commit": "abc123",
+                    "terms": [{**_term(n), "zh": baseline[n][0],
+                               "policy": baseline[n][1]} for n in names]},
+                   ensure_ascii=False), encoding="utf-8")
+    _write_zh_review(course_dir, [
+        [n, "A", "keep", "PROPOSED-"+n, "y", ""] for n in names])
+
+    forced = build_glossary(course_dir, force=True)
+    for term in forced["terms"]:
+        assert (term["zh"], term["policy"]) == baseline[term["term"]]
+
+
 def test_build_glossary_requires_zh_review(tmp_path):
     course_dir = tmp_path / "glossary" / "cs168"
     course_dir.mkdir(parents=True)

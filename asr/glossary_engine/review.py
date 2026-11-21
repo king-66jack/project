@@ -103,7 +103,8 @@ def read_candidates_tsv(path) -> list[dict]:
 # M8 Phase 2：candidates.tsv 编译 + zh_review.tsv（审核点 2）
 # ---------------------------------------------------------------------------
 
-ZH_COLUMNS = ["term", "tier", "policy_proposed", "zh_proposed", "decision"]
+ZH_COLUMNS = ["term", "tier", "policy_proposed", "zh_proposed", "decision",
+              "preserved_manual"]
 
 _ZH_HEADER_COMMENTS = [
     "# zh_review.tsv 审核点 2 —— 请审译名后回复 continue（禁止跳过）",
@@ -112,6 +113,7 @@ _ZH_HEADER_COMMENTS = [
     "#                 留空 = 未审（默认采纳提案）",
     "# policy: keep = 字幕保留英文（缩写/品牌名）；translate = 字幕用中文译名",
     "# 缩写类术语已机械预填 keep/zh=term，无需审核；标 n 可改为人工翻译",
+    "# preserved_manual=y：既有 glossary 的 zh/policy 与提案不同，已保留人工值",
 ]
 
 
@@ -208,7 +210,8 @@ def compile_candidates(rows: list[dict], pool_terms: list[dict]) -> tuple[list[d
     return list(by_term.values()), stats
 
 
-def generate_zh_review_tsv(terms: list[dict], proposals: dict[str, dict], path) -> Path:
+def generate_zh_review_tsv(terms: list[dict], proposals: dict[str, dict], path,
+                           preserved: set[str] | None = None) -> Path:
     """编译术语 + zh/policy 提案 -> zh_review.tsv（保序：pool 顺序 + 追加补充）。
 
     proposals: {term: {"zh": str, "policy": str}}；缺失项按空单元格写出
@@ -228,6 +231,8 @@ def generate_zh_review_tsv(terms: list[dict], proposals: dict[str, dict], path) 
                 "policy_proposed": proposal.get("policy", ""),
                 "zh_proposed": proposal.get("zh", ""),
                 "decision": "",
+                "preserved_manual": (
+                    "y" if preserved and term["term"] in preserved else ""),
             }
             f.write("\t".join(_tsv_cell(row.get(column, "")) for column in ZH_COLUMNS) + "\n")
     return path

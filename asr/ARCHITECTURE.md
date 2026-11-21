@@ -433,7 +433,7 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | Layers 译名 | `Layers` 的 zh 由「层次」→ **「层」**：边缘层/汇聚层/核心层是标准网络译法，避免“边缘层次”；tier=A、source 不变（A2） |
 | exact_correction 密度豁免 | 密度门对所有 edit 生效 → **`reason=exact_correction` 的人工审定精确串替换豁免 `edits.max_density`，且不计入密度分子（accepted 但不进入普通编辑索引）；其余门保留。修复 cue 633 同句三处 close networks 只改前两处造成的句内不一致（A3/D）** |
 | bissection 单 token 精确纠错 | exact corrections 仅允许多词 → **人工审定 `bissection→bisection` 单 token 例外；全量 32 处系统性多 s，替换零风险；仍先于模糊匹配、密度门豁免（Part 0）** |
-| manual:supplement 合并 | compile 只读 term_pool + candidates → **必须并入既有 glossary.json 的 `source=manual:supplement` 条目（缺失补回，同名去重）；zh/policy 优先级：既有 glossary 人工直接修订 > zh_review 提案；补回 north-south / east-west traffic，术语总数 553（Part 0）** |
+| manual:supplement 合并 | compile 只读 term_pool + candidates → **必须并入既有 glossary.json 的 `source=manual:supplement` 条目（缺失补回，同名去重）；zh/policy 优先级：既有 glossary 值 > zh_review 提案，对全部 source 生效（不限于 manual:supplement）；zh_compile --force 遇差异时保留既有值并在 zh_review 标 `preserved_manual`；补回 north-south / east-west traffic，术语总数 553（Part 0；B：priority 扩展到全部 source）** |
 | 术语同形归一化 | `normalize_text` 抹连字符导致 DCTCP 与 DC-TCP 归一为同一 surface，首条吞并 → **surface 去重键改为 (joined, literal)，`nlp_a` 纠错与 translate 注入共用 `pipeline.edits.literal_key` / `literal_priority`，按原文 literal 完全相等优先选术语；归一化同形但 literal 不同不得互相替换，DCTCP / DC-TCP 各自命中自身（B/Part C 回归）** |
 | 缺译定向补救 | 缺 cue_id 一律缓存空串 → **主块压缩阶梯后逐缺失 cue 发单 cue 定向调用（同 §11 参数/同 schema/重试 ≤ 2），成功写缓存，仍失败才空串 + unresolved；禁止无限重试（A4）** |
 | 零时长 cue 归并 | 无同句邻居时保留 0 秒 cue → **优先同句；无同句可行邻居时跨句并入时间相邻 cue，记 R7 退化例外 + `zero_duration_forced_merge`，禁止产出 0 秒字幕（A5）** |

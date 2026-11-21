@@ -287,13 +287,28 @@ def build_compile(course_dir: Path, *, force: bool = False, cfg: dict | None = N
 
     check_llm_ready(cfg)  # zh 阶段前置检查（卡片：否则停止提示）
     proposals = propose_zh(compiled, cfg)
-    # 人工直接修订（既有 glossary 的 manual:supplement）优先于新提案。
+    # B2/B3：既有 glossary 的 zh/policy 优先于新提案，对所有 source 生效。
+    existing_by = {
+        str(t["term"]): t for t in (existing_glossary or {}).get("terms", [])
+    }
+    preserved: set[str] = set()
+    for name, proposal in proposals.items():
+        old = existing_by.get(name)
+        if old is None:
+            continue
+        old_zh, old_policy = str(old.get("zh", "")), str(old.get("policy", ""))
+        if (old_zh != str(proposal.get("zh", ""))
+                or old_policy != str(proposal.get("policy", ""))):
+            proposal["zh"], proposal["policy"] = old_zh, old_policy
+            preserved.add(name)
+    # 人工 direct 修订（manual:supplement）同样保留并标注。
     for name, term in manual.items():
-        proposals[name] = {
-            "zh": str(term.get("zh", "")),
-            "policy": str(term.get("policy", "")),
-        }
-    generate_zh_review_tsv(compiled, proposals, review_path)
+        value = {"zh": str(term.get("zh", "")),
+                 "policy": str(term.get("policy", ""))}
+        if proposals.get(name) != value:
+            preserved.add(name)
+        proposals[name] = value
+    generate_zh_review_tsv(compiled, proposals, review_path, preserved=preserved)
     print(f"zh 提案完成: {review_path} (terms={len(compiled)})")
     print()
     print("=" * 72)
@@ -353,24 +368,27 @@ def build_glossary(course_dir: Path, *, force: bool = False) -> dict | None:
           f"新增术语 {len(stats['supplements_added'])} 项"
           f"；并入 manual:supplement {len(manual)} 项")
 
-    # 既有 manual:supplement 若不在 zh_review（例如历史人工补条），
-    # 以既有 glossary 的 zh/policy 合成已审定行；随后仍以人工直接修订覆盖。
+    # B2：既有 glossary 的 zh/policy 对全部 source 优先于 zh_review 提案。
     reviewed = {row.get("term", "") for row in zh_rows}
-    for name, term in manual.items():
+    existing_by = {
+        str(t["term"]): t for t in (existing_glossary or {}).get("terms", [])
+    }
+    for name, old in existing_by.items():
         if name not in reviewed:
             zh_rows.append({
                 "term": name,
-                "tier": term.get("tier", "A"),
-                "policy_proposed": term.get("policy", ""),
-                "zh_proposed": term.get("zh", ""),
+                "tier": old.get("tier", "A"),
+                "policy_proposed": old.get("policy", ""),
+                "zh_proposed": old.get("zh", ""),
                 "decision": "y",
+                "preserved_manual": "y",
             })
     terms = apply_zh_review(compiled, zh_rows)
     for term in terms:
-        manual_term = manual.get(term["term"])
-        if manual_term is not None:
-            term["zh"] = manual_term.get("zh", "")
-            term["policy"] = manual_term.get("policy", "")
+        old = existing_by.get(term["term"])
+        if old is not None:
+            term["zh"] = old.get("zh", term["zh"])
+            term["policy"] = old.get("policy", term["policy"])
     decisions = [row.get("decision", "").strip().casefold() for row in zh_rows]
     print(f"zh 审核应用: y={decisions.count('y')} "
           f"n={decisions.count('n')}（弃用提案走兜底）"
