@@ -51,7 +51,7 @@ from pipeline.ollama_client import (
 from pipeline.schema import Cue
 from pipeline.srt import write_bilingual_srt
 from pipeline.translate_blocks import TEMPLATES_DIR, build_blocks
-from pipeline.translate_validate import validate_response
+from pipeline.translate_validate import ascii_only_cue_ids, validate_response
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schemas" / "translation.json"
 
@@ -260,6 +260,9 @@ def _translate_block(block, client, cfg, schema, num_predict,
         cid: applied[cid] for cid in block.cue_ids
         if cid in applied and cid not in invalid_ids
     }
+    # A3：ASCII-only 豁免 cue 中文行省略（仅英文），不写入任何 zh 译文。
+    ascii_ids = ascii_only_cue_ids(block, cfg, applied)
+    applied = {cid: zh for cid, zh in applied.items() if cid not in ascii_ids}
     status = "ok" if ok else "unresolved"
     if not ok:
         print(f"警告: 块 {block.no} 校验未通过，按 unresolved 处理"
@@ -267,7 +270,8 @@ def _translate_block(block, client, cfg, schema, num_predict,
               f"{sum(1 for v in violations if v.get('level') == 'error')} 项 error")
     return {"status": status, "applied": applied, "violations": violations,
             "retries": retries, "raw_output": raws, "parsed": obj,
-            "invalid_applied_ids": sorted(invalid_ids)}
+            "invalid_applied_ids": sorted(invalid_ids),
+            "ascii_only_ids": sorted(ascii_ids)}
 
 
 def _recover_missing_cues(
@@ -292,8 +296,10 @@ def _recover_missing_cues(
     if result.get("status") == "error":
         return
     applied = result.get("applied", {})
+    ascii_ids = ascii_only_cue_ids(block, cfg, applied)
     missing = [cid for cid in block.cue_ids
-               if not str(applied.get(cid, "")).strip()]
+               if cid not in ascii_ids
+               and not str(applied.get(cid, "")).strip()]
     if not missing:
         return
     cue_by_id = {cue.cue_id: cue for cue in block.cues}
@@ -397,6 +403,7 @@ def process_video(
     unresolved: set[int] = set()
     missing_empty: set[int] = set()
     invalid_content: set[int] = set()
+    ascii_only: set[int] = set()
     term_cues: set[int] = set()
     term_bad: set[int] = set()
     cue_terms: dict[int, list[dict]] = {}
@@ -414,10 +421,16 @@ def process_video(
                 cid: cache[cid] for cid in block.cue_ids
                 if cid not in invalid_cached
             }
+            block_ascii_ids = ascii_only_cue_ids(block, cfg, applied)
+            ascii_only.update(block_ascii_ids)
+            applied = {
+                cid: zh for cid, zh in applied.items()
+                if cid not in block_ascii_ids
+            }
             # 旧缓存中的垃圾串不得继续进入 SRT；清空后按缺译显示英文，
             # 并把空串写回 translation.json（A2：垃圾串不得留在缓存）。
-            if invalid_cached:
-                for cid in invalid_cached:
+            if invalid_cached or block_ascii_ids:
+                for cid in invalid_cached | block_ascii_ids:
                     cache[cid] = ""
                 _write_cache(cache_path, cache)
         else:
@@ -430,6 +443,8 @@ def process_video(
             ok = result["status"] == "ok"
             violations = result["violations"]
             applied = result["applied"]
+            block_ascii_ids = set(result.get("ascii_only_ids", []))
+            ascii_only.update(block_ascii_ids)
             for cid, zh in applied.items():
                 cache[cid] = zh
             if result["status"] != "error":
@@ -465,7 +480,8 @@ def process_video(
                 if v.get("level") == "error" and isinstance(v.get("cue_id"), int))
             unresolved.update(
                 cid for cid in block.cue_ids
-                if not str(applied.get(cid, "")).strip())
+                if cid not in block_ascii_ids
+                and not str(applied.get(cid, "")).strip())
         term_bad.update(
             v.get("cue_id") for v in violations
             if v.get("level") == "error"
@@ -477,7 +493,12 @@ def process_video(
             and isinstance(v.get("cue_id"), int))
         missing_empty.update(
             cid for cid in block.cue_ids
-            if not str(applied.get(cid, "")).strip())
+            if cid not in block_ascii_ids
+            and not str(applied.get(cid, "")).strip())
+
+    # A4：未豁免但定向补译仍失败的 cue -> 英文-only + 警告（仍按缺译/无效计数）。
+    for cid in sorted(missing_empty | invalid_content):
+        print(f"警告: cue {cid} 中文行省略（仅英文输出，A4 兜底）")
 
     seconds = time.perf_counter() - t0
     llm_calls = (client.calls if client is not None else 0) - calls_before
@@ -510,6 +531,8 @@ def process_video(
         "invalid_content": len(invalid_content_list),
         "invalid_cues": len(invalid_list),
         "missing_cues": len(invalid_list),  # A3：口径改为 invalid_cues
+        "ascii_only_cues": len(ascii_only),
+        "ascii_only_list": sorted(ascii_only),
         "zh_merged_over_budget": srt_stats["zh_merged_over_budget"],
         "term_cues": len(term_cues),
         "term_ok_cues": term_ok,
@@ -535,6 +558,7 @@ def process_video(
         f"unresolved {len(unresolved_list)}，invalid_cues {len(invalid_list)}"
         f"（missing_empty {len(missing_empty_list)} / "
         f"invalid_content {len(invalid_content_list)}），"
+        f"ascii_only_cues {len(ascii_only)}，"
         f"耗时 {seconds:.1f}s")
     if unresolved_list:
         print(f"[translate] unresolved cue 清单: {unresolved_list}")

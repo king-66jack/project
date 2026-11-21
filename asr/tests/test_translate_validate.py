@@ -14,7 +14,7 @@ import types
 
 from pipeline.config import load_config
 from pipeline.schema import Cue
-from pipeline.translate_validate import validate_response
+from pipeline.translate_validate import ascii_only_cue_ids, validate_response
 
 CFG = load_config()
 
@@ -158,6 +158,44 @@ def test_content_valid_requires_cjk_unless_keep_term():
             0: [{"term": "BGP", "zh": "BGP", "policy": "keep"}]})
     ok, violations = validate_response(keep_block, _resp((0, "BGP")), CFG)
     assert ok and violations == []
+
+
+def test_ascii_only_exemptions_a_to_d():
+    """A2：keep 术语 / URL / 标签缩写 / 功能词数字，均无剩余实义词 -> 豁免。"""
+    cases = [
+        (["BGP"], {0: [{"term": "BGP", "zh": "BGP", "policy": "keep"}]}),
+        (["cs168.io/exam"], {}),
+        (["R1", "R3", "D"], {}),
+        (["the and 123"], {}),
+    ]
+    for en, terms in cases:
+        block = _block([_cue(0, en)], terms_by_cue=terms)
+        assert ascii_only_cue_ids(block, CFG, {0: "ASCII"}) == {0}, en
+        ok, violations = validate_response(block, _resp((0, "ASCII")), CFG)
+        assert ok and violations == [], (en, violations)
+
+
+def test_ascii_only_not_exempt_with_content_word():
+    """未豁免：含实义词 interface 时仍要求 CJK。"""
+    block = _block(
+        [_cue(0, ["the OpenFlow interface"])],
+        terms_by_cue={0: [{"term": "OpenFlow", "zh": "OpenFlow",
+                           "policy": "keep"}]})
+    assert ascii_only_cue_ids(block, CFG, {0: "ASCII"}) == set()
+    ok, violations = validate_response(block, _resp((0, "ASCII")), CFG)
+    assert not ok
+
+
+def test_ascii_only_cues_not_invalid():
+    """ASCII-only cue 计数正确且不计入 invalid（validate_response 全绿）。"""
+    cues = [_cue(0, ["R1", "R3", "D"]), _cue(1, ["SDN WAN"])]
+    block = _block(cues)
+    applied = {0: "ASCII", 1: "ASCII"}
+    assert ascii_only_cue_ids(block, CFG, applied) == {0, 1}
+    ok, violations = validate_response(
+        block, _resp((0, "ASCII"), (1, "ASCII")), CFG)
+    assert ok
+    assert not any(v.get("level") == "error" for v in violations)
 
 
 def test_duplicate_cue_id_is_error_gate():

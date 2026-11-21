@@ -33,7 +33,7 @@ import re
 
 from pipeline.config import load_config
 
-__all__ = ["validate_response"]
+__all__ = ["validate_response", "ascii_only_cue_ids"]
 
 _LATIN_RUN = re.compile(r"[A-Za-z]+")
 # 纯度豁免：全大写且 <= 4 字符的拉丁串（TCP/BGP 类缩写，修订单允许）
@@ -58,6 +58,15 @@ _DIAG_FULL = re.compile(
     r"\d+(?:\.\d+)?\s*(?:字|词|行|字符|秒|s|token|tokens)")
 _CJK_CHAR = re.compile(r"[\u4e00-\u9fff]")
 
+# A2：ASCII-only 豁免口径。英文剔除 keep 术语、URL/domain token、字母数字
+# 标签、纯大写缩写、标点/数字/功能词/数字词后，若已无实义词则允许中文行省略。
+_EN_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9.'/-]*")
+_URL_MARKERS = frozenset({"dot", "slash"})
+_NUM_WORDS = frozenset(
+    "zero one two three four five six seven eight nine ten eleven twelve "
+    "thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty "
+    "thirty forty fifty sixty seventy eighty ninety hundred thousand point".split())
+
 
 def _cfg_value(cfg: dict, section: str, key: str):
     try:
@@ -66,6 +75,60 @@ def _cfg_value(cfg: dict, section: str, key: str):
         raise ValueError(
             f"config 缺少 {section}.{key}（R9：参数必须来自 config.yaml）"
         ) from exc
+
+
+def _ascii_only_exempt(en_lines, terms: list[dict], cfg: dict, zh) -> bool:
+    """A2：译文为非 CJK 且英文无剩余实义词 -> 允许中文行省略（仅英文）。"""
+    if not str(zh).strip() or _CJK_CHAR.search(str(zh)):
+        return False
+    text = " ".join(str(x) for x in en_lines)
+    for term in terms:
+        if str(term.get("policy", "")) == "keep":
+            name = str(term.get("term", ""))
+            if name:
+                text = re.sub(re.escape(name), " ", text, flags=re.I)
+    stopwords = {
+        str(x).strip().strip("\"'").casefold()
+        for x in _cfg_value(cfg, "mining", "stopwords")
+    }
+    prev_url = False
+    for raw in _EN_TOKEN_RE.findall(text):
+        tok = raw.strip("'-/")
+        low = tok.casefold()
+        if low in _URL_MARKERS or prev_url:
+            prev_url = low in _URL_MARKERS
+            continue
+        prev_url = False
+        if "." in tok or "/" in tok:      # b. URL / 域名 token
+            continue
+        if re.fullmatch(r"[A-Za-z]\d+", tok):  # c. 字母数字标签 R1/R3/S1
+            continue
+        if tok.isalpha() and tok.isupper():    # c. 纯大写缩写串
+            continue
+        if tok.isdigit() or low in stopwords or low in _NUM_WORDS:  # d
+            continue
+        return False
+    return True
+
+
+def ascii_only_cue_ids(block, cfg: dict | None = None,
+                       applied: dict | None = None) -> set[int]:
+    """返回本块中按 A2 规则允许中文行省略的 cue_id 集合。
+
+    仅在模型确实给出了非 CJK 译文时才豁免；完全没有译文的 cue 仍按缺译处理。
+    """
+    cfg = cfg if cfg is not None else load_config()
+    applied = applied or {}
+    out: set[int] = set()
+    for cue in block.cues:
+        cid = cue.cue_id
+        if cid not in applied:
+            continue
+        if _ascii_only_exempt(
+                cue.en_lines, block.terms_by_cue.get(cid, []), cfg,
+                applied[cid]):
+            out.add(cid)
+    return out
 
 
 def _zh_lines(zh: str) -> list[str]:
@@ -198,6 +261,11 @@ def _cue_check_violations(block, by_id: dict[int, str], cfg) -> list[dict]:
             continue  # 集合/形态门已报，避免重复噪音
         lines = _zh_lines(zh)
         zh_chars = sum(_visible(line) for line in lines)
+
+        # A2/A3：英文无剩余实义词 -> 中文行省略（仅英文），不计 invalid/missing。
+        if _ascii_only_exempt(
+                cue.en_lines, block.terms_by_cue.get(cue_id, []), cfg, zh):
+            continue
 
         # 门 6：zh 非空
         if zh_chars == 0:
