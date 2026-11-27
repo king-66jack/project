@@ -12,7 +12,7 @@ if not exist "%SRT%" (
 set "OUT=%~dp0..\workspace\output.wav"
 echo.
 echo 正在合成，请稍候...
-"%~dp0..\tts\.venv\Scripts\python.exe" "%~dp0subtitle_to_audio.py" --srt "%SRT%" --mode align --output "%OUT%"
+"%~dp0..\server\tts\.venv\Scripts\python.exe" "%~dp0subtitle_to_audio.py" --srt "%SRT%" --mode align --output "%OUT%"
 echo.
 echo 输出文件: %OUT%
 pause

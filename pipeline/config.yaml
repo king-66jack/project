@@ -8,8 +8,8 @@ video:
   bilingual: true              # 字幕含英文原文+中文翻译，只取中文
 
 voice:
-  ref_audio: tts/voice_odette/prompt.wav
-  ref_text: tts/voice_odette/prompt.lab
+  ref_audio: server/tts/voice_odette/prompt.wav
+  ref_text: server/tts/voice_odette/prompt.lab
   spk_id: odette
 
 stage1_segment:

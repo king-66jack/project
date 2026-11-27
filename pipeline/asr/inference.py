@@ -12,32 +12,21 @@ import re
 from pipeline import arbitrate, mapping, nlp_a, nlp_b, split, translate
 from pipeline.config import load_config
 
-# D:\you-can-do-it\asr
-# D:\you-can-do-it\pipeline\asr (moved from D:\you-can-do-it\asr)
+# 代码目录：<project>/pipeline/asr/inference.py
+# 模型目录：<project>/models
+# 运行数据：<project>/resource
 SCRIPT_DIR = Path(__file__).resolve().parent
-# D:\you-can-do-it (asr scripts now one level deeper under pipeline/)
 PROJECT_ROOT = SCRIPT_DIR.parent.parent
-
-# D:\you-can-do-it\models
 MODELS_DIR = PROJECT_ROOT / "models"
-# D:\you-can-do-it\models\Qwen3-ForcedAligner-0.6B-hf
 ALIGNER_MODEL_DIR = MODELS_DIR / "Qwen3-ForcedAligner-0.6B-hf"
-# D:\you-can-do-it\models\Qwen3-ASR-1.7B-hf
 ASR_MODEL_DIR = MODELS_DIR / "Qwen3-ASR-1.7B-hf"
 
-# D:\you-can-do-it\resource
 RESOURCE_DIR = PROJECT_ROOT / "resource"
-# D:\you-can-do-it\resource\video
 VIDEO_DIR = RESOURCE_DIR / "video"
-# D:\you-can-do-it\resource\audio
 AUDIO_DIR = RESOURCE_DIR / "audio"
-# D:\you-can-do-it\resource\split
 SPLIT_DIR = RESOURCE_DIR / "split"
-# D:\you-can-do-it\resource\transcript
 TRANSCRIPT_DIR = RESOURCE_DIR / "transcript"
-# D:\you-can-do-it\resource\alignment
 ALIGNMENT_DIR = RESOURCE_DIR / "alignment"
-# D:\you-can-do-it\resource\subtitle
 SUBTITLE_DIR = RESOURCE_DIR / "subtitle"
 
 

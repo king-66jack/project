@@ -8,378 +8,1099 @@
 #   - 裸缩写与专名（TCP/ECN/DCTCP/BBR/pFabric/MapReduce 等）确认拼写后 y；
 #     普通词与假别名 n；已有条目的重复命中 n
 kind	asr_text	suggested_term	score	count	context	tier_proposed	decision
-correction	data center	Data Plane	0.667	95	Today I'll be talking about data center topologies.	C	n
-correction	data center	Datacenter Topology	0.667	95	Today I'll be talking about data center topologies.	C	n
-correction	network	Clos Networks	0.700	67	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
-correction	network	Local Networks	0.667	67	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
+correction	network	Clos Networks	0.700	299	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
+correction	network	Local Networks	0.667	299	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
+correction	data center	Data Plane	0.667	165	Today I'll be talking about data center topologies.	C	n
+correction	data center	Datacenter Topology	0.667	165	Today I'll be talking about data center topologies.	C	n
+supplement	able	able	0.500	133	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+correction	packets	Sockets	0.714	85	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
+correction	packets	Racks	0.667	85	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
+supplement	way	way	0.500	112	And the way they do this is they create large data centers to host all these servers and …	A	n
+correction	routers	Robustness	0.706	79	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
+correction	routing	Roaming	0.714	78	I can't believe it's already the end of the fifth week, but we'll be talking about data c…	C	n
+correction	look	Loop	0.750	73	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
+correction	routers	Edge Router	0.667	79	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
+correction	routers	Port (Router)	0.667	79	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
+supplement	kind	kind	0.500	105	Now, this is this is the kind of traffic where a user tried to connect to a data center, …	A	n
+correction	networks	Network bits	0.800	65	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+correction	networks	Network mask	0.800	65	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+correction	packet	Socket	0.667	76	So you can recall that when you're trying to send one packet from your computer to a serv…	C	n
+supplement	say	say	0.500	101	That goes from your computer to your home router, and through the internet, it goes to on…	A	n
+correction	networks	Network Stack	0.762	65	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+supplement	CPU	CPU	1.000	49	The benefit of offloading our layers into the hardware is that we can free up CPU cycles …	A	y
+correction	virtual	Virtualization	0.667	72	So we'll borrow an idea from operating systems to talk about how we can run one or more v…	C	n
+correction	networks	ISP	0.737	65	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+correction	server	Name servers	0.667	71	And so far we have looked at you've looked at the model of the internet top to bottom end…	C	n
+correction	server	DHCP Servers	0.667	71	And so far we have looked at you've looked at the model of the internet top to bottom end…	C	n
+correction	example	HTTP Examples	0.700	65	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
+correction	networks	Network Name	0.700	65	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+correction	networks	Network Address	0.696	65	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+correction	layer	Layering	0.769	58	So a tree solves both our problems that we discussed, which is you can have a multi-layer…	C	n
+correction	think	Link	0.667	66	I'm not sure, but I think some variants of it are definitely still in use.	C	n
+supplement	VM	VM	1.000	43	So everything within this VM, if you're an application in this VM, it seems like a normal…	A	y
+correction	paths	packets	0.667	64	We achieve this by creating many by replacing that one switch with multiple smaller switc…	C	n
+correction	address	Addressing	0.824	49	But IP addressing is based on geography and organizations, and so remember, if you join w…	C	n
+correction	IP	IPv4	0.667	58	So we can go a little bit further and say, well, if we have a source and a destination, s…	C	n
+correction	header	HTTP Headers	0.667	56	So we can use the same strategies that we've been using so far with layering, and add ano…	C	n
+correction	address	IP Addressing	0.700	49	But IP addressing is based on geography and organizations, and so remember, if you join w…	C	n
+correction	using	Routing	0.667	50	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
+correction	hardware	Hard State	0.667	49	And a lot of modern commodity routers actually have support already for reading these fiv…	C	n
+supplement	run	run	0.500	63	So Google will bring all the large number of servers together, put them in one large buil…	A	n
 correction	bissection bandwidth	Bisection Bandwidth	0.974	32	So now let's look at bissection bandwidth.	B	y
-correction	networks	Network bits	0.800	31	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
-correction	networks	Network mask	0.800	31	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
-correction	networks	Network Stack	0.762	31	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
+supplement	know	know	0.500	62	So now let's look at now that we know that what are the requirements and constraints.	A	n
+supplement	something	something	0.500	62	So what what Facebook would then do is take connect all their peering points to all their…	A	n
+supplement	take	take	0.500	62	So take the simple diagram where you send data from your computer, which goes through you…	A	n
+correction	destination	Motivation	0.667	44	And so far, when we have designed routing algorithms, we look at all the different paths …	C	n
+correction	virtual switch	Virtual Switches	0.933	30	So in the networking space, now we have something called a virtual switch, because we hav…	B	n
+supplement	talk	talk	0.500	54	So what ends up happening is that the central server, which received your request, will n…	A	n
+supplement	within	within	0.500	54	And this process results in a lot of internal traffic within the data center.	A	n
+correction	applications	Layer 7: Application	0.710	38	So a data center is essentially a building with these large interconnected machines that …	C	n
+supplement	large	large	0.500	53	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+correction	space	Packet	0.727	36	We can break down the different segments into smaller segments of the address space, and …	C	n
+supplement	high	high	0.500	51	And the last point is data centers have very different requirements than what general pur…	A	n
+supplement	new	new	0.500	51	I can't believe it's already the end of the fifth week, but we'll be talking about data c…	A	n
+correction	multiple	Demultiplexing	0.727	35	If the page is combined of multiple smaller so small smaller components, so you might be …	C	n
+correction	work	Network	0.727	35	I'm a I work Google the Assistance Research Group at Google, and I'm doing my PhD at the …	C	n
+correction	addresses	IP Address	0.737	34	What does this give us in terms of aggregating addresses?	C	n
+correction	addresses	Addressing	0.737	34	What does this give us in terms of aggregating addresses?	C	n
+supplement	bit	bit	0.500	50	And this is what they do in the ECN bit.	A	n
+correction	application	Encapsulation	0.667	37	And so far we have looked at you've looked at the model of the internet top to bottom end…	C	n
+correction	back	Racks	0.667	37	So what ends up happening is that the central server, which received your request, will n…	C	n
+supplement	much	much	0.500	49	At the same time, this network data center networks are much more homogeneous, where each…	A	n
+supplement	they're	they're	0.500	49	So we have this intuition, and we we know the fact that build the the other challenge wit…	A	n
+correction	controller	Control Plane	0.783	31	So we can go towards this totally new system architecture that splits up these three plan…	C	n
+correction	space	packets	0.667	36	We can break down the different segments into smaller segments of the address space, and …	C	n
+correction	addresses	MAC Address	0.700	34	What does this give us in terms of aggregating addresses?	C	n
+correction	running	Routing	0.714	33	So today we'll focus on data center networks, and as an example, we can take Google's dat…	C	n
+correction	cost	Host/End System	0.750	31	So we'll adjust our routing protocol to do something called equal cost multipath.	C	n
 supplement	Facebook	Facebook	0.700	33	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	y
-correction	networks	ISP	0.737	31	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
-correction	networks	Network Name	0.700	31	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
-correction	networks	Network Address	0.696	31	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	C	n
-correction	layer	Layering	0.769	27	So a tree solves both our problems that we discussed, which is you can have a multi-layer…	C	n
-supplement	able	able	0.500	41	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
-supplement	large	large	0.500	41	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
-supplement	high	high	0.500	39	And the last point is data centers have very different requirements than what general pur…	A	n
-correction	look	Loop	0.750	24	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
-correction	server	Name servers	0.667	25	And so far we have looked at you've looked at the model of the internet top to bottom end…	C	n
-correction	server	DHCP Servers	0.667	25	And so far we have looked at you've looked at the model of the internet top to bottom end…	C	n
+supplement	capacity	capacity	0.500	46	If you're YouTube, you might, and if you're serving a large number of users, you'll need …	A	n
+supplement	case	case	0.500	46	You want to figure out what's the what's the worst case partition.	A	n
+supplement	put	put	0.500	43	So Google will bring all the large number of servers together, put them in one large buil…	A	n
+supplement	another	another	0.500	42	For example, one server backing up data to another server.	A	n
+supplement	lot	lot	0.500	42	Okay, so we we we just talked about that the data center needs high performance, high net…	A	n
+correction	thing	Routing	0.667	31	The other key thing is that these data centers are controlled by and operated by a single…	C	n
+supplement	YouTube	YouTube	0.700	29	So take the simple diagram where you send data from your computer, which goes through you…	A	y
+correction	hosts	Host bits	0.714	28	So Google, for example, has control over all all the links and all the hosts in their net…	C	n
+supplement	S1	S1	1.000	19	So we said here that in this case we needed to tell S1 to encapsulate a packet with this …	A	n
+supplement	see	see	0.500	38	If the page is combined of multiple smaller so small smaller components, so you might be …	A	n
+correction	networking	Network	0.824	23	So we'll just do a brief recap of virtualization, and then we'll talk about how it applie…	C	n
+correction	software	Soft State	0.667	28	So first, we'll talk about software defined networking, similar to yesterday, but a littl…	C	n
+supplement	per	per	0.500	37	You need to be able to serve at a very high bandwidth, as opposed to a general user who c…	A	n
+correction	forward	Forwarding	0.824	22	And then the virtual switch can forward the packet to routers in the data center.	C	n
+correction	instead	Linecard	0.667	27	So even if the routers instead of supporting ones, they had ten thousand there, D would s…	C	n
+correction	source	Socket	0.667	27	And so far, when we have designed routing algorithms, we look at all the different paths …	C	n
+correction	saying	Layering	0.714	25	Facebook stored stored a log saying this user tried to access facebook.com.	C	n
+supplement	build	build	0.500	35	So when we're defining these requirements and we're defining how to build this data cente…	A	n
+supplement	gigabits	gigabits	0.500	35	If you're YouTube, you might, and if you're serving a large number of users, you'll need …	A	n
+supplement	great	great	0.500	35	And that's not great because A and B are both capable of sending and receiving at two gig…	A	n
+supplement	trying	trying	0.500	35	So just to give an example, it's the same diagram that we've been using so far, where you…	A	n
+correction	forwarding	Flooding	0.667	26	So now the forwarding table can store multiple next hops per destination.	C	n
+supplement	add	add	0.500	34	But changing the physical infrastructure within a data center is really challenging, and …	A	n
+supplement	I'm	I'm	0.700	24	I'm a I work Google the Assistance Research Group at Google, and I'm doing my PhD at the …	A	n
+correction	networking	Network bits	0.727	23	So we'll just do a brief recap of virtualization, and then we'll talk about how it applie…	C	n
+correction	networking	Network Name	0.727	23	So we'll just do a brief recap of virtualization, and then we'll talk about how it applie…	C	n
+correction	management plane	Data, Control, Management Planes	0.696	24	So we have the management plane, the control plane, and the data plane, and they're all d…	C	n
+correction	route	Robustness	0.667	25	So now for destination B, for example, we could either route traffic via R two or R four,…	C	n
+correction	route	Routing	0.667	25	So now for destination B, for example, we could either route traffic via R two or R four,…	C	n
+correction	set	Socket	0.667	25	You have low bissection bandwidth, which is what we were set to optimize for.	C	n
+correction	set	Subnet	0.667	25	You have low bissection bandwidth, which is what we were set to optimize for.	C	n
+supplement	sort	sort	0.500	33	I got involved in doing sort of running some systems type things, and then that became ki…	A	n
+supplement	switch	switch	0.500	33	At the same time, this network data center networks are much more homogeneous, where each…	A	n
+supplement	talking	talking	0.500	33	Today I'll be talking about data center topologies.	A	n
+correction	systems	Host/End System	0.706	23	But the fact that a data center can be designed in a very homogeneous way, where you have…	C	n
+supplement	along	along	0.500	32	Because previously we had all these routers: our one, our two, our three, our four, compu…	A	n
 correction	close	Core/Backbone Router	0.667	24	So Google will bring all the large number of servers together, put them in one large buil…	C	n
-supplement	switch	switch	0.500	28	At the same time, this network data center networks are much more homogeneous, where each…	A	n
-supplement	way	way	0.500	28	And the way they do this is they create large data centers to host all these servers and …	A	n
+supplement	means	means	0.500	31	We've started to talk about what it means for a network to be well connected because we w…	A	n
+supplement	said	said	0.500	31	But if we then look at the size of these flows, we said well actually one's ten gigabits,…	A	n
+supplement	talked	talked	0.500	31	Yeah, and so this fixes the previous problems that we talked about because the source and…	A	n
+correction	networking	ISP	0.667	23	So we'll just do a brief recap of virtualization, and then we'll talk about how it applie…	C	n
+correction	change	Cheating	0.714	21	Google might control the entire data center and can go ahead and change links however the…	C	n
+correction	change	Charging	0.714	21	Google might control the entire data center and can go ahead and change links however the…	C	n
+supplement	across	across	0.500	29	So take the simple diagram where you send data from your computer, which goes through you…	A	n
+supplement	shortest path	shortest path	0.500	29	Both of them will locally compute the shortest path.	A	n
+correction	encapsulation	Stacking Encapsulations	0.722	20	And then we'll talk about virtualization and encapsulation.	C	n
+correction	routing protocols	RIP	0.711	20	I can't believe it's already the end of the fifth week, but we'll be talking about data c…	C	n
+correction	operating	Cheating	0.706	20	So we'll borrow an idea from operating systems to talk about how we can run one or more v…	C	n
+correction	order	Core/Backbone Router	0.667	21	So every server will have one direct connection from themselves to the top of rack switch…	C	n
+supplement	I've	I've	0.700	20	I'll talk you through who I am at the moment, and I'm going to talk today as kind of a hy…	A	n
+supplement	far	far	0.500	28	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
+supplement	pod	pod	0.500	28	Now you want to connect these pods, and you do that by connecting them through a factory-…	A	n
+correction	routing protocols	ARP	0.682	20	I can't believe it's already the end of the fifth week, but we'll be talking about data c…	C	n
+correction	code	Core/Backbone Router	0.750	18	So in this new SDN world, we could have a centralized piece of code that computes the pat…	C	n
 correction	racks	packets	0.667	20	So inside a data center, servers are organized in physical racks.	C	n
+correction	routing protocols	Routing Table	0.667	20	I can't believe it's already the end of the fifth week, but we'll be talking about data c…	C	n
+correction	IP address	IP Addressing	0.870	15	But IP addressing is based on geography and organizations, and so remember, if you join w…	B	n
+supplement	S2	S2	1.000	13	Now there's a difference between the way that we are talking about the the these policy p…	A	n
+supplement	every	every	0.500	26	You need to be able to serve at a very high bandwidth, as opposed to a general user who c…	A	n
+supplement	move	move	0.500	26	You can run you can move across different buildings.	A	n
 supplement	partition	partition	0.500	26	But there is a different different way of thinking about this, which is you again partiti…	A	n
+supplement	program	program	0.500	26	So in this new centralized world, now we have a control program that's you can think of i…	A	n
+correction	looking	Flooding	0.800	16	So looking at these different planes, the data plane is a highly standard is highly stand…	C	n
+correction	request	HTTP Requests	0.700	18	So just to give an example, it's the same diagram that we've been using so far, where you…	C	n
+correction	request	RRTS	0.700	18	So just to give an example, it's the same diagram that we've been using so far, where you…	C	n
 supplement	connected	connected	0.500	25	And how are routers and links connected to each other?	A	n
+supplement	happens	happens	0.500	25	Let's look at what actually happens inside of your data center.	A	n
+supplement	many	many	0.500	25	So like an organization may have many data center.	A	n
+supplement	world	world	0.500	25	Facebook won't just make one data center in California and then serve all the users acros…	A	n
 correction	connecting	Short Connections	0.667	18	You can have people connecting from their servers, connecting from their mobiles, and so …	C	n
 correction	connecting	Cheating	0.667	18	You can have people connecting from their servers, connecting from their mobiles, and so …	C	n
+correction	adding	Addressing	0.750	16	So this is adding a new header within a data center.	C	n
 correction	internal	Internet	0.750	16	Okay, so we we we just talked about that the data center needs high performance, high net…	C	n
-supplement	take	take	0.500	24	So take the simple diagram where you send data from your computer, which goes through you…	A	n
-supplement	see	see	0.500	23	If the page is combined of multiple smaller so small smaller components, so you might be …	A	n
-supplement	YouTube	YouTube	0.700	16	So take the simple diagram where you send data from your computer, which goes through you…	A	y
-correction	example	HTTP Examples	0.700	16	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
-correction	hosts	Host bits	0.714	15	So Google, for example, has control over all all the links and all the hosts in their net…	C	n
+correction	slow	Flow	0.750	16	The reason for that is TCP, the way it works, it tries to fill up queues, and when the qu…	C	n
+supplement	small	small	0.500	24	But the concepts will be similar if you're building a small data center for for a smaller…	A	n
+supplement	smaller	smaller	0.500	24	But the concepts will be similar if you're building a small data center for for a smaller…	A	n
+supplement	tell	tell	0.500	24	So a centralized operator could tell the flows to use different paths.	A	n
+supplement	amount	amount	0.500	23	Now, there is no external communication, but there is a large amount of data being moved …	A	n
+supplement	remember	remember	0.500	23	So remember that round robin will alternate between different links depending on the pack…	A	n
+supplement	says	says	0.500	23	So here's we will focus on the peering infrastructure, where the the the peering infrastr…	A	n
+supplement	scale	scale	0.500	23	Now, data center traffic has over the last two decades has grown significantly in scale.	A	n
+correction	IP address	MAC Address	0.762	15	But IP addressing is based on geography and organizations, and so remember, if you join w…	C	n
+correction	come	Core/Backbone Router	0.750	15	So here's we will focus on the peering infrastructure, where the the the peering infrastr…	C	n
+supplement	DN	DN	1.000	11	And in centralized SDN, how that works is that you if we step through each of them, compa…	A	n
+supplement	R3	R3	1.000	11	So now it can run a shortest path calculation, or in this case, a constrained shortest pa…	A	n
+supplement	keep	keep	0.500	22	So then we would have to keep those packets in our buffer and wait for the odd packets an…	A	n
+supplement	little bit	little bit	0.500	22	So we can go a little bit further and say, well, if we have a source and a destination, s…	A	n
+supplement	needs	needs	0.500	22	Okay, so we we we just talked about that the data center needs high performance, high net…	A	n
+correction	changes	Cheating	0.667	16	Remember, we just said that in the data center, Google owns the entire infrastructure, so…	C	n
+correction	changes	Charging	0.667	16	Remember, we just said that in the data center, Google owns the entire infrastructure, so…	C	n
 correction	congestion control	Congestion is Harmful	0.667	16	But now we want to revisit a topic that we started earlier, which is congestion control.	C	n
-correction	request	HTTP Requests	0.700	15	So just to give an example, it's the same diagram that we've been using so far, where you…	C	n
-correction	request	RRTS	0.700	15	So just to give an example, it's the same diagram that we've been using so far, where you…	C	n
-supplement	within	within	0.500	21	And this process results in a lot of internal traffic within the data center.	A	n
-correction	packets	Sockets	0.714	14	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
-supplement	say	say	0.500	20	That goes from your computer to your home router, and through the internet, it goes to on…	A	n
-correction	routers	Robustness	0.706	14	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
-correction	packets	Racks	0.667	14	Our current model of the internet that we have studied so far is as follows: you have you…	C	n
-correction	routers	Edge Router	0.667	14	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
-correction	routers	Port (Router)	0.667	14	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
-correction	back	Racks	0.667	13	So what ends up happening is that the central server, which received your request, will n…	C	n
+correction	shortest	Host/End System	0.667	16	So ECMP finds all of the different shortest paths between two end hosts with the same equ…	C	n
+correction	works	Network	0.667	16	You need to be able to serve at a very high bandwidth, as opposed to a general user who c…	C	n
+correction	IP address	Addressing	0.700	15	But IP addressing is based on geography and organizations, and so remember, if you join w…	C	n
+correction	addressing	IP Address	0.700	15	We'll also talk about how to do addressing in data centers and how this differs from addr…	C	n
+supplement	give	give	0.500	21	So just to give an example, it's the same diagram that we've been using so far, where you…	A	n
+supplement	operator	operator	0.500	21	So once we, as the as the operator, have put in our control plane code, this is like our …	A	n
+supplement	transfer	transfer	0.500	21	If we could move layer three and layer four into the hardware, this would allow us to tra…	A	n
+correction	information	Full-information ACK	0.733	14	And all this information has already been announced on Ed by Ashley, so it's totally redu…	C	n
+correction	load	Payload	0.727	14	Okay, so we have some intuition that we want to be able to have something which has good …	C	n
+correction	IP address	Writing IP Addresses	0.667	15	But IP addressing is based on geography and organizations, and so remember, if you join w…	C	n
+correction	addressing	MAC Address	0.667	15	We'll also talk about how to do addressing in data centers and how this differs from addr…	C	n
+correction	aggregation	Fragmentation	0.667	15	You have the aggregation layer and you have the edge layer.	C	n
+correction	end host	Host/End System	0.667	15	So if one so one end host is sending out to lots of destinations, we shouldn't just put a…	C	n
+supplement	together	together	0.500	20	So Google will bring all the large number of servers together, put them in one large buil…	A	n
+supplement	top	top	0.500	20	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
+correction	organization	Virtualization	0.692	14	The other key thing is that these data centers are controlled by and operated by a single…	C	n
+supplement	big	big	0.500	19	You can imagine AT and T, Verizon, Microsoft, Google, Facebook, all of them will come tog…	A	n
+supplement	left	left	0.500	19	So imagine that you take the take the first graph on the left, and you break it into two …	A	n
+supplement	next	next	0.500	19	So the next approach that we'll talk about is what about using destination.	A	n
+supplement	process	process	0.500	19	But sometimes these protocols don't meet our needs, so an alternative path could be to do…	A	n
+correction	offloading	Flooding	0.778	12	We'll talk briefly about shared memory, and then we'll spend some more time talking about…	C	n
+correction	demands	Dead End	0.667	14	And this is because they're extremely high-performance demands, and so the problem that w…	C	n
+correction	information	Fragmentation	0.667	14	And all this information has already been announced on Ed by Ashley, so it's totally redu…	C	n
+correction	layers	Layering	0.714	13	So we can think about this conceptually as splitting up layer three IP into two separate …	C	n
+supplement	computer	computer	0.500	18	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
+supplement	custom	custom	0.500	18	The reason that implementing something custom is challenging is because routers are highl…	A	n
+supplement	quickly	quickly	0.500	18	The the constraints that you focus on is you want to make sure that you can cool your dat…	A	n
+supplement	red	red	0.500	18	And the answer to that is all the links highlighted in red.	A	n
+correction	challenging	Charging	0.737	12	And so scaling routing protocols in data centers is challenging because in a data center …	C	n
+correction	link state	Link-State Routing	0.667	13	And this is also possible in link state.	C	n
 correction	full bissection bandwidth	Bisection Bandwidth	0.864	10	So naturally, if you have n nodes and each of the node can send at a rate r, the full bis…	B	n
-correction	applications	Layer 7: Application	0.710	12	So a data center is essentially a building with these large interconnected machines that …	C	n
-supplement	gigabits	gigabits	0.500	17	If you're YouTube, you might, and if you're serving a large number of users, you'll need …	A	n
-supplement	per	per	0.500	17	You need to be able to serve at a very high bandwidth, as opposed to a general user who c…	A	n
-supplement	pod	pod	0.500	17	Now you want to connect these pods, and you do that by connecting them through a factory-…	A	n
+correction	programming	Roaming	0.778	11	So rather than having this distributed problem where we were all trying to signal through…	C	n
+supplement	break	break	0.500	17	We can actually take a two minute break here, and I'll answer any questions.	A	n
+supplement	bunch	bunch	0.500	17	I've worked on networking across a bunch of different types of company.	A	n
+supplement	choose	choose	0.500	17	So you typically often you typically choose less populated areas, and the kind of constra…	A	n
+supplement	figure	figure	0.500	17	We've started to talk about what it means for a network to be well connected because we w…	A	n
+supplement	focus	focus	0.500	17	And that's that's what we're going to focus today is on how do we design a data center?	A	n
+supplement	label	label	0.500	17	And so in this example, we have label 42, and we have label 100, and those are just rando…	A	n
+supplement	little	little	0.500	17	So we can go a little bit further and say, well, if we have a source and a destination, s…	A	n
+supplement	particular	particular	0.500	17	And this can allow for more customization and innovation at each plane, in particular tha…	A	n
+supplement	pods	pods	0.500	17	So the way they do this is they break an entire set of servers into different pods.	A	n
+supplement	research	research	0.500	17	So this was very early days, and then this got picked up by the research community.	A	n
 supplement	serve	serve	0.500	17	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
-supplement	trying	trying	0.500	17	So just to give an example, it's the same diagram that we've been using so far, where you…	A	n
+supplement	typically	typically	0.500	17	You need to be able to serve at a very high bandwidth, as opposed to a general user who c…	A	n
 supplement	users	users	0.500	17	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
-supplement	amount	amount	0.500	16	Now, there is no external communication, but there is a large amount of data being moved …	A	n
-supplement	far	far	0.500	16	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
-supplement	smaller	smaller	0.500	16	But the concepts will be similar if you're building a small data center for for a smaller…	A	n
-supplement	build	build	0.500	15	So when we're defining these requirements and we're defining how to build this data cente…	A	n
+correction	offloading	Forwarding	0.700	12	We'll talk briefly about shared memory, and then we'll spend some more time talking about…	C	n
+correction	operating system	Host/End System	0.692	12	And then layers three and four are typically implemented in software, but within the oper…	C	n
+supplement	DSDN	DSDN	1.000	8	And in DSDN, because we're doing this programming at the the source, it's just at this on…	A	n
+supplement	higher	higher	0.500	16	So a tree solves both our problems that we discussed, which is you can have a multi-layer…	A	n
+correction	looks	Loop	0.667	12	So here's the view of what this standardized, inflexible, and vertically integrated route…	C	n
+correction	planes	Layers	0.667	12	And additionally, because of this, they're also vertically integrated, and so the data, c…	C	n
+supplement	questions	questions	0.500	16	Does anyone have any questions about data center routing or the idea of doing of of chang…	A	n
+correction	segmentation	Fragmentation	0.800	10	Additionally, in epoch one, another operation that's relatively simple is segmentation.	C	n
+supplement	sender	sender	0.500	16	When you say marking, does the router have to send create a packet and send it back to th…	A	n
+supplement	separate	separate	0.500	16	But this application, if we run it on the same server directly as, say, a YouTube applica…	A	n
+correction	solution	Routing	0.667	12	So just to just to be clear about it, so in standard least cost routing, every router has…	C	n
+correction	utilization	Virtualization	0.720	11	And the same idea of utilization is an important one to look at because we really care ab…	C	n
+supplement	blue	blue	0.500	15	The left half is blue colored.	A	n
+supplement	constraints	constraints	0.500	15	So now let's look at now that we know that what are the requirements and constraints.	A	n
 supplement	entire	entire	0.500	15	And Facebook might not be able to store that entire data on one machine.	A	n
-supplement	left	left	0.500	15	So imagine that you take the take the first graph on the left, and you break it into two …	A	n
-supplement	much	much	0.500	15	At the same time, this network data center networks are much more homogeneous, where each…	A	n
-correction	slow	Flow	0.750	10	The reason for that is TCP, the way it works, it tries to fill up queues, and when the qu…	C	n
-supplement	across	across	0.500	14	So take the simple diagram where you send data from your computer, which goes through you…	A	n
-supplement	computer	computer	0.500	14	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
+supplement	failure	failure	0.500	15	We really want to be able to react and route around that kind of failure.	A	n
+supplement	fit	fit	0.500	15	We're going to try and put too much traffic down that link for it to be able to be to be …	A	n
+supplement	people	people	0.500	15	You can have people connecting from their servers, connecting from their mobiles, and so …	A	n
+supplement	recipient	recipient	0.500	15	So when we're working on the packet scale on the recipient side, once we get packets, if …	A	n
+supplement	simple	simple	0.500	15	So take the simple diagram where you send data from your computer, which goes through you…	A	n
+correction	concept	NAT: Conceptual	0.667	11	So we really want to like understand what like a concept of a flow.	C	n
+correction	utilization	Motivation	0.667	11	And the same idea of utilization is an important one to look at because we really care ab…	C	n
+correction	place	Packet	0.727	10	So the the place where this happens geographically is there will be large buildings in ci…	C	n
+correction	years	Layers	0.727	10	The reason that implementing something custom is challenging is because routers are highl…	C	n
+correction	IP addresses	IP Address	0.909	8	We're able to do this because the operator can assign all these IP addresses and has cont…	A	n
+correction	headers	TCP Header	0.706	10	We've used headers.	C	n
+supplement	CPUs	CPUs	0.700	10	And this is because they're extremely high-performance demands, and so the problem that w…	A	n
+supplement	allows	allows	0.500	14	But the fact that a data center can be designed in a very homogeneous way, where you have…	A	n
+supplement	designed	designed	0.500	14	Now we'll be switching gears and seeing how data centers are designed.	A	n
+supplement	essentially	essentially	0.500	14	So a data center is essentially a building with these large interconnected machines that …	A	n
+supplement	general	general	0.500	14	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	A	n
 supplement	mice	mice	0.500	14	You largely have these two types of flows called mice flows and elephant flows.	A	n
-correction	come	Core/Backbone Router	0.750	9	So here's we will focus on the peering infrastructure, where the the the peering infrastr…	C	n
-correction	packet	Socket	0.667	10	So you can recall that when you're trying to send one packet from your computer to a serv…	C	n
-correction	using	Routing	0.667	10	So a more realistic picture of how YouTube does this is by using a large by having a larg…	C	n
+supplement	mice flows	mice flows	0.500	14	You largely have these two types of flows called mice flows and elephant flows.	A	n
+supplement	question	question	0.500	14	So a question to ask here is why is designing this network different from when you design…	A	n
+supplement	remove	remove	0.500	14	You can contrast this with the UC Berkeley network again, where you as the user might be …	A	n
+supplement	solve	solve	0.500	14	Now, if this switch were made, this will solve your problem because all all racks can now…	A	n
+supplement	wants	wants	0.500	14	So what they'll do is they'll distribute that data across multiple machines, and you want…	A	n
+supplement	working	working	0.500	14	The IETF created a working group to study this concept.	A	n
+correction	configuration	Autoconfiguration in IPv6	0.684	10	This is just another type of configuration.	C	n
+correction	forwarding table	Forwarding Entry	0.750	9	So now the forwarding table can store multiple next hops per destination.	C	n
+correction	comes	Core/Backbone Router	0.667	10	So it's where this idea of traffic engineering comes in.	C	n
+correction	constrained	Control Plane	0.667	10	And the reason for this is that flow tables are still constrained by what forwarding chip…	C	n
+correction	place	packets	0.667	10	So the the place where this happens geographically is there will be large buildings in ci…	C	n
+correction	segmentation	NAT: Implementation	0.667	10	Additionally, in epoch one, another operation that's relatively simple is segmentation.	C	n
+correction	extra header	TCP Header	0.727	9	So to recap, with encapsulation, that's adding an extra header, and in decapsulation, we …	C	n
+supplement	compute	compute	0.500	13	So to compute this bissection bandwidth, here's what you can do.	A	n
 supplement	half	half	0.500	13	So R one, R two, R three is one half.	A	n
-supplement	higher	higher	0.500	13	So a tree solves both our problems that we discussed, which is you can have a multi-layer…	A	n
 supplement	imagine	imagine	0.500	13	So to to consider to to quantify this, imagine you're YouTube and you're serving millions…	A	n
-supplement	lot	lot	0.500	13	Okay, so we we we just talked about that the data center needs high performance, high net…	A	n
+supplement	latency	latency	0.500	13	Imagine just sending one request, one small request from one host to another, but they're…	A	n
+supplement	less	less	0.500	13	You can be in less populated area, and a benefit of doing that is because you want large …	A	n
+supplement	possible	possible	0.500	13	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
 supplement	queuing delay	queuing delay	0.500	13	Okay, so the goal of congestion control is one of the goals is to reduce the queuing dela…	A	n
-supplement	together	together	0.500	13	So Google will bring all the large number of servers together, put them in one large buil…	A	n
-correction	aggregation	Fragmentation	0.667	9	You have the aggregation layer and you have the edge layer.	C	n
+supplement	reason	reason	0.500	13	But the reason it's important to show here is because MapReduce takes a lot of generates …	A	n
+supplement	side	side	0.500	13	So on the left side, we can see traffic going between A and B, and when traffic flows bet…	A	n
+supplement	similar	similar	0.500	13	And additionally, an additional benefit of this is similar to how we saw in BGP.	A	n
+supplement	try	try	0.500	13	So the the place where this happens geographically is there will be large buildings in ci…	A	n
+supplement	view	view	0.500	13	So here's the view of what this standardized, inflexible, and vertically integrated route…	A	n
+correction	demand	Dead End	0.714	9	Well, we might need that might be different from this demand that goes from A to B versus…	C	n
+correction	implemented	Implementing RDMA	0.714	9	So we talked through the brief history of this of SDN, and now we'll talk through how thi…	C	n
+correction	IP addresses	IP Addressing	0.800	8	We're able to do this because the operator can assign all these IP addresses and has cont…	C	n
+correction	network management	Network Name	0.800	8	And so this is the kind of thing that the the network the network a network management sy…	C	n
+supplement	Rob	Rob	0.700	9	Today we'll be reiterating some of the SDN concepts that Rob talked about yesterday.	A	n
+supplement	VMs	VMs	0.700	9	So, for example, if VM one wants wants to write to disk, the hypervisor will say, "Okay, …	A	n
+correction	forwarding table	Routing Table	0.690	9	So now the forwarding table can store multiple next hops per destination.	C	n
+correction	check	Checksum	0.769	8	We only need to check the first components of the IP address to route data there, and thi…	C	n
+correction	extra header	HTTP Headers	0.667	9	So to recap, with encapsulation, that's adding an extra header, and in decapsulation, we …	C	n
 correction	peering	Layering	0.667	9	Okay, so let's go back to our the same simple diagram that we looked at so far, where you…	C	n
+correction	store	Core/Backbone Router	0.667	9	And Facebook might not be able to store that entire data on one machine.	C	n
+supplement	CS DN	CS DN	1.000	6	And in centralized SDN, how that works is that you if we step through each of them, compa…	A	n
+correction	IPv	IPv4	0.857	7	I thought that this can be just implemented using IPv six because there's a extra header …	A	n
+supplement	apply	apply	0.500	12	And SDN can apply to other aspects of network management, but we'll really focus on routi…	A	n
+supplement	extra	extra	0.500	12	So we can use headers to add this extra layer.	A	n
+supplement	fact	fact	0.500	12	Now, so these are two important properties: the fact that this network is localized and i…	A	n
 supplement	internal traffic	internal traffic	0.500	12	Okay, so we we we just talked about that the data center needs high performance, high net…	A	y
 supplement	large number	large number	0.500	12	So today we'll focus on data center networks, and as an example, we can take Google's dat…	A	n
 correction	line	Link	0.750	8	So to go back, here the pink line represents north-south traffic, and the orange lines re…	C	n
-supplement	means	means	0.500	12	We've started to talk about what it means for a network to be well connected because we w…	A	n
-supplement	pods	pods	0.500	12	So the way they do this is they break an entire set of servers into different pods.	A	n
-supplement	put	put	0.500	12	So Google will bring all the large number of servers together, put them in one large buil…	A	n
-supplement	red	red	0.500	12	And the answer to that is all the links highlighted in red.	A	n
+supplement	meant	meant	0.500	12	So, what we'll do is we'll add an extra header which specifies which tenant this packet i…	A	n
+supplement	read	read	0.500	12	But just so you know, there's these papers that you're welcome to read.	A	n
+supplement	real	real	0.500	12	We do a bunch of my colleagues do real physical deployments.	A	n
+supplement	sure	sure	0.500	12	So you want to make sure that your services are always up and always connected to the net…	A	n
+correction	forwarding table	Forwarding with Flooding	0.650	9	So now the forwarding table can store multiple next hops per destination.	C	n
 correction	close networks	Clos Networks	0.963	6	And that's what leads us to something called close networks.	B	n
-correction	running	Routing	0.714	8	So today we'll focus on data center networks, and as an example, we can take Google's dat…	C	n
+correction	virtual address	IP Address	0.720	8	So the overlay network is for the virtual machines, and this overlay network thinks in te…	C	n
+correction	different tenants	Difference: Attenuation	0.718	8	So different tenants don't coordinate when choosing addresses, and why is this a problem?	C	n
 correction	data center networks	Datacenters	0.710	8	So today we'll focus on data center networks, and as an example, we can take Google's dat…	C	n
-supplement	another	another	0.500	11	For example, one server backing up data to another server.	A	n
+correction	interface	Internet	0.706	8	So layers one and two are typically implemented in hardware, on the network interface car…	C	n
+correction	course	Core/Backbone Router	0.800	7	Many of the folks here I've worked with, and if you look at the previous kind of iteratio…	C	n
+correction	IP addresses	MAC Address	0.696	8	We're able to do this because the operator can assign all these IP addresses and has cont…	C	n
+correction	virtual address	MAC Address	0.692	8	So the overlay network is for the virtual machines, and this overlay network thinks in te…	C	n
+supplement	class	class	0.500	11	So recall yesterday we introduced class networks, and in class networks there are many di…	A	n
+supplement	decision	decision	0.500	11	So just to just to be clear about it, so in standard least cost routing, every router has…	A	n
 supplement	gigabits per	gigabits per	0.500	11	So every server will have one direct connection from themselves to the top of rack switch…	A	n
+supplement	high performance	high performance	0.500	11	Okay, so we we we just talked about that the data center needs high performance, high net…	A	n
+supplement	hundred	hundred	0.500	11	Just to put some quantification, Facebook in one of their papers mentioned that one reque…	A	n
+supplement	important	important	0.500	11	Now, so these are two important properties: the fact that this network is localized and i…	A	n
+supplement	locally	locally	0.500	11	And in this case, this control plane can let the operator compute some more intelligent r…	A	n
+supplement	machines	machines	0.500	11	So a data center is essentially a building with these large interconnected machines that …	A	n
+supplement	paper	paper	0.500	11	This is a paper from Google in 2015, which shows that in the six years prior to that, the…	A	n
+supplement	part	part	0.500	11	MapReduce is one application that's part of analyzing on the on making analysis on those …	A	n
 supplement	require	require	0.500	11	And the last point is data centers have very different requirements than what general pur…	A	n
-supplement	small	small	0.500	11	But the concepts will be similar if you're building a small data center for for a smaller…	A	n
-supplement	top	top	0.500	11	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
+supplement	sent	sent	0.500	11	And finally, when we've reached the last table in our sequence of tables, that means that…	A	n
+supplement	standard	standard	0.500	11	The reason that implementing something custom is challenging is because routers are highl…	A	n
+supplement	started	started	0.500	11	We've started to talk about what it means for a network to be well connected because we w…	A	n
+correction	SDN controller	Control Plane	0.667	8	So if you think about that picture that we drew with the the centralized SDN controller, …	C	n
+correction	computation	Motivation	0.667	8	There's a lot of new computation needed, so we have to run that CSPF.	C	n
+correction	computation	Encapsulation	0.667	8	There's a lot of new computation needed, so we have to run that CSPF.	C	n
 correction	data center networks	Datacenter Topology	0.667	8	So today we'll focus on data center networks, and as an example, we can take Google's dat…	C	n
 correction	line	Linecard	0.667	8	So to go back, here the pink line represents north-south traffic, and the orange lines re…	C	n
-correction	multiple	Demultiplexing	0.727	7	If the page is combined of multiple smaller so small smaller components, so you might be …	C	n
+correction	lower	Flow	0.667	8	So this is this is the nice property which this is the property of closed networks that y…	C	n
+correction	network management	Network mask	0.667	8	And so this is the kind of thing that the the network the network a network management sy…	C	n
+correction	relatively	Reliability	0.667	8	And so SDN also allows the underlay of the network to remain relatively simple.	C	n
+correction	takes	packets	0.667	8	Now once the once the network, let's say once Facebook takes takes the data from these pe…	C	n
+correction	multiple paths	Multiple Headers	0.733	7	But in class networks, there are many equally viable paths, and so we need to modify our …	C	n
+correction	virtual network	overlay network	0.733	7	But instead, we can say we can assign something called a virtual network ID for a VM.	C	n
+correction	IP header	TCP Header	0.842	6	So this new layer could be a second IP header or a new kind of header.	C	n
+correction	overlay network	underlay network	0.839	6	The overlay network is distinct.	C	n
 supplement	BBR	BBR	1.000	5	And we'll be talking at three of those: BBR, DC-TCP, and P-Fabric.	A	y
-supplement	break	break	0.500	10	We can actually take a two minute break here, and I'll answer any questions.	A	n
-supplement	mice flows	mice flows	0.500	10	You largely have these two types of flows called mice flows and elephant flows.	A	n
-correction	saying	Layering	0.714	7	Facebook stored stored a log saying this user tried to access facebook.com.	C	n
-supplement	try	try	0.500	10	So the the place where this happens geographically is there will be large buildings in ci…	A	n
+supplement	DS DN	DS DN	1.000	5	And in centralized SDN, how that works is that you if we step through each of them, compa…	A	n
+supplement	already	already	0.500	10	I can't believe it's already the end of the fifth week, but we'll be talking about data c…	A	n
+supplement	cases	cases	0.500	10	And typically, how that's done is we if we think about other cases where we've talked abo…	A	n
+supplement	central	central	0.500	10	But the key idea here is that we're able to do this because we have this central operator…	A	n
+supplement	connects	connects	0.500	10	Google in one of their papers made the case that it's possible to build such a large swit…	A	n
+correction	control program	Control Plane	0.714	7	So in this new centralized world, now we have a control program that's you can think of i…	C	n
+supplement	gives	gives	0.500	10	Well, it gives us two things.	A	n
+supplement	handle	handle	0.500	10	And so we have to do something a bit tricky to to handle this.	A	n
+supplement	help	help	0.500	10	So recall yesterday we introduced class networks, and in class networks there are many di…	A	n
+supplement	involved	involved	0.500	10	And so one thing to notice is that the CPU is involved in every single bit that gets tran…	A	n
+supplement	sometimes	sometimes	0.500	10	So you sometimes might choose something which is say near a river because you want to do …	A	n
+supplement	tenants	tenants	0.500	10	So Google data center, for example, will be owned by Google, or an Amazon data center wil…	A	n
+supplement	twenty	twenty	0.500	10	Just to put some quantification, Facebook in one of their papers mentioned that one reque…	A	n
+supplement	Google Search	Google Search	0.700	7	And so, for example, in this topology, if you have a Google search server and they want t…	A	n
 supplement	I'll	I'll	0.700	7	Today I'll be talking about data center topologies.	A	n
+supplement	Pepsi	Pepsi	0.700	7	If it's meant for Pepsi, we have a Pepsi header.	A	n
+correction	new header	TCP Header	0.700	7	So it will then add a new header with the physical address, and when we add this new head…	C	n
+correction	data transfer	Data Plane	0.696	7	In this example, and the goal of doing this is that we want to have minimal CPU involveme…	C	n
 correction	intuition	Virtualization	0.696	7	Okay, so the the the intuition here of this definition is that if you break it into two p…	C	n
+correction	end hosts	Routers and Hosts	0.692	7	So on the left side, we can see traffic going between A and B, and when traffic flows bet…	C	n
+correction	virtual network	ISP	0.692	7	But instead, we can say we can assign something called a virtual network ID for a VM.	C	n
+correction	multiple paths	Computing Paths	0.690	7	But in class networks, there are many equally viable paths, and so we need to modify our …	C	n
+correction	virtual network	Local Networks	0.690	7	But instead, we can say we can assign something called a virtual network ID for a VM.	C	n
+correction	track	Racks	0.800	6	Well, now if we have this router's forwarding table, instead of needing to keep track of …	C	n
 correction	close networks	Local Networks	0.786	6	And that's what leads us to something called close networks.	C	n
-correction	instead	Linecard	0.667	7	So even if the routers instead of supporting ones, they had ten thousand there, D would s…	C	n
+correction	always	Layers	0.667	7	So you want to make sure that your services are always up and always connected to the net…	C	n
+correction	distance vector	Link-State vs. Distance-Vector	0.667	7	So previously we saw distance vector, and in distance vector we picked one path.	C	n
+correction	physical server	DHCP Servers	0.667	7	And how this is managed is that the physical machine will run a hypervisor, and the hyper…	C	n
+correction	round	Routing	0.667	7	So the first strategy that we can consider is round robin.	C	n
+correction	IP header	HTTP Headers	0.762	6	So this new layer could be a second IP header or a new kind of header.	C	n
+correction	network driver	Network Address	0.759	6	So the network driver is software that interacts with the NIC and will send packets down …	C	n
+supplement	actions	actions	0.500	9	So now we can map map matches to actions, and our matches can be more complicated than ju…	A	n
+supplement	anything	anything	0.500	9	Yeah, and if anything isn't on the form, please reach out to us.	A	n
+supplement	bottom	bottom	0.500	9	So what happens is B and A will both send their data along the bottom path, and we will e…	A	n
+supplement	buffer	buffer	0.500	9	And then you have queuing delay, which is the amount of time your packet sits in the buff…	A	n
+correction	calculation	Encapsulation	0.750	6	And so what we do when we have a calculation like this is we start to introduce a constra…	C	n
+supplement	complicated	complicated	0.500	9	So now we can map map matches to actions, and our matches can be more complicated than ju…	A	n
+correction	decapsulate	Encapsulation	0.750	6	Now, what the virtual switch does is it will decapsulate, so it'll take off the physical,…	C	n
+supplement	dedicated	dedicated	0.500	9	One intuitive way to look at this is that each host has a dedicated path to reach a diffe…	A	n
+supplement	device	device	0.500	9	And then we have the management plane, and the management plane is really how we configur…	A	n
+supplement	different paths	different paths	0.500	9	So recall yesterday we introduced class networks, and in class networks there are many di…	A	n
+supplement	easier	easier	0.500	9	And this leads to easier convergence because this global view of the network can just com…	A	n
+supplement	efficient use	efficient use	0.500	9	And then once we have all of the paths, we need some mechanism to load balance our differ…	A	n
 supplement	elephant	elephant	0.500	9	You largely have these two types of flows called mice flows and elephant flows.	A	n
-supplement	figure	figure	0.500	9	We've started to talk about what it means for a network to be well connected because we w…	A	n
-supplement	focus	focus	0.500	9	And that's that's what we're going to focus today is on how do we design a data center?	A	n
-supplement	general	general	0.500	9	Okay, so to take a recap, so far you've looked at general purpose networks, which is how …	A	n
+supplement	expensive	expensive	0.500	9	So yeah, again, this becomes infeasible because this would be too expensive and will not …	A	n
+supplement	given	given	0.500	9	And before we try to try to make these connections, let's try to try to understand what d…	A	n
+supplement	happened	happened	0.500	9	It hasn't it hasn't happened.	A	n
+supplement	last	last	0.500	9	And the last point is data centers have very different requirements than what general pur…	A	n
+supplement	level	level	0.500	9	So we can break it down to the server level.	A	n
 supplement	looked	looked	0.500	9	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
-supplement	move	move	0.500	9	You can run you can move across different buildings.	A	n
-supplement	remove	remove	0.500	9	You can contrast this with the UC Berkeley network again, where you as the user might be …	A	n
+supplement	map	map	0.500	9	But that doesn't map to the physical space.	A	n
+supplement	match	match	0.500	9	So there's no easy way to mix and match or swap components of the router.	A	n
+supplement	necessarily	necessarily	0.500	9	That doesn't necessarily mean that they're going to take the same amount of time.	A	n
+supplement	needed	needed	0.500	9	So we said here that in this case we needed to tell S1 to encapsulate a packet with this …	A	n
+supplement	offload	offload	0.500	9	So now that we know what happens currently at the NIC, now we can talk about what we can …	A	n
+supplement	often	often	0.500	9	So you typically often you typically choose less populated areas, and the kind of constra…	A	n
+supplement	organized	organized	0.500	9	Now let's look at we've seen how the constraints required, but now let's start looking at…	A	n
+supplement	power	power	0.500	9	So you typically often you typically choose less populated areas, and the kind of constra…	A	n
+supplement	rather	rather	0.500	9	It really just says, well, rather than putting traffic on the shortest path, on the the l…	A	n
 supplement	requirements	requirements	0.500	9	And one one of the key reasons for that is that data center networks have very different …	A	n
 supplement	seen	seen	0.500	9	Okay, so so far we've seen that data centers have been growing in the amount of demand th…	A	n
-supplement	something	something	0.500	9	So what what Facebook would then do is take connect all their peering points to all their…	A	n
+supplement	sending data	sending data	0.500	9	Now, so far, when I was drawing this, when we had this animation, we were sending data fr…	A	n
+supplement	sends	sends	0.500	9	So it just looks for the shortest path and then sends the packets on its way without cons…	A	n
+supplement	super	super	0.500	9	But also there's this problem that capacity doesn't really scale infinitely, so we kind o…	A	n
+supplement	support	support	0.500	9	Now sometimes, quite or rather quite often, your network might not be able to support thi…	A	n
+supplement	though	though	0.500	9	It's not quite as standardized as the data plane though.	A	n
+supplement	wait	wait	0.500	9	So then we would have to keep those packets in our buffer and wait for the odd packets an…	A	n
+supplement	wanted	wanted	0.500	9	R one then makes a decision as to which way to forward it, and so we can basically now te…	A	n
+supplement	without	without	0.500	9	So it just looks for the shortest path and then sends the packets on its way without cons…	A	n
+supplement	write	write	0.500	9	And now, as the operator, we can write our routing decisions, that output of our routing …	A	n
 correction	UC Berkeley network	underlay network	0.743	6	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
-correction	work	Network	0.727	6	I'm a I work Google the Assistance Research Group at Google, and I'm doing my PhD at the …	C	n
+correction	routing protocol	RIP	0.727	6	We've essentially introduced a new form of of dead end, which is what our routing protoco…	C	n
+correction	IP header	Multiple Headers	0.720	6	So this new layer could be a second IP header or a new kind of header.	C	n
 correction	close networks	ISP	0.720	6	And that's what leads us to something called close networks.	C	n
 correction	low	Flow	0.857	5	You have low bissection bandwidth, which is what we were set to optimize for.	A	n
+correction	flow tables	Forwarding Tables	0.714	6	And now, as the operator, we can write our routing decisions, that output of our routing …	C	n
+correction	putting	Routing	0.714	6	So there's limited capacity there, and then we start running into things like there's lim…	C	n
 correction	UC Berkeley network	overlay network	0.706	6	Now we want to look at as as an example, if you want to connect to a different machine in…	C	n
+correction	centralized controller	Drawbacks of Centralized Control	0.704	6	So we can go towards this totally new system architecture that splits up these three plan…	C	n
+supplement	middle	middle	0.700	6	It was just really modified in the middle so that we can choose how to put traffic over t…	A	n
+supplement	reservation	reservation	0.700	6	There was a the industry solution was to use this protocol called Resource Reservation Pr…	A	n
+correction	underlay network	overlay network	0.839	5	So the underlay, the point of the underlay network is to think completely in terms of phy…	C	n
+correction	routing protocol	ARP	0.698	6	We've essentially introduced a new form of of dead end, which is what our routing protoco…	C	n
+correction	encapsulate	Encapsulation	0.833	5	First, we can encapsulate by adding the virtual network context.	C	n
+correction	network driver	Network bits	0.692	6	So the network driver is software that interacts with the NIC and will send packets down …	C	n
+correction	network driver	Network Name	0.692	6	So the network driver is software that interacts with the NIC and will send packets down …	C	n
 correction	close networks	overlay network	0.690	6	And that's what leads us to something called close networks.	C	n
+correction	overlay network	Local Networks	0.690	6	The overlay network is distinct.	C	n
+correction	routing protocol	Routing Table	0.690	6	We've essentially introduced a new form of of dead end, which is what our routing protoco…	C	n
+correction	overlay network	Implementing Overlay Networks	0.682	6	The overlay network is distinct.	C	n
+supplement	R1 R3	R1 R3	1.000	4	So now it can run a shortest path calculation, or in this case, a constrained shortest pa…	A	n
+supplement	R2 R4	R2 R4	1.000	4	In this case, R2, R4, D to be able to actually utilize the network that's in there, the p…	A	n
+supplement	RSVP	RSVP	1.000	4	So in RSVP, what the router then does, what S1 now does is it says I'm going to send this…	A	y
+supplement	SLO	SLO	1.000	4	We have a service layer objective, an SLO, and this says how well should we?	A	y
+supplement	according	according	0.500	8	We chose the shortest path according to this cost metric that we define.	A	n
+correction	allow	Flow	0.667	6	And this can allow for more customization and innovation at each plane, in particular tha…	C	n
+supplement	available	available	0.500	8	And the same idea of utilization is an important one to look at because we really care ab…	A	n
+supplement	avoid	avoid	0.500	8	It's not great if two separate applications in two different domains in two organizations…	A	n
+supplement	built	built	0.500	8	And the same idea of utilization is an important one to look at because we really care ab…	A	n
+supplement	calculate	calculate	0.500	8	So now it can run a shortest path calculation, or in this case, a constrained shortest pa…	A	n
 correction	close networks	Network	0.667	6	And that's what leads us to something called close networks.	C	n
 correction	close networks	Joining Networks	0.667	6	And that's what leads us to something called close networks.	C	n
 supplement	collect	collect	0.500	8	But inside the data center, Facebook will be connecting from this one server to a bunch o…	A	n
-supplement	designed	designed	0.500	8	Now we'll be switching gears and seeing how data centers are designed.	A	n
-supplement	fact	fact	0.500	8	Now, so these are two important properties: the fact that this network is localized and i…	A	n
+supplement	communicate	communicate	0.500	8	And that sometimes can work, but we still have a problem because if there's lots of diffe…	A	n
+supplement	couple	couple	0.500	8	To summarize, there are a couple benefits of SDN.	A	n
+correction	details	Duals	0.667	6	And so our basic building block to do this is referred to as a flow table, and you don't …	C	n
+supplement	elephant flows	elephant flows	0.500	8	You largely have these two types of flows called mice flows and elephant flows.	A	n
+supplement	else	else	0.500	8	And if a link goes down within these servers, somebody has to move that server somewhere …	A	n
+supplement	exactly	exactly	0.500	8	Yeah, exactly.	A	n
+supplement	finally	finally	0.500	8	And finally, when we've reached the last table in our sequence of tables, that means that…	A	n
+correction	flow tables	Cost Table	0.667	6	And now, as the operator, we can write our routing decisions, that output of our routing …	C	n
+correction	flow tables	Forwarding Table	0.667	6	And now, as the operator, we can write our routing decisions, that output of our routing …	C	n
+correction	follow	Flow	0.800	5	Sometimes we might want to send the same traffic to R four to really follow this shortest…	C	n
+supplement	home	home	0.500	8	So take the simple diagram where you send data from your computer, which goes through you…	A	n
+correction	labels	Layers	0.667	6	And so in this case, we might use this kind of labels, which is what MPLS does, and we mi…	C	n
+supplement	limited	limited	0.500	8	Like there's a limited capacity per wavelength that we can put down a fiber.	A	n
+supplement	mean	mean	0.500	8	That doesn't necessarily mean that they're going to take the same amount of time.	A	n
 supplement	minimum	minimum	0.500	8	You you can take take your graph, split it into two halves, and then figure out what is t…	A	n
 supplement	nodes	nodes	0.500	8	But there is a different different way of thinking about this, which is you again partiti…	A	n
+supplement	pair	pair	0.500	8	And the queue pair abstraction has a send queue and a receive queue, and each of these pa…	A	n
+correction	papers	Layers	0.667	6	Just to put some quantification, Facebook in one of their papers mentioned that one reque…	C	n
+supplement	points	points	0.500	8	Now once the once the network, let's say once Facebook takes takes the data from these pe…	A	n
 supplement	priority number	priority number	0.500	8	Now, so the the way you do this is you carry a priority number in your header.	A	n
 supplement	saw	saw	0.500	8	You don't need to as we saw in fact three.	A	n
-correction	store	Core/Backbone Router	0.667	6	And Facebook might not be able to store that entire data on one machine.	C	n
+supplement	seems	seems	0.500	8	So it seems like didn't we already solve this with IP addressing?	A	n
+supplement	specialized	specialized	0.500	8	And one one of the key reasons for that is that data center networks have very different …	A	n
+correction	subsea	Subnet	0.667	6	But we also run subsea cables.	C	n
 correction	traffic within	Traffic Engineering	0.667	6	And this process results in a lot of internal traffic within the data center.	C	n
-correction	works	Network	0.667	6	You need to be able to serve at a very high bandwidth, as opposed to a general user who c…	C	n
+supplement	tried	tried	0.500	8	Now, this is this is the kind of traffic where a user tried to connect to a data center, …	A	n
+supplement	value	value	0.500	8	So typical value of k.	A	n
+supplement	via	via	0.500	8	Because now, if every hop along the way just calculates the shortest path, then it might …	A	n
+correction	routing protocol	Routing Protocols are Distributed	0.653	6	We've essentially introduced a new form of of dead end, which is what our routing protoco…	C	n
+correction	business	Robustness	0.778	5	And so our group kind of does quite a wide set of things, but we're really in the busines…	C	n
+correction	places	packets	0.769	5	And so our group kind of does quite a wide set of things, but we're really in the busines…	C	n
+correction	virtual machines	Virtual Switches	0.750	5	So we'll borrow an idea from operating systems to talk about how we can run one or more v…	C	n
 correction	close network	Clos Networks	0.923	4	Now, so far, when I was drawing this, when we had this animation, we were sending data fr…	B	n
+correction	reliable	Reliability	0.737	5	So that might be 99% reliable.	C	n
+correction	segment	TCP Segments	0.737	5	So we might say this segment of the pod is assigned to 10.1.1, and this other segment of …	C	n
 correction	equals	Duals	0.727	5	Now what we have here is a factory close network with k equals to four, or k represents t…	C	n
-correction	load	Payload	0.727	5	Okay, so we have some intuition that we want to be able to have something which has good …	C	n
-correction	systems	Host/End System	0.706	5	But the fact that a data center can be designed in a very homogeneous way, where you have…	C	n
+correction	flexibility	Reliability	0.727	5	Also gives us a bunch more flexibility in how we build those assets.	C	n
+correction	underlay network	Underlay and Overlay Network	0.727	5	So the underlay, the point of the underlay network is to think completely in terms of phy…	C	n
+correction	host networking	Clos Networks	0.714	5	Also talking about host networking and then RDMA.	C	n
+correction	class networks	Clos Networks	0.889	4	So recall yesterday we introduced class networks, and in class networks there are many di…	B	n
+correction	virtual machine	Virtual Switches	0.710	5	And so every virtual machine provides this illusion of a dedicated physical machine.	C	n
+correction	wide area networks	underlay network	0.706	5	And Rob talked through how this is challenging in the real world Google wide area network…	C	n
 supplement	California	California	0.700	5	Facebook won't just make one data center in California and then serve all the users acros…	A	n
+supplement	active area	active area	0.500	7	And it's an active area of research.	A	n
+supplement	additionally	additionally	0.500	7	And additionally, because of this, they're also vertically integrated, and so the data, c…	A	n
+supplement	address space	address space	0.500	7	We can break down the different segments into smaller segments of the address space, and …	A	n
 supplement	aggregation layer	aggregation layer	0.500	7	You have the aggregation layer and you have the edge layer.	A	n
-supplement	bit	bit	0.500	7	And this is what they do in the ECN bit.	A	n
-supplement	case	case	0.500	7	You want to figure out what's the what's the worst case partition.	A	n
+supplement	around	around	0.500	7	I accidentally started working in in networking sometime around 2001, so it's disturbingl…	A	n
+supplement	cause	cause	0.500	7	Just to put some quantification, Facebook in one of their papers mentioned that one reque…	A	n
+correction	changing	Charging	0.875	4	Does anyone have any questions about data center routing or the idea of doing of of chang…	B	n
+supplement	commodity routers	commodity routers	0.500	7	So one reason is that we're using commodity routers here, and so these are typically quit…	A	n
+supplement	complex	complex	0.500	7	Now, we'll talk a bit about different ways to to do these kind of computations, and there…	A	n
+supplement	copy	copy	0.500	7	Is these data centers storing a copy of the same data or totally different data?	A	n
+supplement	decide	decide	0.500	7	We need to decide how to utilize those paths.	A	n
+supplement	devices	devices	0.500	7	We have the control plane, which is real time, and it's what's populating the the routing…	A	n
+supplement	dropped	dropped	0.500	7	The reason for that is TCP, the way it works, it tries to fill up queues, and when the qu…	A	n
+supplement	enough	enough	0.500	7	And we'll end up with congestion if all the links don't have enough to deal with both of …	A	n
 supplement	facebook com	facebook com	0.500	7	So just to give an example, it's the same diagram that we've been using so far, where you…	A	n
-supplement	give	give	0.500	7	So just to give an example, it's the same diagram that we've been using so far, where you…	A	n
+supplement	fails	fails	0.500	7	Can't have a five minute outage because a link fails.	A	n
+supplement	form	form	0.500	7	CS one sixty eight dot io slash exam, and then please, please fill out the final logistic…	A	n
+supplement	gave	gave	0.500	7	One is a decentralised network at T168, and then the other is a sixlab talk that a few co…	A	n
+supplement	goal	goal	0.500	7	Okay, so the goal of congestion control is one of the goals is to reduce the queuing dela…	A	n
 supplement	halves	halves	0.500	7	You you can take take your graph, split it into two halves, and then figure out what is t…	A	n
-supplement	high performance	high performance	0.500	7	Okay, so we we we just talked about that the data center needs high performance, high net…	A	n
+supplement	happening	happening	0.500	7	We say history, but the history is essentially happening now, both in research and indust…	A	n
+correction	head end	Dead End	0.875	4	And so the head end now here S1 is basically able to install a new routing entry that say…	A	n
+supplement	hey	hey	0.700	5	So we need a way to be able to explicitly say to some router, Hey, forward along a partic…	A	n
+supplement	huge	huge	0.500	7	And this is challenging because remember that we're using commodity switches, and so comm…	A	n
+supplement	job	job	0.500	7	And when the job is complete, the NIC can add a completion queue element or a cookie, app…	A	n
+supplement	kernel	kernel	0.500	7	So this isn't an operating system, so we won't spend too long defining the different or k…	A	n
+supplement	load balance	load balance	0.500	7	And then once we have all of the paths, we need some mechanism to load balance our differ…	A	n
+supplement	longer	longer	0.500	7	It might take a little bit longer, or there might be a higher cost.	A	n
 supplement	mark	mark	0.500	7	What this what routers do is when their buffers are filling up, they'll start to mark thi…	A	n
 supplement	millions	millions	0.500	7	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+supplement	outage	outage	0.500	7	Can't have a five minute outage because a link fails.	A	n
+supplement	outages	outages	0.500	7	And so we use this concept to be able to of SLOs and SLIs to be able to think about relia…	A	n
+supplement	particular path	particular path	0.500	7	So we need a way to be able to explicitly say to some router, Hey, forward along a partic…	A	n
+supplement	previously	previously	0.500	7	So previously we saw distance vector, and in distance vector we picked one path.	A	n
+correction	processing	Addressing	0.700	5	So now in this world with the control program, the commodity routers don't need to do tha…	C	n
+supplement	queue pair	queue pair	0.500	7	And the queue pair abstraction has a send queue and a receive queue, and each of these pa…	A	n
+supplement	receive	receive	0.500	7	So without offloading, in this in this domain, the NIC has one transmit queue and one rec…	A	n
+supplement	selection	selection	0.500	7	I'm wondering if there's a different audio selection.	A	n
+supplement	since	since	0.500	7	Now one thing to notice since the core layer never has anything on top of it, it's all it…	A	n
+supplement	specific	specific	0.500	7	So recall when we talked about private addresses, we can save addresses in this address s…	A	n
+supplement	tenant	tenant	0.500	7	So, what we'll do is we'll add an extra header which specifies which tenant this packet i…	A	n
+supplement	themselves	themselves	0.500	7	And the second problem here is that our protocols weren't designed for this world, and so…	A	n
+supplement	they'll	they'll	0.500	7	So what they'll do is they'll distribute that data across multiple machines, and you want…	A	n
+supplement	thinking	thinking	0.500	7	If we talk about two hundred terabits per second router, we're thinking that's pretty pre…	A	n
+supplement	thought	thought	0.500	7	So the overlay network, which defines VM one's address and VM six's address, they only th…	A	n
 supplement	thousand	thousand	0.500	7	Just to put some quantification, Facebook in one of their papers mentioned that one reque…	A	n
-supplement	typically	typically	0.500	7	You need to be able to serve at a very high bandwidth, as opposed to a general user who c…	A	n
-correction	organization	Virtualization	0.692	5	The other key thing is that these data centers are controlled by and operated by a single…	C	n
+supplement	thousands	thousands	0.500	7	But if you're running tens of thousands or hundreds of thousands of machines, the amount …	A	n
+supplement	times	times	0.500	7	This is a paper from Google in 2015, which shows that in the six years prior to that, the…	A	n
+supplement	towards	towards	0.500	7	So this is what's what large segment of the data center should we send traffic towards?	A	n
+supplement	understand	understand	0.500	7	And we want to understand how to how can a network infrastructure be designed to serve al…	A	n
+supplement	values	values	0.500	7	So both of these values can help us spread out packets across link, but there's still in …	A	n
+correction	IP addressing	IP Address	0.870	4	So it seems like didn't we already solve this with IP addressing?	A	n
+correction	processing	IP Addressing	0.696	5	So now in this world with the control program, the commodity routers don't need to do tha…	C	n
+correction	host networking	ISP	0.692	5	Also talking about host networking and then RDMA.	C	n
+correction	implement	Implementing RDMA	0.692	5	So, if you buy a router, you can program your own router as an operator to implement cust…	C	n
+correction	physical address	IP Address	0.692	5	At this point, the virtual switch reads the virtual address and it needs to look up the m…	C	n
 correction	good bissection bandwidth	Bisection Bandwidth	0.864	4	Now we want to go back to our original problem, which is given that we know how how diffe…	B	n
+correction	virtual machine	Virtualization	0.690	5	And so every virtual machine provides this illusion of a dedicated physical machine.	C	n
+correction	approaches	Approach 1: Full Mesh	0.667	5	Now, we'll talk a bit about different ways to to do these kind of computations, and there…	C	n
+correction	approaches	Approach 3: Tree-Based	0.667	5	Now, we'll talk a bit about different ways to to do these kind of computations, and there…	C	n
+correction	cost path	Computing Paths	0.667	5	Now, if we look at the kind of shortest path routing that we might have thought about tra…	C	n
+correction	destinations	Destination-Based Routing	0.667	5	But again, we have the same problem here, where if the same source is sending to lots of …	C	n
 correction	different data	Difference: Attenuation	0.667	5	They'll have different data centers: one in California, one in Illinois, one multiple suc…	C	n
 correction	edge layer	Edge Router	0.667	5	You have the aggregation layer and you have the edge layer.	C	n
 correction	high bandwidth	Bisection Bandwidth	0.667	5	And the last point is data centers have very different requirements than what general pur…	C	n
-correction	order	Core/Backbone Router	0.667	5	So every server will have one direct connection from themselves to the top of rack switch…	C	n
-correction	paths	packets	0.667	5	We achieve this by creating many by replacing that one switch with multiple smaller switc…	C	n
-correction	set	Socket	0.667	5	You have low bissection bandwidth, which is what we were set to optimize for.	C	n
-correction	set	Subnet	0.667	5	You have low bissection bandwidth, which is what we were set to optimize for.	C	n
-correction	takes	packets	0.667	5	Now once the once the network, let's say once Facebook takes takes the data from these pe…	C	n
+correction	implement	NAT: Implementation	0.667	5	So, if you buy a router, you can program your own router as an operator to implement cust…	C	n
+correction	organizations	Virtualization	0.667	5	But IP addressing is based on geography and organizations, and so remember, if you join w…	C	n
+correction	physical address	MAC Address	0.667	5	At this point, the virtual switch reads the virtual address and it needs to look up the m…	C	n
+correction	physical address	Hierarchical Addressing	0.667	5	At this point, the virtual switch reads the virtual address and it needs to look up the m…	C	n
+correction	places	Layers	0.667	5	And so our group kind of does quite a wide set of things, but we're really in the busines…	C	n
+correction	places	Packet	0.667	5	And so our group kind of does quite a wide set of things, but we're really in the busines…	C	n
+correction	propagation	Fragmentation	0.667	5	You have a propagation.	C	n
+correction	underlay network	Local Networks	0.667	5	So the underlay, the point of the underlay network is to think completely in terms of phy…	C	n
+correction	virtual machines	Virtualization	0.667	5	So we'll borrow an idea from operating systems to talk about how we can run one or more v…	C	n
+correction	wide area networks	overlay network	0.667	5	And Rob talked through how this is challenging in the real world Google wide area network…	C	n
+correction	forwarding packets	Forwarding Tables	0.800	4	So the data plane is responsible for very very rapidly forwarding packets, and routers fr…	C	n
+correction	class networks	Local Networks	0.786	4	So recall yesterday we introduced class networks, and in class networks there are many di…	C	n
 correction	layer switches	Learning Switches	0.774	4	So if you take the edge take the two core edge layer, you can see it's connecting to k by…	C	n
+correction	forwarding packets	Forwarding Entry	0.765	4	So the data plane is responsible for very very rapidly forwarding packets, and routers fr…	C	n
+correction	forwarding packets	Forwarding Table	0.765	4	So the data plane is responsible for very very rapidly forwarding packets, and routers fr…	C	n
+supplement	B4	B4	1.000	3	One is a paper from Google a number of years ago that was talking about a network called …	A	y
+correction	Coke	Core/Backbone Router	0.750	4	So, say it is meant for Coke, we can have a Coke header.	C	n
 supplement	Cool	Cool	0.500	6	Cool.	A	n
 supplement	ECN bit	ECN bit	0.500	6	And this is what they do in the ECN bit.	A	n
 supplement	FCT	FCT	1.000	3	What you have on the y-axis is a normalized FCT, which is a flow completion time.	A	y
+supplement	MPLS	MPLS	1.000	3	I think that might talked about it in other contexts, but in this case, we're saying put …	A	y
+supplement	R1 R3 D	R1 R3 D	1.000	3	So now it can run a shortest path calculation, or in this case, a constrained shortest pa…	A	n
 supplement	achieve	achieve	0.500	6	So you'll have say in order of hundred thousand of servers all sending at a very high rat…	A	n
-supplement	big	big	0.500	6	You can imagine AT and T, Verizon, Microsoft, Google, Facebook, all of them will come tog…	A	n
-supplement	blue	blue	0.500	6	The left half is blue colored.	A	n
+supplement	assign	assign	0.500	6	After we find all those flows, we're going to assign one flow to each of the all possible…	A	n
+supplement	bottleneck	bottleneck	0.500	6	Okay, so the the the intuition here of this definition is that if you break it into two p…	A	n
+correction	changing	Cheating	0.750	4	Does anyone have any questions about data center routing or the idea of doing of of chang…	C	n
 correction	close network	ISP	0.750	4	Now, so far, when I was drawing this, when we had this animation, we were sending data fr…	C	n
-supplement	connects	connects	0.500	6	Google in one of their papers made the case that it's possible to build such a large swit…	A	n
-supplement	constraints	constraints	0.500	6	So now let's look at now that we know that what are the requirements and constraints.	A	n
+correction	computing	Routing	0.750	4	Because previously we had all these routers: our one, our two, our three, our four, compu…	C	n
+supplement	everyone	everyone	0.500	6	Hi everyone.	A	n
 supplement	factory	factory	0.500	6	Okay, so the idea this is one idea that we'll be talking about now, but there are other w…	A	n
+supplement	fill	fill	0.500	6	CS one sixty eight dot io slash exam, and then please, please fill out the final logistic…	A	n
+supplement	final	final	0.500	6	So the final exam is August thirteenth from three to six p.m.	A	n
+supplement	folks	folks	0.500	6	Folks, I'm from Shakir.	A	n
+supplement	gigabit	gigabit	0.500	6	Then if this link here is only a ten gigabit link, then we're actually going to congest t…	A	n
+supplement	gigabit per	gigabit per	0.500	6	So on the left side, we can see traffic going between A and B, and when traffic flows bet…	A	n
+supplement	hop	hop	0.500	6	Because now, if every hop along the way just calculates the shortest path, then it might …	A	n
+supplement	hypervisor	hypervisor	0.500	6	And how this is managed is that the physical machine will run a hypervisor, and the hyper…	A	y
 supplement	ideal	ideal	0.500	6	Now, this is what we have in the blue line at the bottom is an ideal FCT, which is what's…	A	n
+correction	interact	Internet	0.750	4	And so this is the kind of thing that the the network the network a network management sy…	C	n
+supplement	itself	itself	0.500	6	And so this is the kind of thing that the the network the network a network management sy…	A	n
 supplement	kinds	kinds	0.500	6	But the fact that a data center can be designed in a very homogeneous way, where you have…	A	n
-supplement	know	know	0.500	6	So now let's look at now that we know that what are the requirements and constraints.	A	n
-supplement	reason	reason	0.500	6	But the reason it's important to show here is because MapReduce takes a lot of generates …	A	n
+supplement	located	located	0.500	6	But in data centers, this data center is all located in the same place, and it's all mana…	A	n
+supplement	meet	meet	0.500	6	But sometimes these protocols don't meet our needs, so an alternative path could be to do…	A	n
+supplement	much traffic	much traffic	0.500	6	And now you want to send as much traffic as you can from the blue the blue partition to t…	A	n
+supplement	original	original	0.500	6	And if that application moves someplace else in the data center, it probably wants to kee…	A	n
+supplement	path selection	path selection	0.500	6	We wanted to have optimized approaches to putting traffic on the network where that globa…	A	n
+supplement	real time	real time	0.500	6	We have the control plane, which is real time, and it's what's populating the the routing…	A	n
+correction	routes	Robustness	0.750	4	And typically, how that's done is we if we think about other cases where we've talked abo…	C	n
+supplement	runs	runs	0.500	6	Probably want to look at the actual kind of the way that the the network really looks bec…	A	n
 supplement	send traffic	send traffic	0.500	6	But there is a different different way of thinking about this, which is you again partiti…	A	n
+supplement	signals	signals	0.500	6	So first buffers packets from the CPU until we can process process them, and then when we…	A	n
+supplement	something called	something called	0.500	6	So what what Facebook would then do is take connect all their peering points to all their…	A	n
+supplement	speed	speed	0.500	6	So you'll have say in order of hundred thousand of servers all sending at a very high rat…	A	n
+supplement	spend	spend	0.500	6	We'll talk briefly about shared memory, and then we'll spend some more time talking about…	A	n
+supplement	um	um	0.500	6	Um.	A	n
+supplement	whatever	whatever	0.500	6	You can work with whatever you get whatever you get off the shelf, and they have the same…	A	n
 correction	close network	Local Networks	0.741	4	Now, so far, when I was drawing this, when we had this animation, we were sending data fr…	C	n
 correction	connection	Short Connections	0.741	4	So every server will have one direct connection from themselves to the top of rack switch…	C	n
+correction	data center routing	Path Vector Routing	0.737	4	I can't believe it's already the end of the fifth week, but we'll be talking about data c…	C	n
+correction	implementing	NAT: Implementation	0.733	4	So if we want a specialized routing protocol, if we want to do something that isn't just …	C	n
 correction	layer switches	Layers in the OS	0.733	4	So if you take the edge take the two core edge layer, you can see it's connecting to k by…	C	n
+correction	forwarding packets	Viewing Packets	0.727	4	So the data plane is responsible for very very rapidly forwarding packets, and routers fr…	C	n
+correction	later	Layers	0.727	4	And now later, when a packet comes and is looking for that new Pepsi VM, the virtual swit…	C	n
+correction	class networks	ISP	0.720	4	So recall yesterday we introduced class networks, and in class networks there are many di…	C	n
 correction	peering router	Edge Router	0.720	4	Okay, so let's go back to our the same simple diagram that we looked at so far, where you…	C	n
 correction	peering router	Port (Router)	0.720	4	Okay, so let's go back to our the same simple diagram that we looked at so far, where you…	C	n
 correction	close network	overlay network	0.714	4	Now, so far, when I was drawing this, when we had this animation, we were sending data fr…	C	n
 correction	connection	Ending Connections	0.714	4	So every server will have one direct connection from themselves to the top of rack switch…	C	n
+correction	custom routing	Static Routing	0.714	4	So the challenge we have with SDN is we want to innovate by creating our own custom routi…	C	n
+correction	data center routing	Distance Vector Routing	0.714	4	I can't believe it's already the end of the fifth week, but we'll be talking about data c…	C	n
+correction	sources	Sockets	0.714	4	So if we have a lot of paths that go through the network, for example, if in this case R1…	C	n
+correction	custom routing	Least-Cost Routing	0.710	4	So the challenge we have with SDN is we want to innovate by creating our own custom routi…	C	n
+correction	implementing	DHCP Implementation	0.710	4	So if we want a specialized routing protocol, if we want to do something that isn't just …	C	n
+correction	underlay address	Network Address	0.710	4	So router four receives the packet and it reads its physical underlay destination address…	C	n
+correction	underlay header	underlay network	0.710	4	Now, what the virtual switch does is it will decapsulate, so it'll take off the physical,…	C	n
+correction	IP addressing	IPv6 Address Notation	0.706	4	So it seems like didn't we already solve this with IP addressing?	C	n
 supplement	Illinois	Illinois	0.700	4	I'm a I work Google the Assistance Research Group at Google, and I'm doing my PhD at the …	A	n
+supplement	In DS DN	In DS DN	0.700	4	In DS DN, the this routers talk to each other and they flood something through the networ…	A	n
 supplement	Microsoft	Microsoft	0.700	4	You can imagine AT and T, Verizon, Microsoft, Google, Facebook, all of them will come tog…	A	n
+supplement	So I	So I	0.700	4	So, I think you're here for a nice, great course, and Texas is a great place to be.	A	n
 supplement	search	search	0.700	4	They might be running Google Search, YouTube, Google Maps, and so on.	A	n
+correction	optimizations	Motivation	0.696	4	And then we'll talk about optimizations at the host and why we even need to do that.	C	n
+correction	decapsulation	Encapsulation	0.923	3	So to recap, with encapsulation, that's adding an extra header, and in decapsulation, we …	B	n
+correction	network device	Network bits	0.692	4	And then we have the management plane, and the management plane is really how we configur…	C	n
+correction	network device	Network Name	0.692	4	And then we have the management plane, and the management plane is really how we configur…	C	n
+correction	virtual IP	Virtual Switches	0.692	4	Um, I think we're getting a little bit ahead of ourselves on the slide, but I'll just say…	C	n
+correction	SDN control	Congestion Control	0.690	4	So SDN control planes are very flexible.	C	n
+correction	class networks	overlay network	0.690	4	So recall yesterday we introduced class networks, and in class networks there are many di…	C	n
 correction	connection	Inbound Connections	0.690	4	So every server will have one direct connection from themselves to the top of rack switch…	C	n
+correction	network device	Network Address	0.690	4	And then we have the management plane, and the management plane is really how we configur…	C	n
 correction	peering router	Scaling Routers	0.690	4	Okay, so let's go back to our the same simple diagram that we looked at so far, where you…	C	n
-correction	application	Encapsulation	0.667	4	And so far we have looked at you've looked at the model of the internet top to bottom end…	C	n
+correction	IP addressing	Classful Addressing	0.688	4	So it seems like didn't we already solve this with IP addressing?	C	n
+correction	data center routing	Datacenter Topology	0.684	4	I can't believe it's already the end of the fifth week, but we'll be talking about data c…	C	n
+correction	software defined networking	Why Software-Defined Networking?	0.912	3	So first, we'll talk about software defined networking, similar to yesterday, but a littl…	B	n
+correction	IP addressing	MAC Address	0.667	4	So it seems like didn't we already solve this with IP addressing?	C	n
+correction	IP addressing	Hierarchical Addressing	0.667	4	So it seems like didn't we already solve this with IP addressing?	C	n
+correction	cable	Cost Table	0.667	4	I've worked in sort of smaller application providers doing hosting, web hosting, and unif…	C	n
+correction	certain	Cheating	0.667	4	So we've only got a certain number of those chips into a physical routing system and conn…	C	n
+correction	class networks	Network	0.667	4	So recall yesterday we introduced class networks, and in class networks there are many di…	C	n
+correction	class networks	underlay network	0.667	4	So recall yesterday we introduced class networks, and in class networks there are many di…	C	n
+correction	coast	Host/End System	0.667	4	I think can't exactly remember which coast this this was, but this is it's landing on coa…	C	n
 correction	compared	Core/Backbone Router	0.667	4	So it captures the ratio of what your actual bissection bandwidth is compared to what the…	C	n
+correction	convert	Convergence	0.667	4	So first buffers packets from the CPU until we can process process them, and then when we…	C	n
+correction	costs	Host/End System	0.667	4	So if you've had to spend all this money to build this network, and you've you've got fun…	C	n
+correction	custom routing	Path Vector Routing	0.667	4	So the challenge we have with SDN is we want to innovate by creating our own custom routi…	C	n
+correction	custom routing	Inter-Domain Routing	0.667	4	So the challenge we have with SDN is we want to innovate by creating our own custom routi…	C	n
+correction	data center addressing	Datacenters	0.667	4	So now we'll move on and talk about data center addressing.	C	n
+correction	data center routing	Datacenters	0.667	4	I can't believe it's already the end of the fifth week, but we'll be talking about data c…	C	n
+correction	data center routing	Link-State Routing	0.667	4	I can't believe it's already the end of the fifth week, but we'll be talking about data c…	C	n
+correction	data center routing	Least-Cost Routing	0.667	4	I can't believe it's already the end of the fifth week, but we'll be talking about data c…	C	n
+correction	data center routing	Static Routing	0.667	4	I can't believe it's already the end of the fifth week, but we'll be talking about data c…	C	n
 correction	delays	Layers	0.667	4	So you can recall that when you're trying to send one packet from your computer to a serv…	C	n
+correction	getting	Cheating	0.667	4	But now we're getting to the point where we might want to do some innovation at this plan…	C	n
 correction	increasing	Cheating	0.667	4	So this shows the amount, and this is in line with the fact that the number of applicatio…	C	n
 correction	layer switches	Virtual Switches	0.667	4	So if you take the edge take the two core edge layer, you can see it's connecting to k by…	C	n
+correction	location	Motivation	0.667	4	We can't use the hierarchy based on geography and organizations because we're all in one …	C	n
+correction	long	Flooding	0.667	4	So if you can say, well, yes, there's this very long route that can go between these two …	C	n
+correction	network device	Network Stack	0.667	4	And then we have the management plane, and the management plane is really how we configur…	C	n
 correction	peering router	Border Router	0.667	4	Okay, so let's go back to our the same simple diagram that we looked at so far, where you…	C	n
-correction	thing	Routing	0.667	4	The other key thing is that these data centers are controlled by and operated by a single…	C	n
-correction	think	Link	0.667	4	I'm not sure, but I think some variants of it are definitely still in use.	C	n
+correction	physical machine	TCP State Machine	0.667	4	So we'll borrow an idea from operating systems to talk about how we can run one or more v…	C	n
+correction	underlay address	MAC Address	0.667	4	So router four receives the packet and it reads its physical underlay destination address…	C	n
+correction	virtual IP	Virtualization	0.667	4	Um, I think we're getting a little bit ahead of ourselves on the slide, but I'll just say…	C	n
 correction	ACKs	Racks	0.889	3	So you have a TCP flow going on, and sender B is returning ACKs to back to sender A.	B	n
+correction	converge	Convergence	0.842	3	So routing convergence is at least slowed down, but sometimes networks don't converge jus…	C	n
+correction	SDN control planes	Control Plane	0.839	3	So SDN control planes are very flexible.	C	n
+supplement	Rob talked	Rob talked	0.500	5	Today we'll be reiterating some of the SDN concepts that Rob talked about yesterday.	A	n
 supplement	access facebook	access facebook	0.500	5	So just to give an example, it's the same diagram that we've been using so far, where you…	A	n
-supplement	allows	allows	0.500	5	But the fact that a data center can be designed in a very homogeneous way, where you have…	A	n
+supplement	action	action	0.500	5	So an action now could be like add encapsulation and forward to R three, or decapsulate a…	A	n
 supplement	beefy	beefy	0.500	5	Can't we just make one big beefy switch that will connect to all the racks in the data ce…	A	n
 supplement	behind	behind	0.500	5	The idea behind close networks, the motivation behind close networks was that you want to…	A	n
-supplement	buffer	buffer	0.500	5	And then you have queuing delay, which is the amount of time your packet sits in the buff…	A	n
-supplement	capacity	capacity	0.500	5	If you're YouTube, you might, and if you're serving a large number of users, you'll need …	A	n
+supplement	bottom path	bottom path	0.500	5	So what happens is B and A will both send their data along the bottom path, and we will e…	A	n
+supplement	calculates	calculates	0.500	5	Now, one thing that our routing approach does is nice and calculates this this kind of me…	A	n
 supplement	come together	come together	0.500	5	So here's we will focus on the peering infrastructure, where the the the peering infrastr…	A	n
-supplement	dedicated	dedicated	0.500	5	One intuitive way to look at this is that each host has a dedicated path to reach a diffe…	A	n
-supplement	elephant flows	elephant flows	0.500	5	You largely have these two types of flows called mice flows and elephant flows.	A	n
+supplement	commodity	commodity	0.500	5	And a lot of modern commodity routers actually have support already for reading these fiv…	A	n
+supplement	cool	cool	0.500	5	Okay, cool.	A	n
+supplement	critical	critical	0.500	5	And so this is the kind of thing that the the network the network a network management sy…	A	n
+supplement	downside	downside	0.500	5	And so that is a downside of using SDN.	A	n
 supplement	entire data	entire data	0.500	5	And Facebook might not be able to store that entire data on one machine.	A	n
+supplement	entity	entity	0.500	5	So if we were able to say, well, I've got some entity in the sky that's able to look at t…	A	n
+supplement	exam	exam	0.500	5	So the final exam is August thirteenth from three to six p.m.	A	n
+supplement	faster	faster	0.500	5	" And copying data can take time, so that's not ideal if we want to go faster.	A	n
 supplement	forty	forty	0.500	5	So that shelf here is called a rack, and each rack has forty units.	A	n
-supplement	given	given	0.500	5	And before we try to try to make these connections, let's try to try to understand what d…	A	n
-supplement	home	home	0.500	5	So take the simple diagram where you send data from your computer, which goes through you…	A	n
-supplement	less	less	0.500	5	You can be in less populated area, and a benefit of doing that is because you want large …	A	n
+supplement	head	head	0.500	5	R one then makes a decision as to which way to forward it, and so we can basically now te…	A	n
+supplement	highly	highly	0.500	5	The reason that implementing something custom is challenging is because routers are highl…	A	n
+supplement	humans	humans	0.500	5	So that kind of interface into the the systems that a network operator will run, or the h…	A	n
+supplement	jobs	jobs	0.500	5	So the send queue has all of the pending jobs, so of sending data to someone else, and th…	A	n
+supplement	keep track	keep track	0.500	5	Well, now if we have this router's forwarding table, instead of needing to keep track of …	A	n
+supplement	kernel space	kernel space	0.500	5	So this isn't an operating system, so we won't spend too long defining the different or k…	A	n
+supplement	least	least	0.500	5	The top path is a little bit shorter, but at least it gets there, and so at least the flo…	A	n
+supplement	locally optimal	locally optimal	0.500	5	But now with this more global control plane, we can make more intelligent decisions that …	A	n
+supplement	logic	logic	0.500	5	So where our traditional protocols like RSVP would have had path selection logic at each …	A	n
+supplement	logistics	logistics	0.500	5	So, before we get started, one logistics item.	A	n
 supplement	minimum number	minimum number	0.500	5	You you can take take your graph, split it into two halves, and then figure out what is t…	A	n
-supplement	needs	needs	0.500	5	Okay, so we we we just talked about that the data center needs high performance, high net…	A	n
-supplement	power	power	0.500	5	So you typically often you typically choose less populated areas, and the kind of constra…	A	n
+supplement	nice	nice	0.500	5	So, I think you're here for a nice, great course, and Texas is a great place to be.	A	n
+supplement	operate	operate	0.500	5	I've worked in sort of smaller application providers doing hosting, web hosting, and unif…	A	n
+supplement	perspective	perspective	0.500	5	Now there can be other metrics, we might talk about them, but we're really going to focus…	A	n
+supplement	picture	picture	0.500	5	And whenever I've got a picture of me, then like every is always got my dog in it, and a …	A	n
+supplement	put traffic	put traffic	0.500	5	It was just really modified in the middle so that we can choose how to put traffic over t…	A	n
 supplement	reasons	reasons	0.500	5	And one one of the key reasons for that is that data center networks have very different …	A	n
 supplement	requires	requires	0.500	5	But if you're running tens of thousands or hundreds of thousands of machines, the amount …	A	n
-supplement	run	run	0.500	5	So Google will bring all the large number of servers together, put them in one large buil…	A	n
-supplement	sender	sender	0.500	5	When you say marking, does the router have to send create a packet and send it back to th…	A	n
+supplement	rooms	rooms	0.500	5	Um, for the midterm, we were able to handle late submissions for this, but we won't be ab…	A	n
+supplement	seconds	seconds	0.500	5	But the the sort of rate of change of it is in order of tens to hundreds of seconds.	A	n
 supplement	senders	senders	0.500	5	They can start marking more aggressively, marking the ECN bits more aggressively, and sen…	A	n
-supplement	sending data	sending data	0.500	5	Now, so far, when I was drawing this, when we had this animation, we were sending data fr…	A	n
-supplement	specialized	specialized	0.500	5	And one one of the key reasons for that is that data center networks have very different …	A	n
 supplement	subscription	subscription	0.500	5	Now over subscription, the the definition for over subscription says how overloaded your …	A	n
-supplement	talking	talking	0.500	5	Today I'll be talking about data center topologies.	A	n
-supplement	they're	they're	0.500	5	So we have this intuition, and we we know the fact that build the the other challenge wit…	A	n
-supplement	tried	tried	0.500	5	Now, this is this is the kind of traffic where a user tried to connect to a data center, …	A	n
+supplement	tens	tens	0.500	5	But the the sort of rate of change of it is in order of tens to hundreds of seconds.	A	n
+supplement	totally	totally	0.500	5	And all this information has already been announced on Ed by Ashley, so it's totally redu…	A	n
+supplement	transfers	transfers	0.500	5	So historically, the network has been the bottleneck, and so those links would limit the …	A	n
+supplement	type	type	0.500	5	I got involved in doing sort of running some systems type things, and then that became ki…	A	n
+supplement	ways	ways	0.500	5	So, kind of going to talk through some of the problems that we're trying to solve, especi…	A	n
+supplement	wookie	wookie	0.500	5	And the CPU will schedule transfers by adding something called work queue elements, and a…	A	n
+supplement	worked	worked	0.500	5	I've worked on networking across a bunch of different types of company.	A	n
 correction	buildings	Building CBTs	0.818	3	So Google will bring all the large number of servers together, put them in one large buil…	C	n
+correction	router forwarding table	Forwarding Tables	0.800	3	Well, now if we have this router's forwarding table, instead of needing to keep track of …	C	n
 correction	controlled	Control Plane	0.783	3	The other key thing is that these data centers are controlled by and operated by a single…	C	n
+correction	every router	Edge Router	0.783	3	We have to send messages for each reservation for which every router needs to respond to.	C	n
+correction	forward along	Forwarding	0.783	3	So we need a way to be able to explicitly say to some router, Hey, forward along a partic…	C	n
+correction	ability	Reliability	0.778	3	And so this just gives you a significant increase in the utilization of the things that w…	C	n
 correction	packet loss	packets	0.778	3	You must have studied TCP Reno congestion control in your previous lectures, which talks …	C	n
+correction	multiple queues	Multiple Headers	0.774	3	So in epoch one, we offload simple, stateless operations like calculating a checksum or a…	C	n
+correction	conceptually	NAT: Conceptual	0.769	3	And what we can do is we can now kind of conceptually add a layer, so we can think of the…	C	n
+correction	flood	Flooding	0.769	3	So every device in the network is saying, I've got these links, and I'm going to flood th…	C	n
 correction	home router	Border Router	0.750	3	So take the simple diagram where you send data from your computer, which goes through you…	C	n
+correction	hops	Host/End System	0.750	3	So the latency could be used as the cost, but the latency could be kind of hard to measur…	C	n
+correction	link state protocol	Multi-Path Link-State Protocols	0.750	3	So things like how to configuring those routing protocols, telling a router it should run…	C	n
 correction	multiple smaller	Multiple Headers	0.750	3	If the page is combined of multiple smaller so small smaller components, so you might be …	C	n
+correction	network looks	Network of Networks	0.750	3	And just to give you a kind of an idea of what that that network looks like, this is a se…	C	n
 correction	reacting	Cheating	0.750	3	So you're essentially you you wanted to be able to detect congestion before the queue fil…	C	n
 correction	close topology	Fat-Tree Clos Topology	0.743	3	The reason, the primary reason is that factory close topology achieves full bisection ban…	C	n
+correction	network operator	Network of Networks	0.743	3	And really, the management plane you can kind of think of as as a network operator, the t…	C	n
+correction	software defined networking	Brief History of Software-Defined Networking	0.743	3	So first, we'll talk about software defined networking, similar to yesterday, but a littl…	C	n
+correction	network devices	Network bits	0.741	3	We have the control plane, which is real time, and it's what's populating the the routing…	C	n
 correction	rack switch	Packet Switching	0.741	3	So you have these forty let's say forty units in each rack, and now you use something cal…	C	n
+correction	forwarded	Forwarding	0.737	3	So in this case, we've defined a policy essentially as to how the packet should be forwar…	C	n
+correction	network devices	Network Address	0.733	3	We have the control plane, which is real time, and it's what's populating the the routing…	C	n
+correction	physical router	Scaling Routers	0.733	3	So the difference between the physical the physical router and then the virtual switch is…	C	n
 correction	ACKs	packets	0.727	3	So you have a TCP flow going on, and sender B is returning ACKs to back to sender A.	C	n
 correction	home router	Edge Router	0.727	3	So take the simple diagram where you send data from your computer, which goes through you…	C	n
 correction	home router	Port (Router)	0.727	3	So take the simple diagram where you send data from your computer, which goes through you…	C	n
-correction	place	Packet	0.727	3	So the the place where this happens geographically is there will be large buildings in ci…	C	n
+correction	sets	Sockets	0.727	3	And so this is the kind of thing that the the network the network a network management sy…	C	n
+correction	reservation protocol	ARP	0.723	3	There was a the industry solution was to use this protocol called Resource Reservation Pr…	C	n
+correction	link state protocol	Link-State Routing	0.722	3	So things like how to configuring those routing protocols, telling a router it should run…	C	n
+correction	router forwarding table	Routing Table	0.722	3	Well, now if we have this router's forwarding table, instead of needing to keep track of …	C	n
+correction	entire server	Name servers	0.720	3	Currently, in our current setup, we would need to assign an entire server to that applica…	C	n
+correction	every router	Border Router	0.720	3	We have to send messages for each reservation for which every router needs to respond to.	C	n
+correction	network looks	Network bits	0.720	3	And just to give you a kind of an idea of what that that network looks like, this is a se…	C	n
+correction	network looks	Network mask	0.720	3	And just to give you a kind of an idea of what that that network looks like, this is a se…	C	n
 correction	maximum amount	MTU	0.718	3	But there is a different different way of thinking about this, which is you again partiti…	C	n
-correction	change	Cheating	0.714	3	Google might control the entire data center and can go ahead and change links however the…	C	n
-correction	change	Charging	0.714	3	Google might control the entire data center and can go ahead and change links however the…	C	n
-supplement	I'm	I'm	0.700	3	I'm a I work Google the Assistance Research Group at Google, and I'm doing my PhD at the …	A	n
+correction	drawbacks	Racks	0.714	3	So it seems great, but there are some drawbacks.	C	n
+correction	pass packets	Types of Packets	0.714	3	So the network driver will just pass packets down to the NIC, and the NIC will pass packe…	C	n
+correction	process packets	Types of Packets	0.710	3	But some people are looking into this, so there are some protocols to to do some open sou…	C	n
+correction	interrupt	Internet	0.706	3	So the CPU has some unpredictable scheduling delays, where maybe you interrupt, but there…	C	n
+correction	production	Routing	0.706	3	And so we actually went and built this on real production routers.	C	n
+supplement	East	East	0.700	3	So when you've got a cable that comes between Europe and the East Coast, well, it's proba…	A	n
+supplement	IPs	IPs	0.700	3	And so on the overlay, if we have two separate Google Search servers, we say like V1, V2,…	A	n
 supplement	MapReduce	MapReduce	0.700	3	MapReduce is one application that's part of analyzing on the on making analysis on those …	A	y
 supplement	TCP Reno	TCP Reno	0.700	3	You must have studied TCP Reno congestion control in your previous lectures, which talks …	A	y
+correction	flow table	Cost Table	0.700	3	And so our basic building block to do this is referred to as a flow table, and you don't …	C	n
+correction	innovation	Motivation	0.700	3	And this can allow for more customization and innovation at each plane, in particular tha…	C	n
+correction	stateful operations	Additional Operations	0.700	3	And then in epoch two, we move to stateful operations, so things like virtualization and …	C	n
+correction	configuration push	Autoconfiguration in IPv6	0.698	3	What we we had this configuration push, a config push was done to those clusters.	C	n
+correction	every router	Port (Router)	0.696	3	We have to send messages for each reservation for which every router needs to respond to.	C	n
 correction	increase	MILD	0.696	3	So yeah, again, this becomes infeasible because this would be too expensive and will not …	C	n
 correction	packet loss	Packet Delay	0.696	3	You must have studied TCP Reno congestion control in your previous lectures, which talks …	C	n
+correction	routing table	Cost Table	0.696	3	We have now collapsed our our routing table to just the number of pods.	C	n
+correction	situation	Virtualization	0.696	3	So we'll just do a brief recap of virtualization, and then we'll talk about how it applie…	C	n
+correction	flow table	Forwarding Table	0.692	3	And so our basic building block to do this is referred to as a flow table, and you don't …	C	n
 correction	home router	Core/Backbone Router	0.692	3	So take the simple diagram where you send data from your computer, which goes through you…	C	n
 correction	home router	First-hop router	0.692	3	So take the simple diagram where you send data from your computer, which goes through you…	C	n
+correction	network looks	Network Stack	0.692	3	And just to give you a kind of an idea of what that that network looks like, this is a se…	C	n
 correction	entire data center	Datacenters	0.690	3	And the good part about a data center is that your one single organization controls the e…	C	n
+correction	every router	Where Are Routers?	0.690	3	We have to send messages for each reservation for which every router needs to respond to.	C	n
+correction	forward along	Forwarding Table	0.690	3	So we need a way to be able to explicitly say to some router, Hey, forward along a partic…	C	n
+correction	routing table	Forwarding Table	0.690	3	We have now collapsed our our routing table to just the number of pods.	C	n
+correction	routing table	Valid Routing State	0.688	3	We have now collapsed our our routing table to just the number of pods.	C	n
 correction	entire data center	What is a Datacenter?	0.684	3	And the good part about a data center is that your one single organization controls the e…	C	n
+correction	link state protocol	Spanning Tree Protocol	0.683	3	So things like how to configuring those routing protocols, telling a router it should run…	C	n
+correction	link state protocol	STP	0.683	3	So things like how to configuring those routing protocols, telling a router it should run…	C	n
+correction	router forwarding table	Routing vs. Forwarding	0.682	3	Well, now if we have this router's forwarding table, instead of needing to keep track of …	C	n
+correction	router forwarding table	Connecting ARP and Forwarding Tables	0.678	3	Well, now if we have this router's forwarding table, instead of needing to keep track of …	C	n
+supplement	Google Search servers	Google Search servers	0.500	4	So for example, Google Search only needs to know about other Google Search servers, not w…	A	n
+correction	Linux	Link	0.667	3	A router today is really just a Linux device.	C	n
+correction	OpenFlow	Flow	0.667	3	So look at one particular API, the OpenFlow API, and what the idea here is is that we nee…	C	n
 supplement	P fabric	P fabric	0.500	4	Okay, so now let's look at the last approach, which is P fabric.	A	n
+correction	SDN control planes	Data, Control, Management Planes	0.667	3	So SDN control planes are very flexible.	C	n
 supplement	Similarly	Similarly	0.500	4	Similarly, in the graph, in in the second graph, you can see that you need to remove thre…	A	n
+supplement	YouTube server	YouTube server	0.500	4	For example, if you have a YouTube server, it will want to choose an IP address that make…	A	n
+correction	YouTube servers	Name servers	0.667	3	We're constantly spinning up new YouTube servers, for example, based on demand, and we mi…	C	n
 supplement	access facebook com	access facebook com	0.500	4	So when you access facebook.com, you're not just accessing one page.	A	n
-correction	always	Layers	0.667	3	So you want to make sure that your services are always up and always connected to the net…	C	n
+correction	addressing scheme	IP Addressing	0.667	3	So now we still kind of have a problem with our new IP addressing scheme.	C	n
+supplement	alternate	alternate	0.500	4	Like we had an alternate path.	A	n
+supplement	anyone	anyone	0.500	4	Does anyone have any ideas for for other approaches besides basic round robin?	A	n
+supplement	anyway	anyway	0.500	4	So then we would have to keep those packets in our buffer and wait for the odd packets an…	A	n
+supplement	aware	aware	0.500	4	So this idea of putting traffic onto the network in a way that's capacity aware is is ess…	A	n
+supplement	away	away	0.500	4	We like things like where a link goes away.	A	n
 supplement	big beefy switch	big beefy switch	0.500	4	Can't we just make one big beefy switch that will connect to all the racks in the data ce…	A	n
 correction	bring	Routing	0.667	3	So Google will bring all the large number of servers together, put them in one large buil…	C	n
 correction	bring	Roaming	0.667	3	So Google will bring all the large number of servers together, put them in one large buil…	C	n
-supplement	cause	cause	0.500	4	Just to put some quantification, Facebook in one of their papers mentioned that one reque…	A	n
-correction	changes	Cheating	0.667	3	Remember, we just said that in the data center, Google owns the entire infrastructure, so…	C	n
-correction	changes	Charging	0.667	3	Remember, we just said that in the data center, Google owns the entire infrastructure, so…	C	n
+supplement	buffers	buffers	0.500	4	So first buffers packets from the CPU until we can process process them, and then when we…	A	n
+supplement	cables	cables	0.500	4	And so we run both terrestrial cables.	A	n
+correction	calculating	Encapsulation	0.667	3	But the key idea here is that we're able to do this because we have this central operator…	C	n
+supplement	came	came	0.500	4	Now there's a difference between the way that we are talking about the the these policy p…	A	n
+supplement	centralized SDN	centralized SDN	0.500	4	So if you think about that picture that we drew with the the centralized SDN controller, …	A	n
+supplement	chip	chip	0.500	4	And additionally, because of this, they're also vertically integrated, and so the data, c…	A	n
 supplement	cities	cities	0.500	4	So the the place where this happens geographically is there will be large buildings in ci…	A	n
 correction	close topology	Datacenter Topology	0.667	3	The reason, the primary reason is that factory close topology achieves full bisection ban…	C	n
 supplement	connectivity	connectivity	0.500	4	And you want to maximize connectivity, so the bissection bandwidth.	A	n
+correction	converge	Core/Backbone Router	0.667	3	So routing convergence is at least slowed down, but sometimes networks don't converge jus…	C	n
+supplement	cookie	cookie	0.500	4	And when the job is complete, the NIC can add a completion queue element or a cookie, app…	A	n
 correction	cooling	Flooding	0.667	3	Do you have sufficient cooling mechanisms because it's a data center with lots of machine…	C	n
+supplement	coordinate	coordinate	0.500	4	But the key idea here is that we're able to do this because we have this central operator…	A	n
 correction	crossing	Routing	0.667	3	So you can recall that when you're trying to send one packet from your computer to a serv…	C	n
 correction	crossing	Addressing	0.667	3	So you can recall that when you're trying to send one packet from your computer to a serv…	C	n
 correction	crossing	Roaming	0.667	3	So you can recall that when you're trying to send one packet from your computer to a serv…	C	n
+supplement	current	current	0.500	4	So in distance vector, routers will advertise paths and their costs, and if the advertise…	A	n
+supplement	currently	currently	0.500	4	But if Google introduces a new application, somebody has to go install a new server in wh…	A	n
+correction	custom routing protocols	ARP	0.667	3	So the challenge we have with SDN is we want to innovate by creating our own custom routi…	C	n
+correction	deal	Duals	0.667	3	And we'll end up with congestion if all the links don't have enough to deal with both of …	C	n
+correction	decapsulation	Stacking Encapsulations	0.667	3	So to recap, with encapsulation, that's adding an extra header, and in decapsulation, we …	C	n
+supplement	decentralized	decentralized	0.500	4	So this is why we refer to this as decentralized SDN.	A	n
+correction	decided	Dead End	0.667	3	Tell the network that we've decided that that's that's what should happen.	C	n
 supplement	dedicated path	dedicated path	0.500	4	One intuitive way to look at this is that each host has a dedicated path to reach a diffe…	A	n
+supplement	different VMs	different VMs	0.500	4	So the hypervisor will provide isolation between these different VMs, and so they aren't …	A	n
 supplement	different properties	different properties	0.500	4	And one one of the key reasons for that is that data center networks have very different …	A	n
-supplement	dropped	dropped	0.500	4	The reason for that is TCP, the way it works, it tries to fill up queues, and when the qu…	A	n
-supplement	essentially	essentially	0.500	4	So a data center is essentially a building with these large interconnected machines that …	A	n
-supplement	every	every	0.500	4	You need to be able to serve at a very high bandwidth, as opposed to a general user who c…	A	n
-supplement	goal	goal	0.500	4	Okay, so the goal of congestion control is one of the goals is to reduce the queuing dela…	A	n
+supplement	differentiate	differentiate	0.500	4	And so we want a way to differentiate between the application that's running on the serve…	A	n
+supplement	directly	directly	0.500	4	So the abstraction for RDMA is that you can directly access memory in a different compute…	A	n
+supplement	disk	disk	0.500	4	So, for example, if VM one wants wants to write to disk, the hypervisor will say, "Okay, …	A	n
+correction	efficiently	Efficiency Analysis	0.667	3	So we've only got a certain number of those chips into a physical routing system and conn…	C	n
+supplement	either	either	0.500	4	So now for destination B, for example, we could either route traffic via R two or R four,…	A	n
+supplement	everybody	everybody	0.500	4	I'm going to tell everybody that if you use, I'm going to use this encapsulation value of…	A	n
+supplement	expect	expect	0.500	4	We run both the layer three, so the the router and switch part, things you might expect m…	A	n
+supplement	failed	failed	0.500	4	And so this is the kind of thing that the the network the network a network management sy…	A	n
+supplement	fairly	fairly	0.500	4	So you'll see that on the this map, a lot of things here are marked with fairly new dates.	A	n
+supplement	file	file	0.500	4	So what happens when we transfer a file with our traditional TCP IP networking stack?	A	n
+correction	flood	Flow	0.667	3	So every device in the network is saying, I've got these links, and I'm going to flood th…	C	n
+correction	flood	Loop	0.667	3	So every device in the network is saying, I've got these links, and I'm going to flood th…	C	n
+correction	flooding	Forwarding	0.667	3	So we're flooding through the network all the links and the nodes, so that S1 now, given …	C	n
+correction	flow table	Forwarding Tables	0.667	3	And so our basic building block to do this is referred to as a flow table, and you don't …	C	n
+correction	forward along	Forwarding Tables	0.667	3	So we need a way to be able to explicitly say to some router, Hey, forward along a partic…	C	n
+supplement	gigabit demand	gigabit demand	0.500	4	So we've got a hundred gigabit demand and a twenty gigabit demand, and they're from S1 to…	A	n
+supplement	hand	hand	0.500	4	But on the other hand, we have centralized routing, and this allows us to make this globa…	A	n
 supplement	homogeneous	homogeneous	0.500	4	At the same time, this network data center networks are much more homogeneous, where each…	A	n
-supplement	hundred	hundred	0.500	4	Just to put some quantification, Facebook in one of their papers mentioned that one reque…	A	n
 supplement	identical	identical	0.500	4	These topologies are identical in the sense that they have same number of computers.	A	n
+supplement	identify	identify	0.500	4	So we use five values to uniquely identify a flow.	A	n
+correction	impact	Packet	0.667	3	And that really matters when you're thinking about the impact of convergence, because if …	C	n
+supplement	innovate	innovate	0.500	4	So the challenge we have with SDN is we want to innovate by creating our own custom routi…	A	n
+supplement	intelligent	intelligent	0.500	4	And in this case, this control plane can let the operator compute some more intelligent r…	A	n
 supplement	k equals	k equals	0.500	4	Now what we have here is a factory close network with k equals to four, or k represents t…	A	n
 correction	larger	Layers	0.667	3	We're only saying that relative to the transmission propagation delay, the queuing delay …	C	n
-supplement	last	last	0.500	4	And the last point is data centers have very different requirements than what general pur…	A	n
-supplement	latency	latency	0.500	4	Imagine just sending one request, one small request from one host to another, but they're…	A	n
 supplement	left half	left half	0.500	4	The left half is blue colored.	A	n
-correction	lower	Flow	0.667	3	So this is this is the nice property which this is the property of closed networks that y…	C	n
-supplement	machines	machines	0.500	4	So a data center is essentially a building with these large interconnected machines that …	A	n
-supplement	many	many	0.500	4	So like an organization may have many data center.	A	n
+supplement	limited capacity	limited capacity	0.500	4	Like there's a limited capacity per wavelength that we can put down a fiber.	A	n
+correction	link state protocol	Introduction to Link-State Protocols	0.667	3	So things like how to configuring those routing protocols, telling a router it should run…	C	n
+supplement	locations	locations	0.500	4	So when someone like YouTube is wanting a new service, one of the things they'll look at …	A	n
+supplement	lowest cost path	lowest cost path	0.500	4	Now, if we look at the kind of shortest path routing that we might have thought about tra…	A	n
 correction	marking	Layering	0.667	3	They can start marking more aggressively, marking the ECN bits more aggressively, and sen…	C	n
 correction	marking	Charging	0.667	3	They can start marking more aggressively, marking the ECN bits more aggressively, and sen…	C	n
+supplement	match action	match action	0.500	4	But there are still some constraints, so we can't just do whatever we want in these match…	A	n
+supplement	matches	matches	0.500	4	So now we can map map matches to actions, and our matches can be more complicated than ju…	A	n
 correction	minimum bandwidth	Bisection Bandwidth	0.667	3	And now you want to send as much traffic as you can from the blue the blue partition to t…	C	n
+supplement	modern	modern	0.500	4	So today we'll talk through optimizations at the host that can help us meet these modern …	A	n
+supplement	money	money	0.500	4	So it's not we're not we're not just laying the subsea cables, which are pretty expensive…	A	n
+correction	much bandwidth	Bisection Bandwidth	0.667	3	It allows us to track how much bandwidth is used by a particular flow.	C	n
+correction	multipath	Computing Paths	0.667	3	So we'll adjust our routing protocol to do something called equal cost multipath.	C	n
 correction	near	Linecard	0.667	3	Data centers are where the servers and the application infrastructure is hosted, and here…	C	n
+correction	network according	Network Stack	0.667	3	So without this kind with this kind of classical approach to routing, then we can make us…	C	n
+correction	network according	NIC	0.667	3	So without this kind with this kind of classical approach to routing, then we can make us…	C	n
+correction	network devices	Network mask	0.667	3	We have the control plane, which is real time, and it's what's populating the the routing…	C	n
+correction	network devices	Network Name	0.667	3	We have the control plane, which is real time, and it's what's populating the the routing…	C	n
 supplement	none	none	0.500	4	You don't want to build this in a remote town where none of the networks want to come, an…	A	n
+correction	original packet	Viewing Packets	0.667	3	So in our original packet, we only had a virtual or overlay address.	C	n
 supplement	owns	owns	0.500	4	Google owns everything in their data center; they can change any links, they can change a…	A	n
-supplement	paper	paper	0.500	4	This is a paper from Google in 2015, which shows that in the six years prior to that, the…	A	n
-correction	papers	Layers	0.667	3	Just to put some quantification, Facebook in one of their papers mentioned that one reque…	C	n
-supplement	part	part	0.500	4	MapReduce is one application that's part of analyzing on the on making analysis on those …	A	n
 correction	parts	packets	0.667	3	You can have some some parts of the network where you don't have control.	C	n
-correction	place	packets	0.667	3	So the the place where this happens geographically is there will be large buildings in ci…	C	n
-supplement	points	points	0.500	4	Now once the once the network, let's say once Facebook takes takes the data from these pe…	A	n
-supplement	question	question	0.500	4	So a question to ask here is why is designing this network different from when you design…	A	n
-supplement	quickly	quickly	0.500	4	The the constraints that you focus on is you want to make sure that you can cool your dat…	A	n
+correction	pass packets	Packet	0.667	3	So the network driver will just pass packets down to the NIC, and the NIC will pass packe…	C	n
+supplement	path selection logic	path selection logic	0.500	4	So where our traditional protocols like RSVP would have had path selection logic at each …	A	n
+supplement	physical addresses	physical addresses	0.500	4	So the underlay, the point of the underlay network is to think completely in terms of phy…	A	n
+supplement	physical space	physical space	0.500	4	But there might not even be physical space where they in the pod that they were previousl…	A	n
+supplement	physical underlay	physical underlay	0.500	4	So router four receives the packet and it reads its physical underlay destination address…	A	n
+supplement	physically	physically	0.500	4	So all of these pods are physically located close to each other, and so we know that only…	A	n
+correction	picked	Packet	0.667	3	So this was very early days, and then this got picked up by the research community.	C	n
+correction	pointer	Internet	0.667	3	So the important part part is that it contains this pointer to where in memory to read an…	C	n
+supplement	push	push	0.500	4	What we we had this configuration push, a config push was done to those clusters.	A	n
+supplement	putting traffic	putting traffic	0.500	4	So but by putting traffic onto this higher cost path, we can get better utilization becau…	A	n
 correction	rack switch	Virtual Switches	0.667	3	So you have these forty let's say forty units in each rack, and now you use something cal…	C	n
+correction	re	Core/Backbone Router	0.667	3	And so this is the kind of thing that the the network the network a network management sy…	C	n
 correction	reacting	Routing	0.667	3	So you're essentially you you wanted to be able to detect congestion before the queue fil…	C	n
 correction	reacting	Roaming	0.667	3	So you're essentially you you wanted to be able to detect congestion before the queue fil…	C	n
 supplement	regular	regular	0.500	4	So this these sort of points us to a hint that instead of using one big beefy switch, can…	A	n
 supplement	require high	require high	0.500	4	They require high performance.	A	n
-supplement	says	says	0.500	4	So here's we will focus on the peering infrastructure, where the the the peering infrastr…	A	n
-supplement	scale	scale	0.500	4	Now, data center traffic has over the last two decades has grown significantly in scale.	A	n
+correction	reservation protocol	RIP	0.667	3	There was a the industry solution was to use this protocol called Resource Reservation Pr…	C	n
+correction	reservation protocol	ARP: Address Resolution Protocol	0.667	3	There was a the industry solution was to use this protocol called Resource Reservation Pr…	C	n
+supplement	rounds	rounds	0.500	4	Just what if like, like say, there's like three three flows, and then there's three optio…	A	n
+correction	routing algorithms	Computing Paths	0.667	3	And so far, when we have designed routing algorithms, we look at all the different paths …	C	n
+correction	routing table	Forwarding Tables	0.667	3	We have now collapsed our our routing table to just the number of pods.	C	n
+supplement	scheme	scheme	0.500	4	So now we still kind of have a problem with our new IP addressing scheme.	A	n
 supplement	send data	send data	0.500	4	And so far we have looked at you've looked at the model of the internet top to bottom end…	A	n
+supplement	shortest path calculation	shortest path calculation	0.500	4	In this case, we're running an algorithm that's doing some form of similar shortest path …	A	n
+supplement	shortest paths	shortest paths	0.500	4	So ECMP finds all of the different shortest paths between two end hosts with the same equ…	A	n
 supplement	show	show	0.500	4	They store all these logs, and then they run analytics on these logs as to to make infere…	A	n
-supplement	simple	simple	0.500	4	So take the simple diagram where you send data from your computer, which goes through you…	A	n
-supplement	solve	solve	0.500	4	Now, if this switch were made, this will solve your problem because all all racks can now…	A	n
-supplement	sometimes	sometimes	0.500	4	So you sometimes might choose something which is say near a river because you want to do …	A	n
-supplement	started	started	0.500	4	We've started to talk about what it means for a network to be well connected because we w…	A	n
-supplement	sure	sure	0.500	4	So you want to make sure that your services are always up and always connected to the net…	A	n
-supplement	talk	talk	0.500	4	So what ends up happening is that the central server, which received your request, will n…	A	n
-supplement	they'll	they'll	0.500	4	So what they'll do is they'll distribute that data across multiple machines, and you want…	A	n
-supplement	thousands	thousands	0.500	4	But if you're running tens of thousands or hundreds of thousands of machines, the amount …	A	n
+supplement	signaling	signaling	0.500	4	So if we have a lot of paths that go through the network, for example, if in this case R1…	A	n
+supplement	significant	significant	0.500	4	So powering it and cooling it is a significant endeavor.	A	n
+supplement	simpler	simpler	0.500	4	Can we just make it simpler?	A	n
+supplement	statistics	statistics	0.500	4	So we use it to be able to get statistics, alarms, and things out out of the device that …	A	n
+supplement	successfully	successfully	0.500	4	And so now, if the data was successfully sent, we can place this job into the completion …	A	n
+supplement	sufficient	sufficient	0.500	4	It really just says, well, rather than putting traffic on the shortest path, on the the l…	A	n
+supplement	taken	taken	0.500	4	But because we've taken that routing protocol away and said just follow this link, this p…	A	n
+supplement	telemetry	telemetry	0.500	4	And so this is the kind of thing that the the network the network a network management sy…	A	n
+supplement	telling	telling	0.500	4	And typically, how that's done is we if we think about other cases where we've talked abo…	A	n
+supplement	traditional	traditional	0.500	4	Now, if we look at the kind of shortest path routing that we might have thought about tra…	A	n
 supplement	transmission delay	transmission delay	0.500	4	You'll have transmission delay, which is the amount of delay caused by the rate at which …	A	n
+supplement	turns	turns	0.500	4	And this turns out to be a a really a game changer in terms of how much capacity you're a…	A	n
 supplement	typical	typical	0.500	4	One is in a in a large data center or in typical data center, you have a large number of …	A	n
-supplement	understand	understand	0.500	4	And we want to understand how to how can a network infrastructure be designed to serve al…	A	n
-supplement	value	value	0.500	4	So typical value of k.	A	n
-supplement	wants	wants	0.500	4	So what they'll do is they'll distribute that data across multiple machines, and you want…	A	n
+supplement	vendor	vendor	0.500	4	So if you're a router vendor, you want to sell a router that it works for a large number …	A	n
+supplement	vendors	vendors	0.500	4	So major vendors will want to build a router that works well for everybody that they sell…	A	n
+correction	virtual addresses	IP Address	0.667	3	And so we can scale each layer separately by doing this, because now the underlay will sc…	C	n
+correction	virtual addresses	Virtual Switches	0.667	3	And so we can scale each layer separately by doing this, because now the underlay will sc…	C	n
+correction	virtual network ID	overlay network	0.667	3	But instead, we can say we can assign something called a virtual network ID for a VM.	C	n
+supplement	we'd	we'd	0.500	4	And so that would give us a that would give us a way that we'd end up with congestion aga…	A	n
+supplement	went	went	0.500	4	And so this is the way that things went when this was when this problem of using capacity…	A	n
+supplement	wire	wire	0.500	4	So I think when you covered the kind of structure of the internet, we talked a little bit…	A	n
+correction	software defined	Why Software-Defined Networking?	0.652	3	Really thinking about these systems as something that run themselves, kind of autonomousl…	C	n
+correction	reservation protocol	BGP	0.651	3	There was a the industry solution was to use this protocol called Resource Reservation Pr…	C	n
+correction	routing algorithms	Window-Based Algorithms	0.650	3	And so far, when we have designed routing algorithms, we look at all the different paths …	C	n
 supplement	Google owns	Google owns	0.500	3	Google owns everything in their data center; they can change any links, they can change a…	A	n
+supplement	Um	Um	0.500	3	Um, I think we're getting a little bit ahead of ourselves on the slide, but I'll just say…	A	n
+supplement	actual	actual	0.500	3	And whenever I've got a picture of me, then like every is always got my dog in it, and a …	A	n
+supplement	advantage	advantage	0.500	3	So we have all of this other information in our packet that we can take advantage of.	A	n
 supplement	ahead	ahead	0.500	3	Google might control the entire data center and can go ahead and change links however the…	A	n
+supplement	almost	almost	0.500	3	And when I I joined Google, we had this was almost 10 years ago now.	A	n
+supplement	alternate path	alternate path	0.500	3	Like we had an alternate path.	A	n
 supplement	amounts	amounts	0.500	3	You don't need different amounts of link speeds to be managed here.	A	n
+supplement	analog	analog	0.500	3	So the transceiver layer is the bridge between the digital world and the analog world.	A	n
 supplement	answer	answer	0.500	3	We can actually take a two minute break here, and I'll answer any questions.	A	n
+supplement	architecture	architecture	0.500	3	It probably needs some some overall architecture that it runs within.	A	n
+supplement	assets	assets	0.500	3	So this is a pretty pretty poor utilization of the assets that we built, and that was bec…	A	n
+supplement	basis	basis	0.500	3	So we want some way to split up on a per flow basis.	A	n
+supplement	blue label	blue label	0.500	3	And so in this case, we might use this kind of labels, which is what MPLS does, and we mi…	A	n
 supplement	blue partition	blue partition	0.500	3	And now you want to send as much traffic as you can from the blue the blue partition to t…	A	n
 supplement	bookshelf	bookshelf	0.500	3	Imagine like a bookshelf, but just vertical, where you're putting this vertical bookshelf…	A	n
-supplement	bottleneck	bottleneck	0.500	3	Okay, so the the the intuition here of this definition is that if you break it into two p…	A	n
-supplement	choose	choose	0.500	3	So you typically often you typically choose less populated areas, and the kind of constra…	A	n
+supplement	bridge	bridge	0.500	3	So how do we bridge between the overlay and the underlay?	A	n
+supplement	briefly	briefly	0.500	3	So Rob spent a while yesterday talking in depth about this topic, so I'll just say it qui…	A	n
+supplement	bugs	bugs	0.500	3	We there's vast amounts of literature on how we should practice catching bugs, fixing the…	A	n
+supplement	busy	busy	0.500	3	So now, if our CPU isn't busy doing isn't busy working on TCP or IP, then those same cycl…	A	n
+supplement	call	call	0.500	3	And so generally we look at this approach of saying, let's call it constrained shortest p…	A	n
+supplement	carry	carry	0.500	3	It really just says, well, rather than putting traffic on the shortest path, on the the l…	A	n
+supplement	central controller	central controller	0.500	3	So we have this one central controller, and now if the network gets really really large, …	A	n
+supplement	centralized solution	centralized solution	0.500	3	So you have so what we've tended to do in SDN networks is we've had to mitigate the the e…	A	n
+supplement	chance	chance	0.500	3	So in this idea of traffic engineering, we look at the sort of demands that go onto the n…	A	n
 supplement	circles	circles	0.500	3	Now we'll look at what each of these circles.	A	n
 supplement	collection	collection	0.500	3	So Google will bring all the large number of servers together, put them in one large buil…	A	n
+supplement	comes along	comes along	0.500	3	So that's where every time a packet comes along, we're making a decision as to where to f…	A	n
+supplement	company	company	0.500	3	And if nobody else wants the protocol that we've designed for our internal company, for e…	A	n
 supplement	completely	completely	0.500	3	So now I try to connect the second host to the second host in each of the partition, and …	A	n
-supplement	compute	compute	0.500	3	So to compute this bissection bandwidth, here's what you can do.	A	n
-supplement	copy	copy	0.500	3	Is these data centers storing a copy of the same data or totally different data?	A	n
+supplement	configure	configure	0.500	3	And then we have the management plane, and the management plane is really how we configur…	A	n
+supplement	consistent	consistent	0.500	3	So there these are standardized, consistent formats, and so there isn't that much that wi…	A	n
+supplement	constantly	constantly	0.500	3	But applications are not that way; they're constantly changing.	A	n
+supplement	constrained shortest path	constrained shortest path	0.500	3	And so generally we look at this approach of saying, let's call it constrained shortest p…	A	n
+supplement	constraint	constraint	0.500	3	And so what we do when we have a calculation like this is we start to introduce a constra…	A	n
+supplement	container	container	0.500	3	So we can run a custom control code on the on the control plane of the router as a as a L…	A	n
+supplement	contains	contains	0.500	3	So the important part part is that it contains this pointer to where in memory to read an…	A	n
+supplement	correspond	correspond	0.500	3	For the labels, so the forty two and one hundred kind of correspond to the ports that we'…	A	n
+supplement	create	create	0.500	3	So it just looks for the shortest path and then sends the packets on its way without cons…	A	n
+supplement	criteria	criteria	0.500	3	And so all as I said, means some other criteria.	A	n
+supplement	cycles	cycles	0.500	3	The benefit of offloading our layers into the hardware is that we can free up CPU cycles …	A	n
+supplement	data back	data back	0.500	3	And now we don't have this problem where we have to copy data back and forth between the …	A	n
+supplement	day	day	0.500	3	But if we then look at the size of these flows, we said well actually one's ten gigabits,…	A	n
 supplement	delete	delete	0.500	3	You can delete.	A	n
+supplement	deploy	deploy	0.500	3	So if you've had to spend all this money to build this network, and you've you've got fun…	A	n
+supplement	different planes	different planes	0.500	3	So looking at these different planes, the data plane is a highly standard is highly stand…	A	n
+supplement	distinguish	distinguish	0.500	3	So encapsulation is used to distinguish between different tenants.	A	n
+supplement	drop	drop	0.500	3	Or we could do bandwidth metering, so we could say if one user is sending too many packet…	A	n
 supplement	earlier	earlier	0.500	3	But now we want to revisit a topic that we started earlier, which is congestion control.	A	n
-supplement	everyone	everyone	0.500	3	Hi everyone.	A	n
-supplement	expensive	expensive	0.500	3	So yeah, again, this becomes infeasible because this would be too expensive and will not …	A	n
+supplement	easy	easy	0.500	3	So there's no easy way to mix and match or swap components of the router.	A	n
+supplement	electrical signals	electrical signals	0.500	3	So first buffers packets from the CPU until we can process process them, and then when we…	A	n
+supplement	ensure	ensure	0.500	3	So recall yesterday we introduced class networks, and in class networks there are many di…	A	n
+supplement	equipment	equipment	0.500	3	So we have the management plane, the control plane, and the data plane, and they're all d…	A	n
+supplement	errors	errors	0.500	3	And so this is the kind of thing that the the network the network a network management sy…	A	n
+supplement	especially	especially	0.500	3	So, kind of going to talk through some of the problems that we're trying to solve, especi…	A	n
+supplement	every hop	every hop	0.500	3	Because now, if every hop along the way just calculates the shortest path, then it might …	A	n
+supplement	every node	every node	0.500	3	But really, this is taking that idea of that SDN controller and just running at every nod…	A	n
+supplement	everything	everything	0.500	3	So let's send everything that's going to a destination on the same link.	A	n
+supplement	exist	exist	0.500	3	This range of hosts that exist in one pod previously.	A	n
 supplement	factory close	factory close	0.500	3	Now what we have here is a factory close network with k equals to four, or k represents t…	A	n
+supplement	failure happens	failure happens	0.500	3	And like I said, if we don't make these changes when a failure happens in the network, if…	A	n
+supplement	failures	failures	0.500	3	So can we just at design time do something that limits the occurrence of the failures?	A	n
+supplement	fiber	fiber	0.500	3	So it's not we're not we're not just laying the subsea cables, which are pretty expensive…	A	n
+supplement	fifty	fifty	0.500	3	If we have like two fifty six data centers with the companies each other.	A	n
 supplement	filled	filled	0.500	3	The reason for that is TCP, the way it works, it tries to fill up queues, and when the qu…	A	n
+supplement	forth	forth	0.500	3	And now we don't have this problem where we have to copy data back and forth between the …	A	n
+supplement	found	found	0.500	3	We found that over 50% of our outages were being cut root cause to the control plane, eve…	A	n
 supplement	full rate	full rate	0.500	3	Now, if this switch were made, this will solve your problem because all all racks can now…	A	n
-supplement	happens	happens	0.500	3	Let's look at what actually happens inside of your data center.	A	n
+supplement	fully	fully	0.500	3	Okay, maybe I'm not fully understanding, but you're saying if you have three, if you have…	A	n
+supplement	further	further	0.500	3	Okay, and but we can go even further.	A	n
+supplement	gRPC	gRPC	0.500	3	It calculates them in terms of MPLS labels, and then it programs the the underlying netwo…	A	y
+supplement	generalized	generalized	0.500	3	Now we have a generalized flow table, and what a general what I mean by generalized is th…	A	n
+supplement	generally	generally	0.500	3	And so generally we look at this approach of saying, let's call it constrained shortest p…	A	n
+supplement	gig	gig	0.500	3	So now when S1 wants to send packet to D along this specific path that's got 10 gig of it…	A	n
+supplement	growth	growth	0.500	3	And as with anything, the rate of growth has continued to go up.	A	n
+supplement	guarantees	guarantees	0.500	3	And the queue pair abstraction has a send queue and a receive queue, and each of these pa…	A	n
 supplement	high availability	high availability	0.500	3	They want to have high availability and serve serve data to users efficiently.	A	n
 supplement	higher layer	higher layer	0.500	3	So a tree solves both our problems that we discussed, which is you can have a multi-layer…	A	n
-supplement	important	important	0.500	3	Now, so these are two important properties: the fact that this network is localized and i…	A	n
-supplement	kind	kind	0.500	3	Now, this is this is the kind of traffic where a user tried to connect to a data center, …	A	n
+supplement	highest	highest	0.500	3	And S2 might be reasonable to do that, choosing the highest bandwidth link.	A	n
+supplement	historically	historically	0.500	3	If we look at things like telemetry updates, especially historically, some telemetry upda…	A	n
+supplement	hundred gigabit	hundred gigabit	0.500	3	So we've got a hundred gigabit demand and a twenty gigabit demand, and they're from S1 to…	A	n
+supplement	ideas	ideas	0.500	3	So it moved from research into this startup domain where researchers left academia and to…	A	n
+supplement	inflexible	inflexible	0.500	3	So here's the view of what this standardized, inflexible, and vertically integrated route…	A	n
+supplement	ingress	ingress	0.500	3	And for each time I want to put that packet on the network, I receive a packet at this in…	A	n
+supplement	introduced	introduced	0.500	3	I can't believe it's already the end of the fifth week, but we'll be talking about data c…	A	n
+supplement	known	known	0.500	3	But then later, if we get another path, and the advertised cost is the same cost as our c…	A	n
+supplement	knows	knows	0.500	3	And so the head end now here S1 is basically able to install a new routing entry that say…	A	n
+supplement	land	land	0.500	3	So, let's say for a physical land.	A	n
 supplement	large data	large data	0.500	3	And the way they do this is they create large data centers to host all these servers and …	A	n
 supplement	latency sensitive	latency sensitive	0.500	3	Imagine just sending one request, one small request from one host to another, but they're…	A	n
+supplement	lecture	lecture	0.500	3	Let's go with lecture twenty-one.	A	n
 supplement	logs	logs	0.500	3	They store all these logs, and then they run analytics on these logs as to to make infere…	A	n
+supplement	lots	lots	0.500	3	And that sometimes can work, but we still have a problem because if there's lots of diffe…	A	n
+supplement	manage	manage	0.500	3	This is a reiteration from yesterday, but software defined networking is really a new and…	A	n
+supplement	managed	managed	0.500	3	So we kind of have a theme here where we've moved into a different world of data centers,…	A	n
+supplement	mapping	mapping	0.500	3	But I don't think we're going to talk about the mapping today.	A	n
 supplement	marks	marks	0.500	3	Maybe when AT and T marks one, it means no congestion, and when they mark zero, it means …	A	n
 supplement	microseconds	microseconds	0.500	3	Okay, just to give some numbers to make this easy, easier and more intuitive, you can thi…	A	n
+supplement	minute	minute	0.500	3	Can't have a five minute outage because a link fails.	A	n
+supplement	modern performance demands	modern performance demands	0.500	3	So today we'll talk through optimizations at the host that can help us meet these modern …	A	n
+supplement	modified	modified	0.500	3	If we look at this slightly modified version of the network I talked about before, if S o…	A	n
 supplement	much higher	much higher	0.500	3	So these two kinds of delay are much higher, but the queuing delay compared to these is m…	A	n
 supplement	much smaller	much smaller	0.500	3	So these two kinds of delay are much higher, but the queuing delay compared to these is m…	A	n
-supplement	much traffic	much traffic	0.500	3	And now you want to send as much traffic as you can from the blue the blue partition to t…	A	n
+supplement	nobody	nobody	0.500	3	But I just want to say it here so nobody misses it.	A	n
+supplement	non	non	0.500	3	So it's non non trivial to eliminate these kind of issues, and this isn't for any kind of…	A	n
 supplement	normalized	normalized	0.500	3	What you have on the y-axis is a normalized FCT, which is a flow completion time.	A	n
-supplement	often	often	0.500	3	So you typically often you typically choose less populated areas, and the kind of constra…	A	n
+supplement	ones	ones	0.500	3	And the number of um the number of packets that being dropped here, if you see like the t…	A	n
 supplement	operated	operated	0.500	3	The other key thing is that these data centers are controlled by and operated by a single…	A	n
-supplement	organized	organized	0.500	3	Now let's look at we've seen how the constraints required, but now let's start looking at…	A	n
+supplement	opportunity	opportunity	0.500	3	And to really illustrate this, like why why is there an opportunity for simplification?	A	n
+supplement	optical	optical	0.500	3	So, we run this kind of infrastructure that connects GCP regions to to each other through…	A	n
+supplement	optimal decision	optimal decision	0.500	3	So just to just to be clear about it, so in standard least cost routing, every router has…	A	n
+supplement	optimality	optimality	0.500	3	No, there's no we're not necessarily choosing optimality here.	A	n
+supplement	organizational	organizational	0.500	3	But then in the same pod you have a YouTube server, and it's part of a different organiza…	A	n
+supplement	overall	overall	0.500	3	It probably needs some some overall architecture that it runs within.	A	n
+supplement	owned	owned	0.500	3	So it is true that data centers are owned by a single operator.	A	n
+supplement	pairs	pairs	0.500	3	So the hardware has to remember things like match action match match action pairs, for ex…	A	n
 supplement	peering points	peering points	0.500	3	Now once the once the network, let's say once Facebook takes takes the data from these pe…	A	n
-supplement	people	people	0.500	3	You can have people connecting from their servers, connecting from their mobiles, and so …	A	n
-supplement	possible	possible	0.500	3	Now here what I've done is we've made the YouTube server as one single host, and it's not…	A	n
+supplement	physical topology	physical topology	0.500	3	Um, I think we're getting a little bit ahead of ourselves on the slide, but I'll just say…	A	n
+supplement	physical underlay address	physical underlay address	0.500	3	But then once we once we go through the the virtual switch, we have to add the physical u…	A	n
+supplement	physically located	physically located	0.500	3	So all of these pods are physically located close to each other, and so we know that only…	A	n
+supplement	pick	pick	0.500	3	And so far, when we have designed routing algorithms, we look at all the different paths …	A	n
+supplement	powerful	powerful	0.500	3	We can go and we can add more of them, and we can also, we can also figure out how you kn…	A	n
+supplement	priority traffic	priority traffic	0.500	3	And the number of um the number of packets that being dropped here, if you see like the t…	A	n
+supplement	programmed	programmed	0.500	3	And so this is the kind of thing that the the network the network a network management sy…	A	n
+supplement	programs	programs	0.500	3	Just this control program, this controller goes and calculates things, and it programs th…	A	n
 supplement	property	property	0.500	3	So this is this is the nice property which this is the property of closed networks that y…	A	n
+supplement	provisioned	provisioned	0.500	3	But now we have highly provisioned or well-provisioned data centers with really expensive…	A	n
 supplement	quantify	quantify	0.500	3	So to to consider to to quantify this, imagine you're YouTube and you're serving millions…	A	n
+supplement	quick	quick	0.500	3	So yes, just wanted to make that quick announcement before we get going with the normal m…	A	n
+supplement	quicker	quicker	0.500	3	So this kind of need to be able to do things quicker and more reliably drove us towards a…	A	n
+supplement	reached	reached	0.500	3	So success, the packet reached virtual machine six.	A	n
 supplement	react	react	0.500	3	You must have studied TCP Reno congestion control in your previous lectures, which talks …	A	n
+supplement	reassembling	reassembling	0.500	3	And in this case, you would have the CPU doing all of the splitting and reassembling.	A	n
+supplement	recall	recall	0.500	3	So recall yesterday we introduced class networks, and in class networks there are many di…	A	n
+supplement	receive queue	receive queue	0.500	3	So without offloading, in this in this domain, the NIC has one transmit queue and one rec…	A	n
 supplement	red partition	red partition	0.500	3	And now you want to send as much traffic as you can from the blue the blue partition to t…	A	n
+supplement	referred	referred	0.500	3	And so our basic building block to do this is referred to as a flow table, and you don't …	A	n
+supplement	relatively simple	relatively simple	0.500	3	And so SDN also allows the underlay of the network to remain relatively simple.	A	n
 supplement	represents	represents	0.500	3	So to go back, here the pink line represents north-south traffic, and the orange lines re…	A	n
 supplement	required	required	0.500	3	Now let's look at we've seen how the constraints required, but now let's start looking at…	A	n
-supplement	since	since	0.500	3	Now one thing to notice since the core layer never has anything on top of it, it's all it…	A	n
+supplement	reserved	reserved	0.500	3	And so the head end now here S1 is basically able to install a new routing entry that say…	A	n
+supplement	responsible	responsible	0.500	3	So the data plane is responsible for very very rapidly forwarding packets, and routers fr…	A	n
+supplement	rigid	rigid	0.500	3	So this is really the fundamental issue that data centers are rigid and structured, and t…	A	n
+supplement	room	room	0.500	3	It's not huge number of people in the room, but I'll stop.	A	n
+supplement	round robin	round robin	0.500	3	So the first strategy that we can consider is round robin.	A	n
+supplement	route traffic	route traffic	0.500	3	So now for destination B, for example, we could either route traffic via R two or R four,…	A	n
+supplement	router operating system	router operating system	0.500	3	But we also need a way to be able to talk to the to the router operating system.	A	n
+supplement	safe changes	safe changes	0.500	3	We want it to make safe changes as quickly as it can.	A	n
+supplement	save	save	0.500	3	And so now, instead of just picking one when there's a tie between the shortest paths, we…	A	n
+supplement	sending traffic	sending traffic	0.500	3	And in the picture on the right side, if A and and B and C and D are all sending traffic,…	A	n
+supplement	signal	signal	0.500	3	We've see when there's a an error, then we have to go and tell everybody who signaled the…	A	n
+supplement	signaled	signaled	0.500	3	So now just our packet with encaps A gets forward along the green path that we signaled.	A	n
 supplement	single organization	single organization	0.500	3	The other key thing is that these data centers are controlled by and operated by a single…	A	n
-supplement	something called	something called	0.500	3	So what what Facebook would then do is take connect all their peering points to all their…	A	n
-supplement	speed	speed	0.500	3	So you'll have say in order of hundred thousand of servers all sending at a very high rat…	A	n
+supplement	slide	slide	0.500	3	And each of these tables will map the matches to actions, just like we saw in the previou…	A	n
+supplement	slightly	slightly	0.500	3	If we look at this slightly modified version of the network I talked about before, if S o…	A	n
+supplement	smaller scale	smaller scale	0.500	3	And this is challenging because remember that we're using commodity switches, and so comm…	A	n
+supplement	somebody	somebody	0.500	3	But if Google introduces a new application, somebody has to go install a new server in wh…	A	n
 supplement	speeds	speeds	0.500	3	But you're now in in an attempt to make in an attempt to improve the bissection bandwidth…	A	n
+supplement	spent	spent	0.500	3	So Rob spent a while yesterday talking in depth about this topic, so I'll just say it qui…	A	n
+supplement	splitting	splitting	0.500	3	Instead, you can make more efficient use of resources by splitting the flows or choosing …	A	n
 supplement	squared	squared	0.500	3	The idea is that if you have k by factory, you have k by two squared servers in each pod.	A	n
-supplement	support	support	0.500	3	Now sometimes, quite or rather quite often, your network might not be able to support thi…	A	n
-supplement	times	times	0.500	3	This is a paper from Google in 2015, which shows that in the six years prior to that, the…	A	n
-supplement	twenty	twenty	0.500	3	Just to put some quantification, Facebook in one of their papers mentioned that one reque…	A	n
-supplement	whatever	whatever	0.500	3	You can work with whatever you get whatever you get off the shelf, and they have the same…	A	n
-supplement	world	world	0.500	3	Facebook won't just make one data center in California and then serve all the users acros…	A	n
+supplement	startup	startup	0.500	3	So it moved from research into this startup domain where researchers left academia and to…	A	n
+supplement	taking	taking	0.500	3	But that's a bit of a waste because it's taking up an entire server, but it's not; it doe…	A	n
+supplement	terabits	terabits	0.500	3	If we talk about two hundred terabits per second router, we're thinking that's pretty pre…	A	n
+supplement	they're easier	they're easier	0.500	3	Also, from an operational perspective, Rob Pike said this about systems: they're just eas…	A	n
+supplement	tiny	tiny	0.500	3	Currently, in our current setup, we would need to assign an entire server to that applica…	A	n
+supplement	top path	top path	0.500	3	The top path is a little bit shorter, but at least it gets there, and so at least the flo…	A	n
+supplement	transceiver	transceiver	0.500	3	So first buffers packets from the CPU until we can process process them, and then when we…	A	n
+supplement	true	true	0.500	3	Yeah, also true.	A	n
+supplement	twenty gigabits	twenty gigabits	0.500	3	And the same idea of utilization is an important one to look at because we really care ab…	A	n
+supplement	type things	type things	0.500	3	I got involved in doing sort of running some systems type things, and then that became ki…	A	n
+supplement	underlying	underlying	0.500	3	We run both the layer three, so the the router and switch part, things you might expect m…	A	n
+supplement	unfortunately	unfortunately	0.500	3	But unfortunately, there's some some downsides.	A	n
+supplement	uniquely identify	uniquely identify	0.500	3	So we use five values to uniquely identify a flow.	A	n
+supplement	use TCP	use TCP	0.500	3	And you can use TCP actually to coordinate between the servers for this step.	A	n
+supplement	utilize	utilize	0.500	3	" Now when that message reaches R1, well, R1 doesn't have bandwidth available, so it it s…	A	n
+supplement	versus	versus	0.500	3	Well, we might need that might be different from this demand that goes from A to B versus…	A	n
+supplement	whole	whole	0.500	3	So now we don't have this situation where we have this tiny time application taking up a …	A	n
+supplement	worry	worry	0.500	3	And so we can scale each layer separately by doing this, because now the underlay will sc…	A	n
 supplement	worst case	worst case	0.500	3	You want to figure out what's the what's the worst case partition.	A	n
+supplement	year	year	0.500	3	One is a decentralised network at T168, and then the other is a sixlab talk that a few co…	A	n
+supplement	years ago	years ago	0.500	3	And when I I joined Google, we had this was almost 10 years ago now.	A	n
 supplement	TCP	TCP	1.000	8	The reason for that is TCP, the way it works, it tries to fill up queues.	A	y
 supplement	DC-TCP	DC-TCP	1.000	5	BBR, DC-TCP, and P-Fabric. Okay, so let's start with BBR.	A	y
 supplement	DCTCP	DCTCP	1.000	2	more performant than DCTCP. It's harder to design than DCTCP or BBR	A	y

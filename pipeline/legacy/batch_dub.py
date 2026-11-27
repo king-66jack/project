@@ -18,9 +18,9 @@ import sys
 for name in ("numba", "librosa", "modelscope", "urllib3", "requests", "httpx"):
     logging.getLogger(name).setLevel(logging.WARNING)
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-COSYVOICE_DIR = os.path.join(ROOT, "tts", "CosyVoice")
-VOICE_DIR = os.path.join(ROOT, "tts", "voice_odette")
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+COSYVOICE_DIR = os.path.join(ROOT, "server", "tts", "CosyVoice")
+VOICE_DIR = os.path.join(ROOT, "server", "tts", "voice_odette")
 sys.path.insert(0, COSYVOICE_DIR)
 sys.path.insert(0, os.path.join(COSYVOICE_DIR, "third_party", "Matcha-TTS"))
 
@@ -125,9 +125,9 @@ def fit_slot(audio, target, sr):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--srt", required=True)
-    ap.add_argument("--output", default=os.path.join(ROOT, "tts", "output.wav"))
+    ap.add_argument("--output", default=os.path.join(ROOT, "server", "tts", "output.wav"))
     ap.add_argument("--model-dir", default=os.path.join(ROOT, "models", "Fun-CosyVoice3-0.5B-2512"))
-    ap.add_argument("--work-dir", default=os.path.join(ROOT, "tts", "batch_work"))
+    ap.add_argument("--work-dir", default=os.path.join(ROOT, "server", "tts", "batch_work"))
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--bilingual", action="store_true", help="SRT has English line + Chinese translation; dub Chinese only")
     ap.add_argument("--limit", type=int, default=0, help="process only the first N lines (0 = all)")

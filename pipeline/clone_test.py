@@ -9,7 +9,7 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-COSYVOICE_DIR = os.path.join(ROOT, "tts", "CosyVoice")
+COSYVOICE_DIR = os.path.join(ROOT, "server", "tts", "CosyVoice")
 sys.path.insert(0, COSYVOICE_DIR)
 sys.path.insert(0, os.path.join(COSYVOICE_DIR, "third_party", "Matcha-TTS"))
 
@@ -26,7 +26,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--wav", default=DEFAULT_WAV, help="reference audio (prompt wav)")
     ap.add_argument("--text", default=DEFAULT_TEXT, help="text to synthesize")
-    ap.add_argument("--output", default=os.path.join(ROOT, "tts", "clone_test_output.wav"))
+    ap.add_argument("--output", default=os.path.join(ROOT, "server", "tts", "clone_test_output.wav"))
     args = ap.parse_args()
 
     lab = args.wav[:-4] + ".lab"

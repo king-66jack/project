@@ -256,7 +256,7 @@ def test_path_constants():
     assert SCRIPT_DIR.name == "asr"
     assert CONFIG_PATH == SCRIPT_DIR / "config.yaml"
     assert CONFIG_PATH.is_file()
-    assert PROJECT_ROOT == SCRIPT_DIR.parent
+    assert PROJECT_ROOT == SCRIPT_DIR.parent.parent
     assert RESOURCE_DIR == PROJECT_ROOT / "resource"
     assert REFINE_DIR == PROJECT_ROOT / "refine"
     assert GLOSSARY_DIR == PROJECT_ROOT / "glossary"

@@ -52,7 +52,7 @@
       "source": "glossary.md",
       "tier": "A",
       "definition": "Lost, corrupted, reordered, delayed, duplicated.",
-      "zh": "数据包可能遭遇的问题",
+      "zh": "数据包可能发生的不良情况",
       "policy": "translate"
     },
     {
@@ -187,7 +187,7 @@
       "source": "glossary.md",
       "tier": "A",
       "definition": "The name for a certain type of routing loop that can occur due to the asynchronous nature of information propogation using Distance Vector. Usually caused by a link going down, a router, originally using a broken path to a certain destination, believes their neighbour has a valid path to said destination and adopts this path without knowing that it contains as subset of its original broken path. Both neighbours repeatedly receive updates from each other, adopting this broken path.",
-      "zh": "无穷计数问题",
+      "zh": "计数到无穷问题",
       "policy": "translate"
     },
     {
@@ -247,7 +247,7 @@
       "source": "glossary.md",
       "tier": "A",
       "definition": "Routing that only depends on the destination. Paths from two difference sources to same destination must coincide once they overlap.",
-      "zh": "基于目的地的路由",
+      "zh": "目的驱动路由",
       "policy": "translate"
     },
     {
@@ -291,7 +291,7 @@
       "source": "glossary.md",
       "tier": "A",
       "definition": "A notation that writes down IPv4 addresses as 4 numbers, one number per byte. For example, 12.34.158.5",
-      "zh": "点分四段表示法",
+      "zh": "点四制表示法",
       "policy": "translate"
     },
     {
@@ -639,7 +639,7 @@
       "source": "glossary.md",
       "tier": "A",
       "definition": "Connecting one host to multiple, disparate networks, so that if one parent network goes offline, the host is still accessible. Prevents aggregation.",
-      "zh": "多宿主",
+      "zh": "多宿",
       "policy": "translate"
     },
     {
@@ -769,7 +769,7 @@
       "source": "glossary.md",
       "tier": "A",
       "definition": "Method attempting to mitigate the count to infinity problem by not advertising the ability to reach a destination (i.e. advertising a distance of infinity) to a neighbour you use on the path to said destination. For example, router A creates a temporary copy of its vector to send to router C that advertises a distance of infinity for all destinations in which router A uses link AC.",
-      "zh": "毒性逆转",
+      "zh": "毒反向",
       "policy": "translate"
     },
     {
@@ -849,7 +849,7 @@
       "source": "glossary.md",
       "tier": "A",
       "definition": "The ability to know who is using what resources (bandwidth) so that you can hold them accountable to it. A failure in Internet architecture.",
-      "zh": "资源问责",
+      "zh": "资源可问责性",
       "policy": "translate"
     },
     {
@@ -959,7 +959,7 @@
       "source": "glossary.md",
       "tier": "A",
       "definition": "Split horizon provides the same functionality as poison reverse, but expresses the information differently. Split Horizon is used in the context of full updates, and the router does not advertise any route to destination X to the neighbor it uses to reach destination X.",
-      "zh": "水平分割",
+      "zh": "分割水平",
       "policy": "translate"
     },
     {
@@ -1062,7 +1062,7 @@
       "source": "intro/headers.md",
       "tier": "B",
       "definition": "",
-      "zh": "为什么需要首部?",
+      "zh": "为什么需要头部?",
       "policy": "translate"
     },
     {
@@ -1072,7 +1072,7 @@
       "source": "intro/headers.md",
       "tier": "B",
       "definition": "",
-      "zh": "首部是标准化的",
+      "zh": "头部是标准化的",
       "policy": "translate"
     },
     {
@@ -1082,7 +1082,7 @@
       "source": "intro/headers.md",
       "tier": "B",
       "definition": "",
-      "zh": "首部应包含什么?",
+      "zh": "头部应包含什么?",
       "policy": "translate"
     },
     {
@@ -1092,7 +1092,7 @@
       "source": "intro/headers.md",
       "tier": "B",
       "definition": "",
-      "zh": "多个首部",
+      "zh": "多个头部",
       "policy": "translate"
     },
     {
@@ -1122,7 +1122,7 @@
       "source": "intro/headers.md",
       "tier": "B",
       "definition": "",
-      "zh": "主机和路由器的多个首部：类比",
+      "zh": "主机和路由器的多个头部：类比",
       "policy": "translate"
     },
     {
@@ -1132,7 +1132,7 @@
       "source": "intro/headers.md",
       "tier": "B",
       "definition": "",
-      "zh": "主机和路由器的多个首部",
+      "zh": "主机和路由器的多个头部",
       "policy": "translate"
     },
     {
@@ -1382,7 +1382,7 @@
       "source": "intro/sharing-resources.md",
       "tier": "B",
       "definition": "",
-      "zh": "电路交换与分组交换的权衡",
+      "zh": "电路交换 vs. 分组交换 的权衡",
       "policy": "translate"
     },
     {
@@ -1392,7 +1392,7 @@
       "source": "intro/sharing-resources.md",
       "tier": "B",
       "definition": "",
-      "zh": "实践中的电路交换与分组交换",
+      "zh": "电路交换 vs. 分组交换 在实际中的应用",
       "policy": "translate"
     },
     {
@@ -1402,7 +1402,7 @@
       "source": "routing/addressing.md",
       "tier": "B",
       "definition": "",
-      "zh": "路由可扩展性",
+      "zh": "路由扩展",
       "policy": "translate"
     },
     {
@@ -1412,7 +1412,7 @@
       "source": "routing/addressing.md",
       "tier": "B",
       "definition": "",
-      "zh": "IP 编址",
+      "zh": "IP 地址分配",
       "policy": "translate"
     },
     {
@@ -1422,7 +1422,7 @@
       "source": "routing/addressing.md",
       "tier": "B",
       "definition": "",
-      "zh": "分层编址",
+      "zh": "分层地址结构",
       "policy": "translate"
     },
     {
@@ -1482,7 +1482,7 @@
       "source": "routing/addressing.md",
       "tier": "B",
       "definition": "",
-      "zh": "IP 地址表示法",
+      "zh": "书写 IP 地址",
       "policy": "translate"
     },
     {
@@ -1492,7 +1492,7 @@
       "source": "routing/addressing.md",
       "tier": "B",
       "definition": "",
-      "zh": "使用 CIDR 聚合路由",
+      "zh": "使用 CIDR 路由聚合",
       "policy": "translate"
     },
     {
@@ -1632,7 +1632,7 @@
       "source": "routing/autonomous-systems.md",
       "tier": "B",
       "definition": "",
-      "zh": "Gao-Rexford 路由策略规则",
+      "zh": "Gao-Rexford路由策略规则",
       "policy": "translate"
     },
     {
@@ -1642,7 +1642,7 @@
       "source": "routing/autonomous-systems.md",
       "tier": "B",
       "definition": "",
-      "zh": "Gao-Rexford 规则示例",
+      "zh": "Gao-Rexford规则示例",
       "policy": "translate"
     },
     {
@@ -1672,7 +1672,7 @@
       "source": "routing/autonomous-systems.md",
       "tier": "B",
       "definition": "",
-      "zh": "Gao-Rexford 规则",
+      "zh": "高-雷克斯福德规则",
       "policy": "translate"
     },
     {
@@ -1806,7 +1806,7 @@
       "source": "routing/bgp.md",
       "tier": "B",
       "definition": "",
-      "zh": "实施 Gao-Rexford 规则",
+      "zh": "实施高-雷克斯福德规则",
       "policy": "translate"
     },
     {
@@ -1836,7 +1836,7 @@
       "source": "routing/bgp.md",
       "tier": "B",
       "definition": "",
-      "zh": "桩 AS 使用默认路由",
+      "zh": "边缘自治系统使用默认路由",
       "policy": "translate"
     },
     {
@@ -1948,7 +1948,7 @@
       "source": "routing/distance-vector.md",
       "tier": "B",
       "definition": "",
-      "zh": "规则6A：水平分割",
+      "zh": "规则6A：分割水平",
       "policy": "translate"
     },
     {
@@ -1958,7 +1958,7 @@
       "source": "routing/distance-vector.md",
       "tier": "B",
       "definition": "",
-      "zh": "规则6B：毒性逆转",
+      "zh": "规则6B：毒化反向",
       "policy": "translate"
     },
     {
@@ -1968,7 +1968,7 @@
       "source": "routing/distance-vector.md",
       "tier": "B",
       "definition": "",
-      "zh": "规则7：无穷计数",
+      "zh": "规则7：计数至无穷",
       "policy": "translate"
     },
     {
@@ -2042,7 +2042,7 @@
       "source": "routing/ip-header.md",
       "tier": "B",
       "definition": "",
-      "zh": "IP首部设计目标",
+      "zh": "IP报头设计目标",
       "policy": "translate"
     },
     {
@@ -2052,7 +2052,7 @@
       "source": "routing/ip-header.md",
       "tier": "B",
       "definition": "",
-      "zh": "IP首部字段",
+      "zh": "IP报头字段",
       "policy": "translate"
     },
     {
@@ -2072,7 +2072,7 @@
       "source": "routing/ip-header.md",
       "tier": "B",
       "definition": "",
-      "zh": "IPv6首部变化",
+      "zh": "IPv6报头变化",
       "policy": "translate"
     },
     {
@@ -2082,7 +2082,7 @@
       "source": "routing/ip-header.md",
       "tier": "B",
       "definition": "",
-      "zh": "IP首部安全",
+      "zh": "IP报头安全",
       "policy": "translate"
     },
     {
@@ -2406,7 +2406,7 @@
       "source": "routing/solutions.md",
       "tier": "B",
       "definition": "",
-      "zh": "基于目的地的转发",
+      "zh": "基于目的的转发",
       "policy": "translate"
     },
     {
@@ -2466,7 +2466,7 @@
       "source": "routing/solutions.md",
       "tier": "B",
       "definition": "",
-      "zh": "最小代价路由",
+      "zh": "最短路径路由",
       "policy": "translate"
     },
     {
@@ -2740,7 +2740,7 @@
       "source": "transport/cc-issues.md",
       "tier": "B",
       "definition": "",
-      "zh": "混淆损坏与拥塞",
+      "zh": "混淆错误与拥塞",
       "policy": "translate"
     },
     {
@@ -2860,7 +2860,7 @@
       "source": "transport/reliability.md",
       "tier": "B",
       "definition": "",
-      "zh": "基于端口的解复用",
+      "zh": "基于端口的分用",
       "policy": "translate"
     },
     {
@@ -3110,7 +3110,7 @@
       "source": "transport/tcp-implementation.md",
       "tier": "B",
       "definition": "",
-      "zh": "TCP 首部",
+      "zh": "TCP 头部",
       "policy": "translate"
     },
     {
@@ -3230,7 +3230,7 @@
       "source": "applications/dns.md",
       "tier": "B",
       "definition": "",
-      "zh": "Stub 解析器与递归解析器",
+      "zh": "递归解析器与 Stub 解析器",
       "policy": "translate"
     },
     {
@@ -3380,7 +3380,7 @@
       "source": "applications/http.md",
       "tier": "B",
       "definition": "",
-      "zh": "HTTP首部",
+      "zh": "HTTP头",
       "policy": "translate"
     },
     {
@@ -3520,7 +3520,7 @@
       "source": "end-to-end/dhcp.md",
       "tier": "B",
       "definition": "",
-      "zh": "加入网络",
+      "zh": "网络连接",
       "policy": "translate"
     },
     {
@@ -3744,7 +3744,7 @@
       "source": "end-to-end/ethernet.md",
       "tier": "B",
       "definition": "",
-      "zh": "局域网通信类型，以太网帧结构",
+      "zh": "局域网通信类型，以太网数据帧结构",
       "policy": "translate"
     },
     {
@@ -3754,7 +3754,7 @@
       "source": "end-to-end/ethernet.md",
       "tier": "B",
       "definition": "",
-      "zh": "以太网帧结构",
+      "zh": "以太网数据帧结构",
       "policy": "translate"
     },
     {
@@ -3920,7 +3920,7 @@
       "source": "end-to-end/nat.md",
       "tier": "B",
       "definition": "",
-      "zh": "重写客户端端口号",
+      "zh": "重写客户端端口号码",
       "policy": "translate"
     },
     {
@@ -4066,7 +4066,7 @@
       "source": "datacenter/datacenter-routing.md",
       "tier": "B",
       "definition": "",
-      "zh": "等价多路径（ECMP）路由",
+      "zh": "等成本多路径（ECMP）路由",
       "policy": "translate"
     },
     {
@@ -4320,7 +4320,7 @@
       "source": "datacenter/sdn.md",
       "tier": "B",
       "definition": "",
-      "zh": "SDN 在数据中心覆盖层",
+      "zh": "SDN 在数据中心叠加层",
       "policy": "translate"
     },
     {
@@ -4330,7 +4330,7 @@
       "source": "datacenter/sdn.md",
       "tier": "B",
       "definition": "",
-      "zh": "SDN 在数据中心覆盖层的优势",
+      "zh": "SDN 在数据中心叠加层的优势",
       "policy": "translate"
     },
     {
@@ -4514,7 +4514,7 @@
       "source": "datacenter/virtualization.md",
       "tier": "B",
       "definition": "",
-      "zh": "底层网络与覆盖网络",
+      "zh": "底层网络与叠加网络",
       "policy": "translate"
     },
     {
@@ -4584,7 +4584,7 @@
       "source": "datacenter/virtualization.md",
       "tier": "B",
       "definition": "",
-      "zh": "覆盖网络",
+      "zh": "叠加网络",
       "policy": "translate"
     },
     {
@@ -4628,7 +4628,7 @@
       "source": "beyond-client-server/cbt.md",
       "tier": "B",
       "definition": "",
-      "zh": "构建 CBT",
+      "zh": "构建 CBTs",
       "policy": "translate"
     },
     {
@@ -4638,7 +4638,7 @@
       "source": "beyond-client-server/cbt.md",
       "tier": "B",
       "definition": "",
-      "zh": "使用 CBT",
+      "zh": "使用 CBTs",
       "policy": "translate"
     },
     {
@@ -4711,7 +4711,7 @@
       "source": "beyond-client-server/collective-implementations.md",
       "tier": "B",
       "definition": "",
-      "zh": "方法二：在单节点归约",
+      "zh": "方法二：单节点减少",
       "policy": "translate"
     },
     {
@@ -4751,7 +4751,7 @@
       "source": "beyond-client-server/collective-implementations.md",
       "tier": "B",
       "definition": "",
-      "zh": "覆盖与底层拓扑",
+      "zh": "叠加与底层拓扑",
       "policy": "translate"
     },
     {
@@ -4925,7 +4925,7 @@
       "source": "beyond-client-server/intro.md",
       "tier": "B",
       "definition": "",
-      "zh": "IP组播 vs. 覆盖组播",
+      "zh": "IP组播 vs. 叠加组播",
       "policy": "translate"
     },
     {
@@ -5015,7 +5015,7 @@
       "source": "beyond-client-server/overlay-multicast.md",
       "tier": "B",
       "definition": "",
-      "zh": "覆盖组播简史",
+      "zh": "覆盖层组播简史",
       "policy": "translate"
     },
     {
@@ -5025,7 +5025,7 @@
       "source": "beyond-client-server/overlay-multicast.md",
       "tier": "B",
       "definition": "",
-      "zh": "覆盖组播：定义",
+      "zh": "覆盖层组播：定义",
       "policy": "translate"
     },
     {
@@ -5035,7 +5035,7 @@
       "source": "beyond-client-server/overlay-multicast.md",
       "tier": "B",
       "definition": "",
-      "zh": "实现覆盖网络",
+      "zh": "覆盖层网络实现",
       "policy": "translate"
     },
     {
@@ -5045,7 +5045,7 @@
       "source": "beyond-client-server/overlay-multicast.md",
       "tier": "B",
       "definition": "",
-      "zh": "覆盖组播的优势",
+      "zh": "覆盖层组播的优势",
       "policy": "translate"
     },
     {
@@ -5055,7 +5055,7 @@
       "source": "beyond-client-server/overlay-multicast.md",
       "tier": "B",
       "definition": "",
-      "zh": "覆盖组播性能",
+      "zh": "覆盖层组播性能",
       "policy": "translate"
     },
     {
@@ -5065,7 +5065,7 @@
       "source": "beyond-client-server/overlay-multicast.md",
       "tier": "B",
       "definition": "",
-      "zh": "覆盖组播的缺点",
+      "zh": "覆盖层组播的缺点",
       "policy": "translate"
     },
     {
@@ -5125,7 +5125,7 @@
       "source": "wireless/cellular.md",
       "tier": "B",
       "definition": "",
-      "zh": "基础设施组件：蜂窝核心网",
+      "zh": "基础设施组件：无线核心",
       "policy": "translate"
     },
     {
@@ -5135,7 +5135,7 @@
       "source": "wireless/cellular.md",
       "tier": "B",
       "definition": "",
-      "zh": "蜂窝网络操作的高层步骤",
+      "zh": "无线通信操作的高层步骤",
       "policy": "translate"
     },
     {
@@ -5215,7 +5215,7 @@
       "source": "wireless/cellular.md",
       "tier": "B",
       "definition": "",
-      "zh": "蜂窝网络设计反思",
+      "zh": "无线网络设计反思",
       "policy": "translate"
     },
     {
@@ -5495,6 +5495,26 @@
       "policy": "translate"
     },
     {
+      "term": "CPU",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "CPU",
+      "policy": "keep"
+    },
+    {
+      "term": "VM",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "VM",
+      "policy": "keep"
+    },
+    {
       "term": "Facebook",
       "aliases": [],
       "type": "term",
@@ -5535,6 +5555,36 @@
       "policy": "keep"
     },
     {
+      "term": "RSVP",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "RSVP",
+      "policy": "keep"
+    },
+    {
+      "term": "SLO",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "SLO",
+      "policy": "keep"
+    },
+    {
+      "term": "B4",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "B4",
+      "policy": "keep"
+    },
+    {
       "term": "FCT",
       "aliases": [],
       "type": "term",
@@ -5542,6 +5592,26 @@
       "tier": "A",
       "definition": "",
       "zh": "FCT",
+      "policy": "keep"
+    },
+    {
+      "term": "MPLS",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "MPLS",
+      "policy": "keep"
+    },
+    {
+      "term": "hypervisor",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "hypervisor",
       "policy": "keep"
     },
     {
@@ -5562,6 +5632,16 @@
       "tier": "A",
       "definition": "",
       "zh": "TCP Reno",
+      "policy": "keep"
+    },
+    {
+      "term": "gRPC",
+      "aliases": [],
+      "type": "term",
+      "source": "candidates.tsv",
+      "tier": "A",
+      "definition": "",
+      "zh": "gRPC",
       "policy": "keep"
     },
     {
@@ -5625,6 +5705,96 @@
       "definition": "",
       "zh": "东西向流量",
       "policy": "translate"
+    },
+    {
+      "term": "CSDN",
+      "aliases": [],
+      "type": "term",
+      "source": "manual:supplement",
+      "tier": "A",
+      "definition": "",
+      "zh": "CSDN",
+      "policy": "keep"
+    },
+    {
+      "term": "DSDN",
+      "aliases": [],
+      "type": "term",
+      "source": "manual:supplement",
+      "tier": "A",
+      "definition": "",
+      "zh": "DSDN",
+      "policy": "keep"
+    },
+    {
+      "term": "IPv6",
+      "aliases": [],
+      "type": "term",
+      "source": "manual:supplement",
+      "tier": "A",
+      "definition": "",
+      "zh": "IPv6",
+      "policy": "keep"
+    },
+    {
+      "term": "OSPF",
+      "aliases": [],
+      "type": "term",
+      "source": "manual:supplement",
+      "tier": "A",
+      "definition": "",
+      "zh": "OSPF",
+      "policy": "keep"
+    },
+    {
+      "term": "OpenFlow",
+      "aliases": [],
+      "type": "term",
+      "source": "manual:supplement",
+      "tier": "A",
+      "definition": "",
+      "zh": "OpenFlow",
+      "policy": "keep"
+    },
+    {
+      "term": "Pod",
+      "aliases": [],
+      "type": "term",
+      "source": "manual:supplement",
+      "tier": "A",
+      "definition": "",
+      "zh": "Pod",
+      "policy": "keep"
+    },
+    {
+      "term": "RDMA",
+      "aliases": [],
+      "type": "term",
+      "source": "manual:supplement",
+      "tier": "A",
+      "definition": "",
+      "zh": "RDMA",
+      "policy": "keep"
+    },
+    {
+      "term": "SDN",
+      "aliases": [],
+      "type": "term",
+      "source": "manual:supplement",
+      "tier": "A",
+      "definition": "",
+      "zh": "SDN",
+      "policy": "keep"
+    },
+    {
+      "term": "UDP",
+      "aliases": [],
+      "type": "term",
+      "source": "manual:supplement",
+      "tier": "A",
+      "definition": "",
+      "zh": "UDP",
+      "policy": "keep"
     }
   ]
 }

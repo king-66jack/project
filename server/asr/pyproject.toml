@@ -12,9 +12,9 @@ dependencies = [
     "librosa>=1.0.0",
     "silero-vad>=6.2.3",
     "soundfile>=0.14.0",
-    "torch",
-    "torchaudio",
-    "torchvision",
+    "torch==2.6.0",
+    "torchaudio==2.6.0",
+    "torchvision==0.21.0",
     "transformers>=5.13",
 ]
 
@@ -24,11 +24,6 @@ asr = "asr:main"
 [build-system]
 requires = ["uv_build>=0.12.16,<0.13.0"]
 build-backend = "uv_build"
-
-[tool.uv.sources]
-torch = { path = "E:/work/torch_wheel_file/torch-2.6.0+cu124-cp312-cp312-win_amd64.whl" }
-torchaudio = { path = "E:/work/torch_wheel_file/torchaudio-2.6.0+cu124-cp312-cp312-win_amd64.whl" }
-torchvision = { path = "E:/work/torch_wheel_file/torchvision-0.21.0+cu124-cp312-cp312-win_amd64.whl" }
 
 [tool.uv]
 package = false

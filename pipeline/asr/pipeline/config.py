@@ -9,27 +9,17 @@ from pathlib import Path
 
 import yaml
 
-# D:\you-can-do-it\asr —— 代码与文档（与 inference.py 的 SCRIPT_DIR 同一语义）
-# 注意本文件位于 asr/pipeline/ 下，需向上一级才是 SCRIPT_DIR
+# 数据根目录：本文件位于 <project>/pipeline/asr/pipeline/config.py，
+# 因此 SCRIPT_DIR=<project>/pipeline/asr，PROJECT_ROOT=<project>。
 SCRIPT_DIR = Path(__file__).resolve().parents[1]
-# D:\you-can-do-it —— 数据根目录（config 现位于 pipeline/asr/pipeline/，需多退一级）
 PROJECT_ROOT = SCRIPT_DIR.parent.parent
 
-# D:\you-can-do-it\resource —— 现有数据目录（与 inference.py 一致）
 RESOURCE_DIR = PROJECT_ROOT / "resource"
-# D:\you-can-do-it\resource\alignment —— 事实层（只读，Stage 3 产物）
 ALIGNMENT_DIR = RESOURCE_DIR / "alignment"
-# D:\you-can-do-it\resource\subtitle —— 字幕输出目录（旧 SRT 与预览共用）
 SUBTITLE_DIR = RESOURCE_DIR / "subtitle"
-# D:\you-can-do-it\resource\transcript —— 转写纯文本 full.txt（与 inference.py 的
-# TRANSCRIPT_DIR 同一语义；inference.py 自带常量，此处供 glossary_engine.mine 消费）
 TRANSCRIPT_DIR = RESOURCE_DIR / "transcript"
-# D:\you-can-do-it\refine —— 新：文本精修数据
 REFINE_DIR = PROJECT_ROOT / "refine"
-# D:\you-can-do-it\glossary —— 新：术语表数据
 GLOSSARY_DIR = PROJECT_ROOT / "glossary"
-
-# 基线配置文件（与 config.py 同级）
 CONFIG_PATH = SCRIPT_DIR / "config.yaml"
 
 

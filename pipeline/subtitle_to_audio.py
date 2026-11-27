@@ -26,8 +26,8 @@ logging.getLogger("requests").setLevel(logging.WARNING)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-COSYVOICE_DIR = os.path.join(ROOT, "tts", "CosyVoice")
-ODETTE_VOICE_DIR = os.path.join(ROOT, "tts", "voice_odette")
+COSYVOICE_DIR = os.path.join(ROOT, "server", "tts", "CosyVoice")
+ODETTE_VOICE_DIR = os.path.join(ROOT, "server", "tts", "voice_odette")
 sys.path.insert(0, COSYVOICE_DIR)
 sys.path.insert(0, os.path.join(COSYVOICE_DIR, "third_party", "Matcha-TTS"))
 

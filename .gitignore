@@ -6,13 +6,20 @@ dist/
 wheels/
 *.egg-info
 
+# 本地编辑器配置
+.vscode/
+.idea/
+
 # Virtual environments
 .venv
 
 # 本地模型
 /models/
 
-#忽略resource
+# 运行数据与用户上传
+/workspace/
+
+# 忽略 resource
 /resource/
 
 # 生成数据不入仓（ARCHITECTURE §3 数据版本控制策略）

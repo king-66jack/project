@@ -4,557 +4,575 @@
 #                 留空 = 未审（默认采纳提案）
 # policy: keep = 字幕保留英文（缩写/品牌名）；translate = 字幕用中文译名
 # 缩写类术语已机械预填 keep/zh=term，无需审核；标 n 可改为人工翻译
-term	tier	policy_proposed	zh_proposed	decision
-ACK	A	keep	ACK	y
-ARP	A	keep	ARP	y
-Autonomous System	A	translate	自治系统	y
-AXE	A	keep	AXE	y
-Bad things that can happen to packets	A	translate	数据包可能遭遇的问题	y
-Bandwidth-Delay Product	A	translate	带宽-延迟积	y
-Bellman Ford Equation	A	translate	贝尔曼-福特方程	y
-Best Effort	A	translate	尽力而为	y
-Border Router	A	translate	边界路由器	y
-Checksum	A	translate	校验和	y
-CIDR	A	keep	CIDR	y
-Circuit Switching	A	translate	电路交换	y
-Classful Addressing	A	translate	分类地址分配	y
-Control Plane	A	translate	控制平面	y
-Convergence	A	translate	收敛	y
-Core/Backbone Router	A	translate	核心/骨干路由器	y
-Cost Table	A	translate	成本表	y
-Count-to-Infinity Problem	A	translate	无穷计数问题	y
-Cumulative ACK	A	translate	累积确认	y
-Data Plane	A	translate	数据平面	y
-Datacenters	A	translate	数据中心	y
-David Clark	A	keep	David Clark	y
-Dead End	A	translate	死胡同	y
-Destination-Based Routing	A	translate	基于目的地的路由	y
-DHCP	A	keep	DHCP	y
-Distance Vector Routing	A	translate	距离向量路由	y
-DNS	A	keep	DNS	y
-Dotted-quad notation	A	translate	点分四段表示法	y
-Duplicate ACKs	A	translate	重复确认	y
-Edge Router	A	translate	边缘路由器	y
-End to End Principle	A	translate	端到端原则	y
-Enterprises	A	translate	企业	y
-Fate Sharing	A	translate	命运共享	y
-First-hop router	A	translate	第一跳路由器	y
-Flooding	A	translate	泛洪	y
-Flow	A	translate	流量	y
-Forwarding	A	translate	转发	y
-Forwarding Entry	A	translate	转发条目	y
-Forwarding Table	A	translate	转发表	y
-Fragmentation	A	translate	分片	y
-Full-information ACK	A	translate	全信息确认	y
-Hard State	A	translate	硬状态	y
-Host bits	A	translate	主机位	y
-Host/End System	A	translate	主机/终端系统	y
-Individual ACK	A	translate	单个确认	y
-Internet	A	translate	互联网	y
-IP Address	A	translate	IP地址	y
-IPv4	A	keep	IPv4	y
-ISP	A	keep	ISP	y
-LAN	A	keep	LAN	y
-Layering	A	translate	分层	y
-Layers	A	translate	层	y
-Learning Switches	A	translate	学习交换机	y
-Linecard	A	translate	线路卡	y
-Link	A	translate	链路	y
-Link-State Routing	A	translate	链路状态路由	y
-Loop	A	translate	环路	y
-LPM	A	keep	LPM	y
-MAC Address	A	translate	MAC地址	y
-MTU	A	keep	MTU	y
-Modularity	A	translate	模块化	y
-Multihoming	A	translate	多宿主	y
-NACK	A	keep	NACK	y
-Network	A	translate	网络	y
-Network Address	A	translate	网络地址	y
-Network bits	A	translate	网络位	y
-Network mask	A	translate	网络掩码	y
-Network Name	A	translate	网络名称	y
-Network Stack	A	translate	网络栈	y
-Packet	A	translate	数据包	y
-Packet Switching	A	translate	分组交换	y
-Path Vector Routing	A	translate	路径向量路由	y
-Payload	A	translate	有效载荷	y
-Peer Table	A	translate	对等表	y
-Poison Reverse	A	translate	毒性逆转	y
-Port (Logical)	A	translate	逻辑端口	y
-Port (Router)	A	translate	路由器端口	y
-Prefix Aggregation	A	translate	前缀聚合	y
-Prefix Tree	A	translate	前缀树	y
-Reliability	A	translate	可靠性	y
-Reliable Delivery	A	translate	可靠交付	y
-Reliable Transport	A	translate	可靠传输	y
-Resource Accountability	A	translate	资源问责	y
-Robustness	A	translate	健壮性	y
-Route Aggregation	A	translate	路由聚合	y
-Route Poisoning	A	translate	路由毒化	y
-Routing	A	translate	路由	y
-Routing Table	A	translate	路由表	y
-Slash notation	A	translate	斜线表示法	y
-Sliding window	A	translate	滑动窗口	y
-Socket	A	translate	套接字	y
-Soft State	A	translate	软状态	y
-Spanning Tree Protocol	A	translate	生成树协议	y
-Split Horizon	A	translate	水平分割	y
-Statistical Multiplexing	A	translate	统计复用	y
-Subnet	A	translate	子网	y
-TTL	A	keep	TTL	y
-Valid Routing State	A	translate	有效路由状态	y
-WAN	A	keep	WAN	y
-Design Paradigms	B	translate	设计范式	y
-Narrow Waist	B	translate	窄腰	y
-Demultiplexing	B	translate	解复用	y
-End-to-End Principle	B	translate	端到端原则	y
-Why Do We Need Headers?	B	translate	为什么需要首部?	y
-Headers are Standardized	B	translate	首部是标准化的	y
-What Should a Header Contain?	B	translate	首部应包含什么?	y
-Multiple Headers	B	translate	多个首部	y
-Addressing and Naming	B	translate	寻址与命名	y
-Layers at Hosts and Routers	B	translate	主机和路由器的层次	y
-Multiple Headers at Hosts and Routers: Analogy	B	translate	主机和路由器的多个首部：类比	y
-Multiple Headers at Hosts and Routers	B	translate	主机和路由器的多个首部	y
-What is the Internet?	B	translate	什么是互联网?	y
-Why is the Internet Interesting?	B	translate	为什么互联网有趣?	y
-The Internet is Federated	B	translate	互联网是联邦化的	y
-The Internet is Scalable	B	translate	互联网是可扩展的	y
-Protocols	B	translate	协议	y
-Layer 1: Physical Layer	B	translate	第一层：物理层	y
-Layer 2: Link Layer	B	translate	第二层：链路层	y
-Layer 3: Internet Layer	B	translate	第三层：互联网层	y
-Network of Networks	B	translate	网络的网络	y
-Layers of Abstraction	B	translate	抽象层	y
-Layer 3: Best-Effort Service Model	B	translate	第三层：尽力而为服务模型	y
-Layer 3: Packets Abstraction	B	translate	第三层：数据包抽象	y
-Layer 4: Transport	B	translate	第四层：传输	y
-Layer 7: Application	B	translate	第七层：应用	y
-packets	B	translate	数据包	y
-end hosts	B	translate	端主机	y
-Properties of Links	B	translate	链路属性	y
-Timing Diagram	B	translate	时序图	y
-Packet Delay	B	translate	数据包延迟	y
-Bandwidth and Propagation Delay Tradeoffs	B	translate	带宽与传播延迟的权衡	y
-Pipe Diagram	B	translate	管道图	y
-Overloaded Links	B	translate	过载链路	y
-Sharing Resources: Statistical Multiplexing	B	translate	资源共享：统计复用	y
-Sharing Resources: Circuit Switching vs. Packet Switching	B	translate	资源共享：电路交换 vs. 分组交换	y
-Circuit Switching vs. Packet Switching Trade-offs	B	translate	电路交换与分组交换的权衡	y
-Circuit Switching vs. Packet Switching In Practice	B	translate	实践中的电路交换与分组交换	y
-Scaling Routing	B	translate	路由可扩展性	y
-IP Addressing	B	translate	IP 编址	y
-Hierarchical Addressing	B	translate	分层编址	y
-Default Routes	B	translate	默认路由	y
-Assigning Hierarchical IP Addresses: Early Internet	B	translate	分配分层 IP 地址：早期互联网	y
-Assigning Hierarchical IP Addresses: Classful Addressing	B	translate	分配分层 IP 地址：分类地址分配	y
-Assigning Hierarchical IP Addresses: CIDR	B	translate	分配分层 IP 地址：CIDR	y
-Multi-Layered Hierarchical Assignment	B	translate	多层分层地址分配	y
-Writing IP Addresses	B	translate	IP 地址表示法	y
-Aggregating Routes with CIDR	B	translate	使用 CIDR 聚合路由	y
-Multi-Homing	B	translate	多宿主	y
-Brief History of IPv6	B	translate	IPv6简史	y
-IPv6 Address Notation	B	translate	IPv6地址表示法	y
-default route	B	translate	默认路由	y
-Inter-Domain Routing	B	translate	域间路由	y
-Defining Autonomous Systems	B	translate	定义自治系统	y
-Brief History of Autonomous Systems	B	translate	自治系统简史	y
-Types of ASes	B	translate	自治系统的类型	y
-Inter-Domain Topology Is Defined by Business Relationships	B	translate	域间拓扑由商业关系定义	y
-AS Graph with Business Relationships	B	translate	带商业关系的自治系统图	y
-AS Graphs are Acyclic	B	translate	自治系统图是无环的	y
-Provider Hierarchy and Tier 1 ASes	B	translate	提供商层级与一级自治系统	y
-Policy-Based Routing	B	translate	基于策略的路由	y
-Gao-Rexford Rules for Routing Policies	B	translate	Gao-Rexford 路由策略规则	y
-Examples of Gao-Rexford Rules	B	translate	Gao-Rexford 规则示例	y
-Routes are Valley-Free	B	translate	路由是谷自由的	y
-ASes Want Autonomy and Privacy	B	translate	AS 希望自治与隐私	y
-Gao-Rexford rules	B	translate	Gao-Rexford 规则	y
-IANA	B	keep	IANA	y
-Border and Interior Routers	B	translate	边界与内部路由器	y
-External and Internal BGP Sessions	B	translate	外部与内部BGP会话	y
-Multiple Links Between ASes: Hot Potato Routing	B	translate	多个AS间链路：热土豆路由	y
-Multiple Links Between Routers: MED	B	translate	多个路由器间链路：MED	y
-Import Policy Priority	B	translate	导入策略优先级	y
-BGP Message Types and Route Attributes	B	translate	BGP消息类型与路由属性	y
-Issues with BGP	B	translate	BGP问题	y
-MED	B	keep	MED	y
-Brief History of BGP	B	translate	BGP简史	y
-BGP is based on Distance-Vector	B	translate	BGP基于距离向量	y
-Policy-Based Importing and Exporting	B	translate	基于策略的导入与导出	y
-Implementing Gao-Rexford Rules	B	translate	实施 Gao-Rexford 规则	y
-Modification: BGP Aggregates Destinations	B	translate	修改：BGP聚合目的地	y
-Modification: Path-Vector Protocol	B	translate	修改：路径向量协议	y
-Stub ASes Use Default Routes	B	translate	桩 AS 使用默认路由	y
-BGP	B	keep	BGP	y
-Algorithm Sketch	B	translate	算法概要	y
-Direction of Announcements and Messages	B	translate	公告与消息的方向	y
-Rule 1: Bellman-Ford Updates	B	translate	规则1：贝尔曼-福特更新	y
-Rule 1: Distributed Bellman-Ford Algorithm	B	translate	规则1：分布式贝尔曼-福特算法	y
-Bellman-Ford Demo	B	translate	贝尔曼-福特演示	y
-Rule 2: Updates From Next-Hop	B	translate	规则2：从下一跳获取更新	y
-Rule 3: Resending	B	translate	规则3：重传	y
-Rule 4: Expiring	B	translate	规则4：过期	y
-Rule 5: Poisoning Expired Routes	B	translate	规则5：毒化过期路由	y
-Rule 6A: Split Horizon	B	translate	规则6A：水平分割	y
-Rule 6B: Poison Reverse	B	translate	规则6B：毒性逆转	y
-Rule 7: Count to Infinity	B	translate	规则7：无穷计数	y
-Eventful Updates	B	translate	事件驱动更新	y
-time to live (TTL)	B	translate	生存时间（TTL）	y
-RIP	B	keep	RIP	y
-R2	B	keep	R2	y
-What is Routing?	B	translate	路由是什么？	y
-Inter-Domain and Intra-Domain Routing	B	translate	域间路由与域内路由	y
-IP Header Design Goals	B	translate	IP首部设计目标	y
-IP Header Fields	B	translate	IP首部字段	y
-IP Error Handling	B	translate	IP错误处理	y
-IPv6 Header Changes	B	translate	IPv6首部变化	y
-IP Header Security	B	translate	IP首部安全	y
-DSCP	B	keep	DSCP	y
-ECN	B	keep	ECN	y
-Introduction to Link-State Protocols	B	translate	链路状态协议简介	y
-Link-State Overview	B	translate	链路状态概览	y
-Computing Paths	B	translate	路径计算	y
-Learning About Graph Topology	B	translate	学习网络拓扑结构	y
-Avoiding Infinite Flooding	B	translate	避免无限泛洪	y
-Link-State vs. Distance-Vector	B	translate	链路状态 vs. 距离向量	y
-Modeling the Network as a Graph	B	translate	将网络建模为图	y
-Full Mesh Network Topology	B	translate	全网状网络拓扑	y
-Single-Link Network Topology	B	translate	单链路网络拓扑	y
-Routers and Hosts	B	translate	路由器和主机	y
-Network Topologies with Routers	B	translate	带路由器的网络拓扑	y
-End Hosts in Routing	B	translate	路由中的终端主机	y
-Addressing	B	translate	寻址	y
-Network Topologies Change	B	translate	网络拓扑变化	y
-Routing Protocols are Distributed	B	translate	路由协议是分布式的	y
-Links are Best-Effort	B	translate	链路是尽力而为的	y
-What Do Routers Do?	B	translate	路由器做什么？	y
-Where Are Routers?	B	translate	路由器在哪里？	y
-Router Sizes and Capacities	B	translate	路由器尺寸与容量	y
-Data, Control, Management Planes	B	translate	数据平面、控制平面、管理平面	y
-What's Inside a Router?	B	translate	路由器内部是什么？	y
-Types of Packets	B	translate	数据包类型	y
-Scaling Routers	B	translate	路由器的扩展	y
-Linecard Functionality	B	translate	线路卡功能	y
-Packet Queuing	B	translate	分组排队	y
-Efficient Forwarding Table Lookup	B	translate	高效转发表查找	y
-Efficient Lookup with Tries	B	translate	基于Trie的高效查找	y
-Bad Routing Strategies	B	translate	不良路由策略	y
-Forwarding Tables	B	translate	转发表	y
-Destination-Based Forwarding	B	translate	基于目的地的转发	y
-Routing vs. Forwarding	B	translate	路由与转发	y
-Routing State Validity is Global	B	translate	路由状态有效性是全局的	y
-Routing State Validity Definition	B	translate	路由状态有效性的定义	y
-Directed Delivery Trees	B	translate	定向交付树	y
-Verifying Routing State Validity	B	translate	验证路由状态有效性	y
-Least-Cost Routing	B	translate	最小代价路由	y
-Static Routing	B	translate	静态路由	y
-Host-Based Algorithm Sketch	B	translate	基于主机的算法草图	y
-Detecting Congestion	B	translate	拥塞检测	y
-Discovering Initial Rate	B	translate	初始速率发现	y
-Adjustments: Reacting to Congestion	B	translate	调整：应对拥塞	y
-Adjustments: Model	B	translate	调整：模型	y
-Adjustments: AIAD Dynamics	B	translate	调整：AIAD动态	y
-Adjustments: MIMD Dynamics	B	translate	调整：MIMD动态	y
-Adjustments: MIAD Dynamics	B	translate	调整：MIAD动态	y
-Adjustments: AIMD Dynamics	B	translate	调整：AIMD动态	y
-Recap: TCP Windows	B	translate	回顾：TCP窗口	y
-Windows and Rates	B	translate	窗口与速率	y
-Event-Driven Updates	B	translate	事件驱动更新	y
-Event-Driven Slow Start	B	translate	事件驱动慢启动	y
-Implementing Additive Increasing	B	translate	实现加法增长	y
-Implementing Multiplicative Decrease	B	translate	实现乘法减少	y
-TCP Sawtooth	B	translate	TCP锯齿	y
-Fast Recovery: Running Example	B	translate	快速恢复：运行示例	y
-Fast Recovery: The Problem	B	translate	快速恢复：问题	y
-Fast Recovery: The Idea	B	translate	快速恢复：思路	y
-Fast Recovery: The Solution	B	translate	快速恢复：解决方案	y
-Fast Recovery: Implementation	B	translate	快速恢复：实现	y
-TCP State Machine	B	translate	TCP状态机	y
-TCP Congestion Control Variants	B	translate	TCP拥塞控制变体	y
-MSS	B	keep	MSS	y
-BSD	B	keep	BSD	y
-Confusing Corruption and Congestion	B	translate	混淆损坏与拥塞	y
-Short Connections	B	translate	短连接	y
-TCP Fills Up Queues	B	translate	TCP填满队列	y
-Cheating	B	translate	作弊	y
-Congestion Control and Reliability are Intertwined	B	translate	拥塞控制与可靠性相互交织	y
-Congestion is Harmful	B	translate	拥塞是有害的	y
-Brief History of Congestion	B	translate	拥塞的简史	y
-Why is Congestion Control Hard?	B	translate	为什么拥塞控制很难？	y
-Goals for a Good Congestion Control Algorithm	B	translate	良好拥塞控制算法的目标	y
-Design Space of Solutions	B	translate	解决方案的设计空间	y
-Reliability Abstraction and Goals	B	translate	可靠性抽象与目标	y
-Transport Layer Goals	B	translate	传输层目标	y
-Demultiplexing with Ports	B	translate	基于端口的解复用	y
-Bytestream Abstraction	B	translate	字节流抽象	y
-UDP and Datagrams	B	translate	UDP 与数据报	y
-Other Reliability Designs	B	translate	其他可靠性设计	y
-Congestion Control with Routers	B	translate	路由器辅助的拥塞控制	y
-Enforcing Fair Queuing	B	translate	实施公平队列	y
-Fair Queuing in Practice	B	translate	实际中的公平队列	y
-Router-Assisted Congestion Control	B	translate	路由器辅助的拥塞控制	y
-Reliably Delivering a Single Packet	B	translate	可靠地交付单个数据包	y
-Reliably Delivering Multiple Packets	B	translate	可靠地交付多个数据包	y
-Window-Based Algorithms	B	translate	基于窗口的算法	y
-Window Size: Filling the Pipe	B	translate	窗口大小：填满管道	y
-Window Size: Flow Control	B	translate	窗口大小：流量控制	y
-Window Size: Congestion Control	B	translate	窗口大小：拥塞控制	y
-Smarter Acknowledgments	B	translate	更智能的确认	y
-Detecting Loss Early	B	translate	早期检测丢失	y
-sequence number	B	translate	序列号	y
-TCP Segments	B	translate	TCP 数据段	y
-Sequence Numbers	B	translate	序列号	y
-TCP State	B	translate	TCP 状态	y
-TCP is Full Duplex	B	translate	TCP 是全双工	y
-TCP Handshake	B	translate	TCP 三次握手	y
-Ending Connections	B	translate	结束连接	y
-Piggybacking	B	translate	捎带	y
-Detecting Loss and Re-Sending Data	B	translate	检测丢失并重传数据	y
-TCP Header	B	translate	TCP 首部	y
-Modeling Assumptions	B	translate	建模假设	y
-Throughput in Terms of Window Size	B	translate	基于窗口大小的吞吐量	y
-Throughput in Terms of Loss Rate	B	translate	基于丢包率的吞吐量	y
-Implications of Equation	B	translate	方程的含义	y
-Rate-Based Congestion Control	B	translate	基于速率的拥塞控制	y
-What is DNS For?	B	translate	DNS 是做什么的？	y
-Brief History of DNS	B	translate	DNS 简史	y
-DNS Design Goals	B	translate	DNS 设计目标	y
-Name servers	B	translate	名称服务器	y
-Name server hierarchy	B	translate	名称服务器层级	y
-DNS Lookup (Conceptual)	B	translate	DNS 查询（概念性）	y
-Stub Resolvers and Recursive Resolvers	B	translate	Stub 解析器与递归解析器	y
-Redundancy	B	translate	冗余	y
-DNS APIs	B	translate	DNS 接口	y
-DNS uses UDP, Not TCP	B	translate	DNS 使用 UDP，而非 TCP	y
-DNS Message Format	B	translate	DNS消息格式	y
-DNS Lookup (Implementation)	B	translate	DNS查找（实现）	y
-DNS Authority Hierarchy	B	translate	DNS权威层级	y
-DNS Zones in Practice	B	translate	DNS区域在实际中的应用	y
-Root Server Availability with Anycast	B	translate	根服务器可用性与任意播	y
-DNS for Email	B	translate	DNS用于邮件	y
-DNS for Load Balancing	B	translate	DNS用于负载均衡	y
-Brief History of HTTP	B	translate	HTTP简史	y
-HTTP Basics	B	translate	HTTP基础	y
-HTTP Requests	B	translate	HTTP请求	y
-HTTP Responses	B	translate	HTTP响应	y
-HTTP Headers	B	translate	HTTP首部	y
-HTTP Examples	B	translate	HTTP示例	y
-Speeding Up HTTP with Pipelining	B	translate	通过流水线加速HTTP	y
-Speeding Up HTTP with Caching: Types	B	translate	通过缓存加速HTTP：类型	y
-Speeding Up HTTP with Caching: Benefits and Drawbacks	B	translate	通过缓存加速 HTTP：利弊分析	y
-Speeding Up HTTP with Caching: Implementation	B	translate	通过缓存加速 HTTP：实现	y
-Content Delivery Networks (CDNs)	B	translate	内容分发网络（CDNs）	y
-CDN Deployment	B	translate	CDN 部署	y
-Directing Clients to Caches	B	translate	引导客户端至缓存	y
-Newer HTTP Versions	B	translate	新版本 HTTP	y
-Connecting Layers 2 and 3	B	translate	连接第二层与第三层	y
-ARP: Address Resolution Protocol	B	translate	ARP：地址解析协议	y
-Connecting ARP and Forwarding Tables	B	translate	连接 ARP 表与转发表	y
-Neighbor Discovery in IPv6	B	translate	IPv6 邻居发现	y
-Joining Networks	B	translate	加入网络	y
-DHCP: Dynamic Host Configuration Protocol	B	translate	DHCP：动态主机配置协议	y
-DHCP Servers	B	translate	DHCP 服务器	y
-DHCP Implementation	B	translate	DHCP 实现	y
-Autoconfiguration in IPv6	B	translate	IPv6 自动配置	y
-SLAAC	B	keep	SLAAC	y
-Motivation	B	translate	动机	y
-Step 1: DHCP	B	translate	步骤1：DHCP	y
-Step 2: Find Router at Layer 2	B	translate	Step 2: 查找二层路由器	y
-Step 3: DNS Lookup	B	translate	Step 3: DNS 查询	y
-Step 4: Connect to Website	B	translate	Step 4: 连接到网站	y
-Sockets	B	translate	套接字	y
-Layers in the OS	B	translate	操作系统中的层次	y
-Viewing Packets	B	translate	查看数据包	y
-Revisiting Layering	B	translate	重新审视分层	y
-NIC	B	keep	NIC	y
-Local Networks	B	translate	局域网	y
-Connecting Local Hosts	B	translate	连接本地主机	y
-Communicating over Shared Media: Coordinated Approaches	B	translate	在共享介质上通信：协调式方法	y
-Communicating over Shared Media: Random Access Approaches	B	translate	在共享介质上通信：随机访问方法	y
-Brief History of Layer 2: ALOHANet	B	translate	第二层简史：ALOHANet	y
-LAN Communication: MAC Addresses	B	translate	局域网通信：MAC 地址	y
-LAN Communication Types, Ethernet Packet Structure	B	translate	局域网通信类型，以太网帧结构	y
-Ethernet Packet Structure	B	translate	以太网帧结构	y
-Layer 2 Networks with Ethernet	B	translate	以太网局域网	y
-CSMA	B	keep	CSMA	y
-Layer 2 Network Topology	B	translate	第二层网络拓扑	y
-Forwarding with Flooding	B	translate	泛洪转发	y
-STP Motivation: Loops	B	translate	STP动因：环路	y
-STP: Electing a Root	B	translate	STP：选举根桥	y
-STP: Port States	B	translate	STP：端口状态	y
-STP: Disabling Links	B	translate	STP：禁用链路	y
-STP: Designated Ports	B	translate	STP：指定端口	y
-STP: BPDU Exchanges	B	translate	STP：BPDU交换	y
-STP: BPDU Exchanges Example	B	translate	STP：BPDU交换示例	y
-STP	B	keep	STP	y
-R1	B	keep	R1	y
-Motivation: IPv4 Address Exhaustion	B	translate	动因：IPv4地址耗尽	y
-NAT: Conceptual	B	translate	NAT：概念性	y
-Rewriting Client Port Numbers	B	translate	重写客户端端口号	y
-NAT: Implementation	B	translate	NAT：实现	y
-Where is NAT Used?	B	translate	NAT 用于何处？	y
-Inbound Connections	B	translate	入站连接	y
-Security Implications of NAT	B	translate	NAT 的安全影响	y
-PAT	B	keep	PAT	y
-CGNAT	B	keep	CGNAT	y
-Secure Bytestreams	B	translate	安全字节流	y
-TLS Handshake	B	translate	TLS 握手	y
-TLS	B	keep	TLS	y
-Why are Datacenters Different?	B	translate	为什么数据中心不同？	y
-Topology-Aware Addressing	B	translate	拓扑感知寻址	y
-DCTCP: Feedback from Routers	B	translate	DCTCP：路由器反馈	y
-pFabric: Packet Priorities	B	translate	pFabric：数据包优先级	y
-Equal Cost Multi-Path (ECMP) Routing	B	translate	等价多路径（ECMP）路由	y
-Multi-Path Distance-Vector Protocols	B	translate	多路径距离向量协议	y
-Multi-Path Link-State Protocols	B	translate	多路径链路状态协议	y
-ECMP	B	keep	ECMP	y
-What is Host Networking?	B	translate	主机网络是什么？	y
-Optimization: Shared Memory in User Space	B	translate	优化：用户空间共享内存	y
-Optimization: Offloading to NIC	B	translate	优化：卸载至网卡	y
-Brief History of Offloading: Epoch 0	B	translate	卸载历史：纪元0	y
-Brief History of Offloading: Epoch 1	B	translate	卸载历史：纪元1	y
-Brief History of Offloading: Epoch 2	B	translate	卸载历史：纪元2	y
-Brief History of Offloading: Epoch 3	B	translate	卸载历史：纪元3	y
-RDMA: Remote Direct Memory Access	B	keep	RDMA	y
-RDMA Example	B	translate	RDMA 示例	y
-RDMA Pros, Cons, Applications	B	translate	RDMA 优势、劣势、应用	y
-Implementing RDMA	B	translate	实现 RDMA	y
-CQE	B	keep	CQE	y
-Why Software-Defined Networking?	B	translate	为何采用软件定义网络？	y
-Brief History of Software-Defined Networking	B	translate	软件定义网络历史	y
-Routers are Vertically Integrated and Standardized	B	translate	路由器是垂直集成且标准化的	y
-Innovating Routers	B	translate	创新路由器	y
-Radical Idea: Disaggregating Routers	B	translate	激进想法：解耦路由器	y
-OpenFlow API Format	B	translate	OpenFlow API 格式	y
-Benefits of a Flexible Control Plane	B	translate	灵活控制平面的优势	y
-Traffic Engineering	B	translate	流量工程	y
-Centralized Traffic Engineering and Globally Optimal Decisions	B	translate	集中式流量工程与全局最优决策	y
-SDN in Datacenter Overlay	B	translate	SDN 在数据中心覆盖层	y
-Benefits of SDN in Datacenter Overlay	B	translate	SDN 在数据中心覆盖层的优势	y
-SDN in Datacenter Underlay	B	translate	SDN 在数据中心底层	y
-SDN in Wide Area Networks	B	translate	SDN 在广域网	y
-Drawbacks of Centralized Control	B	translate	集中控制的缺点	y
-SDN in the Management and Data Plane	B	translate	SDN 在管理平面和数据平面	y
-ONF	B	keep	ONF	y
-What is a Datacenter?	B	translate	什么是数据中心？	y
-Why is the Datacenter Different?	B	translate	为什么数据中心不同？	y
-Datacenter Traffic Patterns	B	translate	数据中心流量模式	y
-Racks	B	translate	机架	y
-Bisection Bandwidth	A	translate	二分带宽	y
-Datacenter Topology	B	translate	数据中心拓扑	y
-Clos Networks	B	translate	Clos 网络	y
-Fat-Tree Clos Topology	B	translate	Fat-Tree Clos 结构	y
-Real-World Topologies	B	translate	实际网络拓扑	y
-Physical Datacenter Limitations	B	translate	物理数据中心限制	y
-Virtualization	B	translate	虚拟化	y
-Virtual Switches	B	translate	虚拟交换机	y
-Underlay and Overlay Network	B	translate	底层网络与覆盖网络	y
-Encapsulation	B	translate	封装	y
-Forwarding Tables with Encapsulation	B	translate	带封装的转发表	y
-Multi-Tenancy and Private Networks	B	translate	多租户与私有网络	y
-Encapsulation For Multi-Tenancy	B	translate	多租户的封装	y
-Stacking Encapsulations	B	translate	封装堆叠	y
-underlay network	B	translate	底层网络	y
-overlay network	B	translate	覆盖网络	y
-AWS	B	keep	AWS	y
-GCP	B	keep	GCP	y
-CBT Definition	B	translate	CBT 定义	y
-Building CBTs	B	translate	构建 CBT	y
-Using CBTs	B	translate	使用 CBT	y
-Benefit: Better Scaling	B	translate	优势：更好的扩展性	y
-Efficiency Analysis	B	translate	效率分析	y
-Other CBT Pros and Cons	B	translate	其他 CBT 的优缺点	y
-CBT	B	keep	CBT	y
-Motivation: Implementing AllReduce	B	translate	动机：实现 AllReduce	y
-Approach 1: Full Mesh	B	translate	方法一：全网状	y
-Approach 2: Reduce at One Node	B	translate	方法二：在单节点归约	y
-Approach 3: Tree-Based	B	translate	方法三：基于树的	y
-Approach 4: Ring-Based (Naive)	B	translate	方法四：基于环的（朴素）	y
-Approach 5: Ring-Based (Optimized)	B	translate	方法五：基于环的（优化）	y
-Overlay and Underlay Topologies	B	translate	覆盖与底层拓扑	y
-Motivation: AI Training	B	translate	动机：AI 训练	y
-Distributed Training	B	translate	分布式训练	y
-Distributed Training Infrastructure	B	translate	分布式训练基础设施	y
-Collective Communication: Definition	B	translate	集体通信：定义	y
-Duals	B	translate	对偶	y
-Compositing Operations	B	translate	组合操作	y
-Naive Algorithm: Flooding	B	translate	朴素算法：泛洪	y
-Reverse Path Broadcasting (RPB)	B	translate	反向路径广播（RPB）	y
-RPM: Learning Your Parent and Children	B	translate	RPM: 学习你的父节点和子节点	y
-Reverse Path Multicasting (RPM): Pruning	B	translate	反向路径组播（RPM）：剪枝	y
-Summary of DVMRP Rules	B	translate	DVMRP规则总结	y
-DVMRP Pros and Cons	B	translate	DVMRP优缺点	y
-RPB	B	keep	RPB	y
-RPM	B	keep	RPM	y
-Motivation: Multicast	B	translate	动机：组播	y
-Multicast Definitions	B	translate	组播定义	y
-IP vs. Overlay Multicast	B	translate	IP组播 vs. 覆盖组播	y
-Charging	B	translate	计费	y
-Congestion Control	B	translate	拥塞控制	y
-Security	B	translate	安全	y
-IP Multicast in Practice	B	translate	IP 组播在实践中的应用	y
-Brief History of IP Multicast	B	translate	IP 组播简史	y
-IP Multicast Service Model	B	translate	IP 组播服务模型	y
-Implementing Multicast	B	translate	组播实现	y
-IGMP: Directly-Connected Hosts	B	translate	IGMP：直接连接的主机	y
-Brief History of Overlay Multicast	B	translate	覆盖组播简史	y
-Overlay Multicast: Definition	B	translate	覆盖组播：定义	y
-Implementing Overlay Networks	B	translate	实现覆盖网络	y
-Benefits of Overlay Multicast	B	translate	覆盖组播的优势	y
-Overlay Multicast Performance	B	translate	覆盖组播性能	y
-Drawbacks of Overlay Multicast	B	translate	覆盖组播的缺点	y
-Why Study Cellular?	B	translate	为何研究蜂窝网络？	y
-Brief History of Cellular Networks	B	translate	蜂窝网络简史	y
-Cellular Standards	B	translate	蜂窝标准	y
-Key Challenge: Mobility	B	translate	关键挑战：移动性	y
-Infrastructure Components: Radio Towers	B	translate	基础设施组件：无线电塔	y
-Infrastructure Components: Cellular Core	B	translate	基础设施组件：蜂窝核心网	y
-High-Level Steps of Cellular Operation	B	translate	蜂窝网络操作的高层步骤	y
-Step 0: Registration	B	translate	步骤0：注册	y
-Step 1: Discovery	B	translate	步骤1：发现	y
-Step 2: Attachment	B	translate	步骤2：附着	y
-Step 3: Data Exchange	B	translate	步骤3：数据交换	y
-Step 4: Handover	B	translate	步骤4：切换	y
-Roaming	B	translate	漫游	y
-Additional Operations	B	translate	其他操作	y
-Cellular Network Design Reflections	B	translate	蜂窝网络设计反思	y
-RAN	B	keep	RAN	y
-Introduction to Wireless Technologies	B	translate	无线技术简介	y
-Difference: Wireless is a Shared Medium	B	translate	差异：无线是共享介质	y
-Encoding Data over Wireless Link	B	translate	无线链路上的数据编码	y
-Noise and Interference	B	translate	噪声与干扰	y
-Difference: Attenuation	B	translate	差异：衰减	y
-Free Space Model	B	translate	自由空间模型	y
-Link Budget	B	translate	链路预算	y
-Difference: Environments Change	B	translate	差异：环境变化	y
-Approximating Path Loss	B	translate	路径损耗近似	y
-Difference: Detecting Collisions	B	translate	差异：碰撞检测	y
-Problems with CSMA	B	translate	CSMA 问题	y
-MACA for Collision Avoidance	B	translate	MACA 用于碰撞避免	y
-MACAW Feature: ACK (For Reliability)	B	translate	MACAW 特性：确认（用于可靠性）	y
-MACAW Feature: Better Backoff (For Fairness)	B	translate	MACAW 特性：更优退避（用于公平性）	y
-MACAW Feature: DS (For Exposed Terminals)	B	translate	MACAW 特性：DS（用于暴露终端）	y
-MACAW Feature: DS (For Synchronization)	B	translate	MACAW 特性：DS（用于同步）	y
-MACAW Feature: RRTS (For Synchronization)	B	translate	MACAW 特性：RRTS（用于同步）	y
-AM	B	keep	AM	y
-FM	B	keep	FM	y
-RTS	B	keep	RTS	y
-CTS	B	keep	CTS	y
-MILD	B	keep	MILD	y
-DS	B	keep	DS	y
-RRTS	B	keep	RRTS	y
-This page has been moved.	B	translate	该页面已移动。	y
-Facebook	A	keep	Facebook	y
-YouTube	A	keep	YouTube	y
-internal traffic	A	translate	内部流量	y
-BBR	A	keep	BBR	y
-FCT	A	keep	FCT	y
-MapReduce	A	keep	MapReduce	y
-TCP Reno	A	keep	TCP Reno	y
-TCP	A	keep	TCP	y
-DC-TCP	A	keep	DC-TCP	y
-DCTCP	A	keep	DCTCP	y
-pFabric	A	keep	pFabric	y
-north-south traffic	A	translate	南北向流量	y
-east-west traffic	A	translate	东西向流量	y
+# preserved_manual=y：既有 glossary 的 zh/policy 与提案不同，已保留人工值
+term	tier	policy_proposed	zh_proposed	decision	preserved_manual
+ACK	A	keep	ACK		
+ARP	A	keep	ARP		
+Autonomous System	A	translate	自治系统		
+AXE	A	keep	AXE		
+Bad things that can happen to packets	A	translate	数据包可能发生的不良情况		
+Bandwidth-Delay Product	A	translate	带宽-延迟积		
+Bellman Ford Equation	A	translate	贝尔曼-福特方程		
+Best Effort	A	translate	尽力而为		
+Border Router	A	translate	边界路由器		
+Checksum	A	translate	校验和		
+CIDR	A	keep	CIDR		
+Circuit Switching	A	translate	电路交换		
+Classful Addressing	A	translate	分类地址分配		
+Control Plane	A	translate	控制平面		
+Convergence	A	translate	收敛		
+Core/Backbone Router	A	translate	核心/骨干路由器		
+Cost Table	A	translate	成本表		
+Count-to-Infinity Problem	A	translate	计数到无穷问题		
+Cumulative ACK	A	translate	累积确认		
+Data Plane	A	translate	数据平面		
+Datacenters	A	translate	数据中心		
+David Clark	A	keep	David Clark		
+Dead End	A	translate	死胡同		
+Destination-Based Routing	A	translate	目的驱动路由		
+DHCP	A	keep	DHCP		
+Distance Vector Routing	A	translate	距离向量路由		
+DNS	A	keep	DNS		
+Dotted-quad notation	A	translate	点四制表示法		
+Duplicate ACKs	A	translate	重复确认		
+Edge Router	A	translate	边缘路由器		
+End to End Principle	A	translate	端到端原则		
+Enterprises	A	translate	企业		
+Fate Sharing	A	translate	命运共享		
+First-hop router	A	translate	第一跳路由器		
+Flooding	A	translate	泛洪		
+Flow	A	translate	流量		
+Forwarding	A	translate	转发		
+Forwarding Entry	A	translate	转发条目		
+Forwarding Table	A	translate	转发表		
+Fragmentation	A	translate	分片		
+Full-information ACK	A	translate	全信息确认		
+Hard State	A	translate	硬状态		
+Host bits	A	translate	主机位		
+Host/End System	A	translate	主机/终端系统		
+Individual ACK	A	translate	单个确认		
+Internet	A	translate	互联网		
+IP Address	A	translate	IP地址		
+IPv4	A	keep	IPv4		
+ISP	A	keep	ISP		
+LAN	A	keep	LAN		
+Layering	A	translate	分层		
+Layers	A	translate	层		y
+Learning Switches	A	translate	学习交换机		
+Linecard	A	translate	线路卡		
+Link	A	translate	链路		
+Link-State Routing	A	translate	链路状态路由		
+Loop	A	translate	环路		
+LPM	A	keep	LPM		
+MAC Address	A	translate	MAC地址		
+MTU	A	keep	MTU		
+Modularity	A	translate	模块化		
+Multihoming	A	translate	多宿		
+NACK	A	keep	NACK		
+Network	A	translate	网络		
+Network Address	A	translate	网络地址		
+Network bits	A	translate	网络位		
+Network mask	A	translate	网络掩码		
+Network Name	A	translate	网络名称		
+Network Stack	A	translate	网络栈		
+Packet	A	translate	数据包		
+Packet Switching	A	translate	分组交换		
+Path Vector Routing	A	translate	路径向量路由		
+Payload	A	translate	有效载荷		
+Peer Table	A	translate	对等表		
+Poison Reverse	A	translate	毒反向		
+Port (Logical)	A	translate	逻辑端口		
+Port (Router)	A	translate	路由器端口		
+Prefix Aggregation	A	translate	前缀聚合		
+Prefix Tree	A	translate	前缀树		
+Reliability	A	translate	可靠性		
+Reliable Delivery	A	translate	可靠交付		
+Reliable Transport	A	translate	可靠传输		
+Resource Accountability	A	translate	资源可问责性		
+Robustness	A	translate	健壮性		
+Route Aggregation	A	translate	路由聚合		
+Route Poisoning	A	translate	路由毒化		
+Routing	A	translate	路由		
+Routing Table	A	translate	路由表		
+Slash notation	A	translate	斜线表示法		
+Sliding window	A	translate	滑动窗口		
+Socket	A	translate	套接字		
+Soft State	A	translate	软状态		
+Spanning Tree Protocol	A	translate	生成树协议		
+Split Horizon	A	translate	分割水平		
+Statistical Multiplexing	A	translate	统计复用		
+Subnet	A	translate	子网		
+TTL	A	keep	TTL		
+Valid Routing State	A	translate	有效路由状态		
+WAN	A	keep	WAN		
+Design Paradigms	B	translate	设计范式		
+Narrow Waist	B	translate	窄腰		
+Demultiplexing	B	translate	解复用		
+End-to-End Principle	B	translate	端到端原则		
+Why Do We Need Headers?	B	translate	为什么需要头部?		
+Headers are Standardized	B	translate	头部是标准化的		
+What Should a Header Contain?	B	translate	头部应包含什么?		
+Multiple Headers	B	translate	多个头部		
+Addressing and Naming	B	translate	寻址与命名		
+Layers at Hosts and Routers	B	translate	主机和路由器的层次		
+Multiple Headers at Hosts and Routers: Analogy	B	translate	主机和路由器的多个头部：类比		
+Multiple Headers at Hosts and Routers	B	translate	主机和路由器的多个头部		
+What is the Internet?	B	translate	什么是互联网?		
+Why is the Internet Interesting?	B	translate	为什么互联网有趣?		
+The Internet is Federated	B	translate	互联网是联邦化的		
+The Internet is Scalable	B	translate	互联网是可扩展的		
+Protocols	B	translate	协议		
+Layer 1: Physical Layer	B	translate	第一层：物理层		
+Layer 2: Link Layer	B	translate	第二层：链路层		
+Layer 3: Internet Layer	B	translate	第三层：互联网层		
+Network of Networks	B	translate	网络的网络		
+Layers of Abstraction	B	translate	抽象层		
+Layer 3: Best-Effort Service Model	B	translate	第三层：尽力而为服务模型		
+Layer 3: Packets Abstraction	B	translate	第三层：数据包抽象		
+Layer 4: Transport	B	translate	第四层：传输		
+Layer 7: Application	B	translate	第七层：应用		
+packets	B	translate	数据包		
+end hosts	B	translate	端主机		
+Properties of Links	B	translate	链路属性		
+Timing Diagram	B	translate	时序图		
+Packet Delay	B	translate	数据包延迟		
+Bandwidth and Propagation Delay Tradeoffs	B	translate	带宽与传播延迟的权衡		
+Pipe Diagram	B	translate	管道图		
+Overloaded Links	B	translate	过载链路		
+Sharing Resources: Statistical Multiplexing	B	translate	资源共享：统计复用		
+Sharing Resources: Circuit Switching vs. Packet Switching	B	translate	资源共享：电路交换 vs. 分组交换		
+Circuit Switching vs. Packet Switching Trade-offs	B	translate	电路交换 vs. 分组交换 的权衡		
+Circuit Switching vs. Packet Switching In Practice	B	translate	电路交换 vs. 分组交换 在实际中的应用		
+Scaling Routing	B	translate	路由扩展		
+IP Addressing	B	translate	IP 地址分配		
+Hierarchical Addressing	B	translate	分层地址结构		
+Default Routes	B	translate	默认路由		
+Assigning Hierarchical IP Addresses: Early Internet	B	translate	分配分层 IP 地址：早期互联网		
+Assigning Hierarchical IP Addresses: Classful Addressing	B	translate	分配分层 IP 地址：分类地址分配		
+Assigning Hierarchical IP Addresses: CIDR	B	translate	分配分层 IP 地址：CIDR		
+Multi-Layered Hierarchical Assignment	B	translate	多层分层地址分配		
+Writing IP Addresses	B	translate	书写 IP 地址		
+Aggregating Routes with CIDR	B	translate	使用 CIDR 路由聚合		
+Multi-Homing	B	translate	多宿主		
+Brief History of IPv6	B	translate	IPv6简史		
+IPv6 Address Notation	B	translate	IPv6地址表示法		
+default route	B	translate	默认路由		
+Inter-Domain Routing	B	translate	域间路由		
+Defining Autonomous Systems	B	translate	定义自治系统		
+Brief History of Autonomous Systems	B	translate	自治系统简史		
+Types of ASes	B	translate	自治系统的类型		
+Inter-Domain Topology Is Defined by Business Relationships	B	translate	域间拓扑由商业关系定义		
+AS Graph with Business Relationships	B	translate	带商业关系的自治系统图		
+AS Graphs are Acyclic	B	translate	自治系统图是无环的		
+Provider Hierarchy and Tier 1 ASes	B	translate	提供商层级与一级自治系统		
+Policy-Based Routing	B	translate	基于策略的路由		
+Gao-Rexford Rules for Routing Policies	B	translate	Gao-Rexford路由策略规则		
+Examples of Gao-Rexford Rules	B	translate	Gao-Rexford规则示例		
+Routes are Valley-Free	B	translate	路由是谷自由的		
+ASes Want Autonomy and Privacy	B	translate	AS 希望自治与隐私		y
+Gao-Rexford rules	B	translate	高-雷克斯福德规则		
+IANA	B	keep	IANA		
+Border and Interior Routers	B	translate	边界与内部路由器		
+External and Internal BGP Sessions	B	translate	外部与内部BGP会话		
+Multiple Links Between ASes: Hot Potato Routing	B	translate	多个AS间链路：热土豆路由		
+Multiple Links Between Routers: MED	B	translate	多个路由器间链路：MED		
+Import Policy Priority	B	translate	导入策略优先级		
+BGP Message Types and Route Attributes	B	translate	BGP消息类型与路由属性		
+Issues with BGP	B	translate	BGP问题		
+MED	B	keep	MED		
+Brief History of BGP	B	translate	BGP简史		
+BGP is based on Distance-Vector	B	translate	BGP基于距离向量		
+Policy-Based Importing and Exporting	B	translate	基于策略的导入与导出		
+Implementing Gao-Rexford Rules	B	translate	实施高-雷克斯福德规则		
+Modification: BGP Aggregates Destinations	B	translate	修改：BGP聚合目的地		
+Modification: Path-Vector Protocol	B	translate	修改：路径向量协议		
+Stub ASes Use Default Routes	B	translate	边缘自治系统使用默认路由		
+BGP	B	keep	BGP		
+Algorithm Sketch	B	translate	算法概要		
+Direction of Announcements and Messages	B	translate	公告与消息的方向		
+Rule 1: Bellman-Ford Updates	B	translate	规则1：贝尔曼-福特更新		
+Rule 1: Distributed Bellman-Ford Algorithm	B	translate	规则1：分布式贝尔曼-福特算法		
+Bellman-Ford Demo	B	translate	贝尔曼-福特演示		
+Rule 2: Updates From Next-Hop	B	translate	规则2：从下一跳获取更新		
+Rule 3: Resending	B	translate	规则3：重传		
+Rule 4: Expiring	B	translate	规则4：过期		
+Rule 5: Poisoning Expired Routes	B	translate	规则5：毒化过期路由		
+Rule 6A: Split Horizon	B	translate	规则6A：分割水平		
+Rule 6B: Poison Reverse	B	translate	规则6B：毒化反向		
+Rule 7: Count to Infinity	B	translate	规则7：计数至无穷		
+Eventful Updates	B	translate	事件驱动更新		
+time to live (TTL)	B	translate	生存时间（TTL）		
+RIP	B	keep	RIP		
+R2	B	keep	R2		
+What is Routing?	B	translate	路由是什么？		
+Inter-Domain and Intra-Domain Routing	B	translate	域间路由与域内路由		
+IP Header Design Goals	B	translate	IP报头设计目标		
+IP Header Fields	B	translate	IP报头字段		
+IP Error Handling	B	translate	IP错误处理		
+IPv6 Header Changes	B	translate	IPv6报头变化		
+IP Header Security	B	translate	IP报头安全		
+DSCP	B	keep	DSCP		
+ECN	B	keep	ECN		
+Introduction to Link-State Protocols	B	translate	链路状态协议简介		
+Link-State Overview	B	translate	链路状态概览		
+Computing Paths	B	translate	路径计算		
+Learning About Graph Topology	B	translate	学习网络拓扑结构		
+Avoiding Infinite Flooding	B	translate	避免无限泛洪		
+Link-State vs. Distance-Vector	B	translate	链路状态 vs. 距离向量		
+Modeling the Network as a Graph	B	translate	将网络建模为图		
+Full Mesh Network Topology	B	translate	全网状网络拓扑		
+Single-Link Network Topology	B	translate	单链路网络拓扑		
+Routers and Hosts	B	translate	路由器和主机		
+Network Topologies with Routers	B	translate	带路由器的网络拓扑		
+End Hosts in Routing	B	translate	路由中的终端主机		
+Addressing	B	translate	寻址		
+Network Topologies Change	B	translate	网络拓扑变化		
+Routing Protocols are Distributed	B	translate	路由协议是分布式的		
+Links are Best-Effort	B	translate	链路是尽力而为的		
+What Do Routers Do?	B	translate	路由器做什么？		
+Where Are Routers?	B	translate	路由器在哪里？		
+Router Sizes and Capacities	B	translate	路由器尺寸与容量		
+Data, Control, Management Planes	B	translate	数据平面、控制平面、管理平面		
+What's Inside a Router?	B	translate	路由器内部是什么？		
+Types of Packets	B	translate	数据包类型		
+Scaling Routers	B	translate	路由器的扩展		
+Linecard Functionality	B	translate	线路卡功能		
+Packet Queuing	B	translate	分组排队		
+Efficient Forwarding Table Lookup	B	translate	高效转发表查找		
+Efficient Lookup with Tries	B	translate	基于Trie的高效查找		
+Bad Routing Strategies	B	translate	不良路由策略		
+Forwarding Tables	B	translate	转发表		
+Destination-Based Forwarding	B	translate	基于目的的转发		
+Routing vs. Forwarding	B	translate	路由与转发		
+Routing State Validity is Global	B	translate	路由状态有效性是全局的		
+Routing State Validity Definition	B	translate	路由状态有效性的定义		
+Directed Delivery Trees	B	translate	定向交付树		
+Verifying Routing State Validity	B	translate	验证路由状态有效性		
+Least-Cost Routing	B	translate	最短路径路由		
+Static Routing	B	translate	静态路由		
+Host-Based Algorithm Sketch	B	translate	基于主机的算法草图		
+Detecting Congestion	B	translate	拥塞检测		
+Discovering Initial Rate	B	translate	初始速率发现		
+Adjustments: Reacting to Congestion	B	translate	调整：应对拥塞		
+Adjustments: Model	B	translate	调整：模型		
+Adjustments: AIAD Dynamics	B	translate	调整：AIAD动态		
+Adjustments: MIMD Dynamics	B	translate	调整：MIMD动态		
+Adjustments: MIAD Dynamics	B	translate	调整：MIAD动态		
+Adjustments: AIMD Dynamics	B	translate	调整：AIMD动态		
+Recap: TCP Windows	B	translate	回顾：TCP窗口		
+Windows and Rates	B	translate	窗口与速率		
+Event-Driven Updates	B	translate	事件驱动更新		
+Event-Driven Slow Start	B	translate	事件驱动慢启动		
+Implementing Additive Increasing	B	translate	实现加法增长		
+Implementing Multiplicative Decrease	B	translate	实现乘法减少		
+TCP Sawtooth	B	translate	TCP锯齿		
+Fast Recovery: Running Example	B	translate	快速恢复：运行示例		
+Fast Recovery: The Problem	B	translate	快速恢复：问题		
+Fast Recovery: The Idea	B	translate	快速恢复：思路		
+Fast Recovery: The Solution	B	translate	快速恢复：解决方案		
+Fast Recovery: Implementation	B	translate	快速恢复：实现		
+TCP State Machine	B	translate	TCP状态机		
+TCP Congestion Control Variants	B	translate	TCP拥塞控制变体		
+MSS	B	keep	MSS		
+BSD	B	keep	BSD		
+Confusing Corruption and Congestion	B	translate	混淆错误与拥塞		
+Short Connections	B	translate	短连接		
+TCP Fills Up Queues	B	translate	TCP填满队列		
+Cheating	B	translate	作弊		
+Congestion Control and Reliability are Intertwined	B	translate	拥塞控制与可靠性相互交织		
+Congestion is Harmful	B	translate	拥塞是有害的		
+Brief History of Congestion	B	translate	拥塞的简史		
+Why is Congestion Control Hard?	B	translate	为什么拥塞控制很难？		
+Goals for a Good Congestion Control Algorithm	B	translate	良好拥塞控制算法的目标		
+Design Space of Solutions	B	translate	解决方案的设计空间		
+Reliability Abstraction and Goals	B	translate	可靠性抽象与目标		
+Transport Layer Goals	B	translate	传输层目标		
+Demultiplexing with Ports	B	translate	基于端口的分用		
+Bytestream Abstraction	B	translate	字节流抽象		
+UDP and Datagrams	B	translate	UDP 与数据报		
+Other Reliability Designs	B	translate	其他可靠性设计		
+Congestion Control with Routers	B	translate	路由器辅助的拥塞控制		
+Enforcing Fair Queuing	B	translate	实施公平队列		
+Fair Queuing in Practice	B	translate	实际中的公平队列		
+Router-Assisted Congestion Control	B	translate	路由器辅助的拥塞控制		
+Reliably Delivering a Single Packet	B	translate	可靠地交付单个数据包		
+Reliably Delivering Multiple Packets	B	translate	可靠地交付多个数据包		
+Window-Based Algorithms	B	translate	基于窗口的算法		
+Window Size: Filling the Pipe	B	translate	窗口大小：填满管道		
+Window Size: Flow Control	B	translate	窗口大小：流量控制		
+Window Size: Congestion Control	B	translate	窗口大小：拥塞控制		
+Smarter Acknowledgments	B	translate	更智能的确认		
+Detecting Loss Early	B	translate	早期检测丢失		
+sequence number	B	translate	序列号		
+TCP Segments	B	translate	TCP 数据段		
+Sequence Numbers	B	translate	序列号		
+TCP State	B	translate	TCP 状态		
+TCP is Full Duplex	B	translate	TCP 是全双工		
+TCP Handshake	B	translate	TCP 三次握手		
+Ending Connections	B	translate	结束连接		
+Piggybacking	B	translate	捎带		
+Detecting Loss and Re-Sending Data	B	translate	检测丢失并重传数据		
+TCP Header	B	translate	TCP 头部		
+Modeling Assumptions	B	translate	建模假设		
+Throughput in Terms of Window Size	B	translate	基于窗口大小的吞吐量		
+Throughput in Terms of Loss Rate	B	translate	基于丢包率的吞吐量		
+Implications of Equation	B	translate	方程的含义		
+Rate-Based Congestion Control	B	translate	基于速率的拥塞控制		
+What is DNS For?	B	translate	DNS 是做什么的？		
+Brief History of DNS	B	translate	DNS 简史		
+DNS Design Goals	B	translate	DNS 设计目标		
+Name servers	B	translate	名称服务器		
+Name server hierarchy	B	translate	名称服务器层级		
+DNS Lookup (Conceptual)	B	translate	DNS 查询（概念性）		
+Stub Resolvers and Recursive Resolvers	B	translate	递归解析器与 Stub 解析器		
+Redundancy	B	translate	冗余		
+DNS APIs	B	translate	DNS 接口		
+DNS uses UDP, Not TCP	B	translate	DNS 使用 UDP，而非 TCP		
+DNS Message Format	B	translate	DNS消息格式		
+DNS Lookup (Implementation)	B	translate	DNS查找（实现）		
+DNS Authority Hierarchy	B	translate	DNS权威层级		
+DNS Zones in Practice	B	translate	DNS区域在实际中的应用		
+Root Server Availability with Anycast	B	translate	根服务器可用性与任意播		
+DNS for Email	B	translate	DNS用于邮件		
+DNS for Load Balancing	B	translate	DNS用于负载均衡		
+Brief History of HTTP	B	translate	HTTP简史		
+HTTP Basics	B	translate	HTTP基础		
+HTTP Requests	B	translate	HTTP请求		
+HTTP Responses	B	translate	HTTP响应		
+HTTP Headers	B	translate	HTTP头		
+HTTP Examples	B	translate	HTTP示例		
+Speeding Up HTTP with Pipelining	B	translate	通过流水线加速HTTP		
+Speeding Up HTTP with Caching: Types	B	translate	通过缓存加速HTTP：类型		
+Speeding Up HTTP with Caching: Benefits and Drawbacks	B	translate	通过缓存加速 HTTP：利弊分析		
+Speeding Up HTTP with Caching: Implementation	B	translate	通过缓存加速 HTTP：实现		
+Content Delivery Networks (CDNs)	B	translate	内容分发网络（CDNs）		
+CDN Deployment	B	translate	CDN 部署		
+Directing Clients to Caches	B	translate	引导客户端至缓存		
+Newer HTTP Versions	B	translate	新版本 HTTP		
+Connecting Layers 2 and 3	B	translate	连接第二层与第三层		
+ARP: Address Resolution Protocol	B	translate	ARP：地址解析协议		
+Connecting ARP and Forwarding Tables	B	translate	连接 ARP 表与转发表		
+Neighbor Discovery in IPv6	B	translate	IPv6 邻居发现		
+Joining Networks	B	translate	网络连接		
+DHCP: Dynamic Host Configuration Protocol	B	translate	DHCP：动态主机配置协议		
+DHCP Servers	B	translate	DHCP 服务器		y
+DHCP Implementation	B	translate	DHCP 实现		
+Autoconfiguration in IPv6	B	translate	IPv6 自动配置		
+SLAAC	B	keep	SLAAC		
+Motivation	B	translate	动机		
+Step 1: DHCP	B	translate	步骤1：DHCP		y
+Step 2: Find Router at Layer 2	B	translate	Step 2: 查找二层路由器		
+Step 3: DNS Lookup	B	translate	Step 3: DNS 查询		
+Step 4: Connect to Website	B	translate	Step 4: 连接到网站		
+Sockets	B	translate	套接字		
+Layers in the OS	B	translate	操作系统中的层次		
+Viewing Packets	B	translate	查看数据包		
+Revisiting Layering	B	translate	重新审视分层		
+NIC	B	keep	NIC		
+Local Networks	B	translate	局域网		
+Connecting Local Hosts	B	translate	连接本地主机		
+Communicating over Shared Media: Coordinated Approaches	B	translate	在共享介质上通信：协调式方法		
+Communicating over Shared Media: Random Access Approaches	B	translate	在共享介质上通信：随机访问方法		
+Brief History of Layer 2: ALOHANet	B	translate	第二层简史：ALOHANet		
+LAN Communication: MAC Addresses	B	translate	局域网通信：MAC 地址		
+LAN Communication Types, Ethernet Packet Structure	B	translate	局域网通信类型，以太网数据帧结构		
+Ethernet Packet Structure	B	translate	以太网数据帧结构		
+Layer 2 Networks with Ethernet	B	translate	以太网局域网		
+CSMA	B	keep	CSMA		
+Layer 2 Network Topology	B	translate	第二层网络拓扑		
+Forwarding with Flooding	B	translate	泛洪转发		
+STP Motivation: Loops	B	translate	STP动因：环路		
+STP: Electing a Root	B	translate	STP：选举根桥		
+STP: Port States	B	translate	STP：端口状态		
+STP: Disabling Links	B	translate	STP：禁用链路		
+STP: Designated Ports	B	translate	STP：指定端口		
+STP: BPDU Exchanges	B	translate	STP：BPDU交换		
+STP: BPDU Exchanges Example	B	translate	STP：BPDU交换示例		
+STP	B	keep	STP		
+R1	B	keep	R1		
+Motivation: IPv4 Address Exhaustion	B	translate	动因：IPv4地址耗尽		
+NAT: Conceptual	B	translate	NAT：概念性		
+Rewriting Client Port Numbers	B	translate	重写客户端端口号码		
+NAT: Implementation	B	translate	NAT：实现		
+Where is NAT Used?	B	translate	NAT 用于何处？		
+Inbound Connections	B	translate	入站连接		
+Security Implications of NAT	B	translate	NAT 的安全影响		
+PAT	B	keep	PAT		
+CGNAT	B	keep	CGNAT		
+Secure Bytestreams	B	translate	安全字节流		
+TLS Handshake	B	translate	TLS 握手		
+TLS	B	keep	TLS		
+Why are Datacenters Different?	B	translate	为什么数据中心不同？		
+Topology-Aware Addressing	B	translate	拓扑感知寻址		
+DCTCP: Feedback from Routers	B	translate	DCTCP：路由器反馈		
+pFabric: Packet Priorities	B	translate	pFabric：数据包优先级		
+Equal Cost Multi-Path (ECMP) Routing	B	translate	等成本多路径（ECMP）路由		
+Multi-Path Distance-Vector Protocols	B	translate	多路径距离向量协议		
+Multi-Path Link-State Protocols	B	translate	多路径链路状态协议		
+ECMP	B	keep	ECMP		
+What is Host Networking?	B	translate	主机网络是什么？		
+Optimization: Shared Memory in User Space	B	translate	优化：用户空间共享内存		
+Optimization: Offloading to NIC	B	translate	优化：卸载至网卡		
+Brief History of Offloading: Epoch 0	B	translate	卸载历史：纪元0		
+Brief History of Offloading: Epoch 1	B	translate	卸载历史：纪元1		
+Brief History of Offloading: Epoch 2	B	translate	卸载历史：纪元2		
+Brief History of Offloading: Epoch 3	B	translate	卸载历史：纪元3		
+RDMA: Remote Direct Memory Access	B	keep	RDMA		
+RDMA Example	B	translate	RDMA 示例		
+RDMA Pros, Cons, Applications	B	translate	RDMA 优势、劣势、应用		
+Implementing RDMA	B	translate	实现 RDMA		
+CQE	B	keep	CQE		
+Why Software-Defined Networking?	B	translate	为何采用软件定义网络？		
+Brief History of Software-Defined Networking	B	translate	软件定义网络历史		
+Routers are Vertically Integrated and Standardized	B	translate	路由器是垂直集成且标准化的		
+Innovating Routers	B	translate	创新路由器		
+Radical Idea: Disaggregating Routers	B	translate	激进想法：解耦路由器		
+OpenFlow API Format	B	translate	OpenFlow API 格式		
+Benefits of a Flexible Control Plane	B	translate	灵活控制平面的优势		
+Traffic Engineering	B	translate	流量工程		
+Centralized Traffic Engineering and Globally Optimal Decisions	B	translate	集中式流量工程与全局最优决策		
+SDN in Datacenter Overlay	B	translate	SDN 在数据中心叠加层		
+Benefits of SDN in Datacenter Overlay	B	translate	SDN 在数据中心叠加层的优势		
+SDN in Datacenter Underlay	B	translate	SDN 在数据中心底层		
+SDN in Wide Area Networks	B	translate	SDN 在广域网		
+Drawbacks of Centralized Control	B	translate	集中控制的缺点		
+SDN in the Management and Data Plane	B	translate	SDN 在管理平面和数据平面		
+ONF	B	keep	ONF		
+What is a Datacenter?	B	translate	什么是数据中心？		
+Why is the Datacenter Different?	B	translate	为什么数据中心不同？		
+Datacenter Traffic Patterns	B	translate	数据中心流量模式		
+Racks	B	translate	机架		
+Bisection Bandwidth	A	translate	二分带宽		
+Datacenter Topology	B	translate	数据中心拓扑		
+Clos Networks	B	translate	Clos 网络		
+Fat-Tree Clos Topology	B	translate	Fat-Tree Clos 结构		
+Real-World Topologies	B	translate	实际网络拓扑		
+Physical Datacenter Limitations	B	translate	物理数据中心限制		
+Virtualization	B	translate	虚拟化		
+Virtual Switches	B	translate	虚拟交换机		
+Underlay and Overlay Network	B	translate	底层网络与叠加网络		
+Encapsulation	B	translate	封装		
+Forwarding Tables with Encapsulation	B	translate	带封装的转发表		
+Multi-Tenancy and Private Networks	B	translate	多租户与私有网络		
+Encapsulation For Multi-Tenancy	B	translate	多租户的封装		
+Stacking Encapsulations	B	translate	封装堆叠		
+underlay network	B	translate	底层网络		
+overlay network	B	translate	叠加网络		
+AWS	B	keep	AWS		
+GCP	B	keep	GCP		
+CBT Definition	B	translate	CBT 定义		
+Building CBTs	B	translate	构建 CBTs		
+Using CBTs	B	translate	使用 CBTs		
+Benefit: Better Scaling	B	translate	优势：更好的扩展性		
+Efficiency Analysis	B	translate	效率分析		
+Other CBT Pros and Cons	B	translate	其他 CBT 的优缺点		
+CBT	B	keep	CBT		
+Motivation: Implementing AllReduce	B	translate	动机：实现 AllReduce		
+Approach 1: Full Mesh	B	translate	方法一：全网状		
+Approach 2: Reduce at One Node	B	translate	方法二：单节点减少		
+Approach 3: Tree-Based	B	translate	方法三：基于树的		
+Approach 4: Ring-Based (Naive)	B	translate	方法四：基于环的（朴素）		
+Approach 5: Ring-Based (Optimized)	B	translate	方法五：基于环的（优化）		
+Overlay and Underlay Topologies	B	translate	叠加与底层拓扑		
+Motivation: AI Training	B	translate	动机：AI 训练		
+Distributed Training	B	translate	分布式训练		
+Distributed Training Infrastructure	B	translate	分布式训练基础设施		
+Collective Communication: Definition	B	translate	集体通信：定义		
+Duals	B	translate	对偶		y
+Compositing Operations	B	translate	组合操作		
+Naive Algorithm: Flooding	B	translate	朴素算法：泛洪		
+Reverse Path Broadcasting (RPB)	B	translate	反向路径广播（RPB）		
+RPM: Learning Your Parent and Children	B	translate	RPM: 学习你的父节点和子节点		
+Reverse Path Multicasting (RPM): Pruning	B	translate	反向路径组播（RPM）：剪枝		
+Summary of DVMRP Rules	B	translate	DVMRP规则总结		
+DVMRP Pros and Cons	B	translate	DVMRP优缺点		
+RPB	B	keep	RPB		
+RPM	B	keep	RPM		
+Motivation: Multicast	B	translate	动机：组播		
+Multicast Definitions	B	translate	组播定义		
+IP vs. Overlay Multicast	B	translate	IP组播 vs. 叠加组播		
+Charging	B	translate	计费		
+Congestion Control	B	translate	拥塞控制		
+Security	B	translate	安全		
+IP Multicast in Practice	B	translate	IP 组播在实践中的应用		
+Brief History of IP Multicast	B	translate	IP 组播简史		
+IP Multicast Service Model	B	translate	IP 组播服务模型		
+Implementing Multicast	B	translate	组播实现		
+IGMP: Directly-Connected Hosts	B	translate	IGMP：直接连接的主机		
+Brief History of Overlay Multicast	B	translate	覆盖层组播简史		
+Overlay Multicast: Definition	B	translate	覆盖层组播：定义		
+Implementing Overlay Networks	B	translate	覆盖层网络实现		
+Benefits of Overlay Multicast	B	translate	覆盖层组播的优势		
+Overlay Multicast Performance	B	translate	覆盖层组播性能		
+Drawbacks of Overlay Multicast	B	translate	覆盖层组播的缺点		
+Why Study Cellular?	B	translate	为何研究蜂窝网络？		
+Brief History of Cellular Networks	B	translate	蜂窝网络简史		
+Cellular Standards	B	translate	蜂窝标准		
+Key Challenge: Mobility	B	translate	关键挑战：移动性		
+Infrastructure Components: Radio Towers	B	translate	基础设施组件：无线电塔		
+Infrastructure Components: Cellular Core	B	translate	基础设施组件：无线核心		
+High-Level Steps of Cellular Operation	B	translate	无线通信操作的高层步骤		
+Step 0: Registration	B	translate	步骤0：注册		
+Step 1: Discovery	B	translate	步骤1：发现		
+Step 2: Attachment	B	translate	步骤2：附着		
+Step 3: Data Exchange	B	translate	步骤3：数据交换		
+Step 4: Handover	B	translate	步骤4：切换		
+Roaming	B	translate	漫游		
+Additional Operations	B	translate	其他操作		
+Cellular Network Design Reflections	B	translate	无线网络设计反思		
+RAN	B	keep	RAN		
+Introduction to Wireless Technologies	B	translate	无线技术简介		
+Difference: Wireless is a Shared Medium	B	translate	差异：无线是共享介质		
+Encoding Data over Wireless Link	B	translate	无线链路上的数据编码		
+Noise and Interference	B	translate	噪声与干扰		
+Difference: Attenuation	B	translate	差异：衰减		
+Free Space Model	B	translate	自由空间模型		
+Link Budget	B	translate	链路预算		
+Difference: Environments Change	B	translate	差异：环境变化		
+Approximating Path Loss	B	translate	路径损耗近似		
+Difference: Detecting Collisions	B	translate	差异：碰撞检测		
+Problems with CSMA	B	translate	CSMA 问题		
+MACA for Collision Avoidance	B	translate	MACA 用于碰撞避免		
+MACAW Feature: ACK (For Reliability)	B	translate	MACAW 特性：确认（用于可靠性）		
+MACAW Feature: Better Backoff (For Fairness)	B	translate	MACAW 特性：更优退避（用于公平性）		
+MACAW Feature: DS (For Exposed Terminals)	B	translate	MACAW 特性：DS（用于暴露终端）		
+MACAW Feature: DS (For Synchronization)	B	translate	MACAW 特性：DS（用于同步）		
+MACAW Feature: RRTS (For Synchronization)	B	translate	MACAW 特性：RRTS（用于同步）		
+AM	B	keep	AM		
+FM	B	keep	FM		
+RTS	B	keep	RTS		
+CTS	B	keep	CTS		
+MILD	B	keep	MILD		
+DS	B	keep	DS		
+RRTS	B	keep	RRTS		
+This page has been moved.	B	translate	该页面已移动。		
+CPU	A	keep	CPU		
+VM	A	keep	VM		
+Facebook	A	keep	Facebook		
+YouTube	A	keep	YouTube		
+internal traffic	A	translate	内部流量		
+BBR	A	keep	BBR		
+RSVP	A	keep	RSVP		
+SLO	A	keep	SLO		
+B4	A	keep	B4		
+FCT	A	keep	FCT		
+MPLS	A	keep	MPLS		
+hypervisor	A	keep	hypervisor		y
+MapReduce	A	keep	MapReduce		
+TCP Reno	A	keep	TCP Reno		
+gRPC	A	keep	gRPC		
+TCP	A	keep	TCP		
+DC-TCP	A	keep	DC-TCP		
+DCTCP	A	keep	DCTCP		
+pFabric	A	keep	pFabric		
+north-south traffic	A	translate	南北向流量		y
+east-west traffic	A	translate	东西向流量		y
+CSDN	A	keep	CSDN		
+DSDN	A	keep	DSDN		
+IPv6	A	keep	IPv6		
+OSPF	A	keep	OSPF		
+OpenFlow	A	keep	OpenFlow		
+Pod	A	keep	Pod		
+RDMA	A	keep	RDMA		
+SDN	A	keep	SDN		
+UDP	A	keep	UDP		
