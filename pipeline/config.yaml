@@ -1,0 +1,46 @@
+# 讲座视频配音+压缩流水线配置
+# 每个视频复制一份，改路径和参数即可
+
+video:
+  name: lecture18_full
+  input: resource/video/[CS168 SU25] Lecture 18 - Datacenters 1： Datacenter Topology [Cr5MHdc7MaI].mp4
+  subtitle: resource/subtitle/lecture18_full.srt
+  bilingual: true              # 字幕含英文原文+中文翻译，只取中文
+
+voice:
+  ref_audio: tts/voice_odette/prompt.wav
+  ref_text: tts/voice_odette/prompt.lab
+  spk_id: odette
+
+stage1_segment:
+  enabled: true
+  llm:
+    use: true
+    base_url: http://127.0.0.1:11434
+    model: qwen3:4b-instruct-2507-q4_K_M
+    timeout: 120
+  rules:
+    max_unit_chars: 150        # 单个语义单元上限
+    max_unit_seconds: 25
+
+stage2_dub:
+  enabled: true
+  peak_fix_threshold: 0.85     # peak 超此值重合成
+  peak_target: 0.7             # 归一化目标
+
+stage3_analyze:
+  enabled: true
+  # 视觉事件检测
+  frame_sample_fps: 5
+  cursor_motion_lock: true     # 鼠标活动时锁速
+  min_static_seconds: 3
+
+stage4_render:
+  enabled: true
+  subtitle_format: mov_text    # 软字幕内封
+
+output:
+  audio: resource/audio/{name}_smart.wav
+  subtitle: resource/subtitle/{name}_smart.srt
+  video: resource/video/{name}_dubbed.mp4
+  work_dir: pipeline/work/{name}
