@@ -1,0 +1,22 @@
+# 虚拟环境 / 源码依赖（不入库）
+.venv/
+CosyVoice/
+
+# 生成的工作产物（分句音频、meta、报告）
+batch_test_work*/
+resource_test_work/
+smart_resource_work/
+smart_test_work*/
+smart_work/
+batch_work/
+__pycache__/
+
+# 调试与日志
+*.log
+diag_*.py
+
+# 临时音频（保留 voice_odette/ 参考音频和 requirements）
+reference_odette.wav
+*.wav
+!voice_odette/
+!voice_odette/*.wav
