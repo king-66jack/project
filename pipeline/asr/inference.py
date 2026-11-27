@@ -13,9 +13,10 @@ from pipeline import arbitrate, mapping, nlp_a, nlp_b, split, translate
 from pipeline.config import load_config
 
 # D:\you-can-do-it\asr
+# D:\you-can-do-it\pipeline\asr (moved from D:\you-can-do-it\asr)
 SCRIPT_DIR = Path(__file__).resolve().parent
-# D:\you-can-do-it
-PROJECT_ROOT = SCRIPT_DIR.parent
+# D:\you-can-do-it (asr scripts now one level deeper under pipeline/)
+PROJECT_ROOT = SCRIPT_DIR.parent.parent
 
 # D:\you-can-do-it\models
 MODELS_DIR = PROJECT_ROOT / "models"

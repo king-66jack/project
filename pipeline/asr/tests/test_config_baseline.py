@@ -72,6 +72,8 @@ EXPECTED_GLOSSARY = {
         {"from": "close topologies", "to": "Clos topologies"},
         {"from": "closed topologies", "to": "Clos topologies"},
         {"from": "bissection", "to": "bisection"},
+        {"from": "CS DN", "to": "CSDN"},   # E2：人工审定精确串替换
+        {"from": "DS DN", "to": "DSDN"},   # E2：人工审定精确串替换
     ],
 }
 

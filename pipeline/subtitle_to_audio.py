@@ -2,13 +2,13 @@
 
 Usage examples:
   # SRT aligned to video timeline (for dubbing)
-  python tts/subtitle_to_audio.py --srt input.srt --mode align --output out.wav
+  python pipeline/subtitle_to_audio.py --srt input.srt --mode align --output out.wav
 
   # Simple concatenation with a pause between lines
-  python tts/subtitle_to_audio.py --srt input.srt --mode concat --pause 0.3 --output out.wav
+  python pipeline/subtitle_to_audio.py --srt input.srt --mode concat --pause 0.3 --output out.wav
 
   # Plain text, one sentence per line
-  python tts/subtitle_to_audio.py --txt lines.txt --mode concat --output out.wav
+  python pipeline/subtitle_to_audio.py --txt lines.txt --mode concat --output out.wav
 """
 
 import argparse

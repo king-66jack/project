@@ -4,8 +4,8 @@ Fixed voice: one cleaned reference audio for the whole film.
 No per-line reference selection, no per-line parameter tuning.
 
 Usage:
-  python tts/batch_dub.py --srt input.srt --output out.wav
-  python tts/batch_dub.py --srt input.srt --output out.wav --resume
+  python pipeline/batch_dub.py --srt input.srt --output out.wav
+  python pipeline/batch_dub.py --srt input.srt --output out.wav --resume
 """
 
 import argparse

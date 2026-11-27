@@ -1,7 +1,7 @@
 """One-shot voice-cloning test with CosyVoice3.
 
 Example:
-  python tts/clone_test.py --wav "C:/Users/18390/Downloads/奥黛塔/vo_QCCZWQ001_1_odette_12.wav"
+  python pipeline/clone_test.py --wav "C:/Users/18390/Downloads/奥黛塔/vo_QCCZWQ001_1_odette_12.wav"
 """
 
 import argparse

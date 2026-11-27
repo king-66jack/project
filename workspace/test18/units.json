@@ -1,0 +1,64 @@
+[
+  {
+    "start": 0.64,
+    "end": 3.02,
+    "text": "要不要等一会儿？"
+  },
+  {
+    "start": 3.44,
+    "end": 7.54,
+    "text": "你想什么时候开始就什么时候开始好",
+    "merged": true,
+    "llm_cleaned": true
+  },
+  {
+    "start": 10.0,
+    "end": 26.26,
+    "text": "大家好我叫Rahul我在谷歌工作属于谷歌助理研究组我正在伊利诺伊大学读博士今天我来谈谈数据中心拓扑",
+    "merged": true,
+    "llm_cleaned": true
+  },
+  {
+    "start": 27.36,
+    "end": 45.1,
+    "text": "到目前为止我们已经看过互联网端到端模型你可以从自己的电脑发送数据发送到一个像Facebook这样的应用",
+    "merged": true,
+    "llm_cleaned": true
+  },
+  {
+    "start": 45.92,
+    "end": 50.887,
+    "text": "现在我们转向看数据中心如何设计"
+  },
+  {
+    "start": 51.68,
+    "end": 53.76,
+    "text": "那么什么是数据中心？"
+  },
+  {
+    "start": 53.76,
+    "end": 74.86,
+    "text": "我们在说什么呢我们目前的互联网模型我们到目前为止的模型如下你的电脑与网络中的另一台主机交换数据包与网络中的另一台主机通信来看这个简单示意图你从电脑发送数据经过你的家用路由器",
+    "merged": true,
+    "llm_cleaned": true
+  },
+  {
+    "start": 74.96,
+    "end": 79.26,
+    "text": "穿越互联网到达YouTube服务器"
+  },
+  {
+    "start": 80.0,
+    "end": 101.74,
+    "text": "现在我做了这样的调整把YouTube服务器设为一个主机大型应用如YouTube不可能通过一台机器为数百万用户服务YouTube更现实的做法是使用",
+    "merged": true,
+    "llm_cleaned": true
+  },
+  {
+    "start": 101.84,
+    "end": 109.5,
+    "text": "一个大型建筑装满路由器和服务器可为数百万用户提供服务",
+    "merged": true,
+    "llm_cleaned": true
+  }
+]

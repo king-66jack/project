@@ -12,8 +12,8 @@ import yaml
 # D:\you-can-do-it\asr —— 代码与文档（与 inference.py 的 SCRIPT_DIR 同一语义）
 # 注意本文件位于 asr/pipeline/ 下，需向上一级才是 SCRIPT_DIR
 SCRIPT_DIR = Path(__file__).resolve().parents[1]
-# D:\you-can-do-it —— 数据根目录
-PROJECT_ROOT = SCRIPT_DIR.parent
+# D:\you-can-do-it —— 数据根目录（config 现位于 pipeline/asr/pipeline/，需多退一级）
+PROJECT_ROOT = SCRIPT_DIR.parent.parent
 
 # D:\you-can-do-it\resource —— 现有数据目录（与 inference.py 一致）
 RESOURCE_DIR = PROJECT_ROOT / "resource"

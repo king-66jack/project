@@ -19,8 +19,12 @@ import sys
 import numpy as np
 import soundfile as sf
 
-FFMPEG = r"D:\ffmpeg-8.0.1-essentials_build\bin\ffmpeg.exe"
-FFPROBE = r"D:\ffmpeg-8.0.1-essentials_build\bin\ffprobe.exe"
+def _find(bin_name, fallback):
+    import shutil
+    return shutil.which(bin_name) or fallback
+
+FFMPEG = _find("ffmpeg", r"D:\ffmpeg-8.0.1-essentials_build\bin\ffmpeg.exe")
+FFPROBE = _find("ffprobe", r"D:\ffmpeg-8.0.1-essentials_build\bin\ffprobe.exe")
 TIME_RE = re.compile(
     r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})"
 )

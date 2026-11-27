@@ -43,4 +43,4 @@ output:
   audio: resource/audio/{name}_smart.wav
   subtitle: resource/subtitle/{name}_smart.srt
   video: resource/video/{name}_dubbed.mp4
-  work_dir: pipeline/work/{name}
+  work_dir: workspace/{name}

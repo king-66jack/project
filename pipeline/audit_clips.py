@@ -6,8 +6,8 @@ import numpy as np
 import soundfile as sf
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-files = sorted(glob.glob(os.path.join(ROOT, "tts", "smart_work", "clips", "*.wav")))
-ds = json.load(open(os.path.join(ROOT, "tts", "smart_work", "decisions.json"), encoding="utf-8"))
+files = sorted(glob.glob(os.path.join(ROOT, "workspace", "smart_work", "clips", "*.wav")))
+ds = json.load(open(os.path.join(ROOT, "workspace", "smart_work", "decisions.json"), encoding="utf-8"))
 
 rows = []
 for f in files:

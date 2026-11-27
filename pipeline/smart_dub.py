@@ -4,7 +4,7 @@ Never hard-stretch >1.1x. Keeps voice identity fixed via a cached speaker.
 Outputs: dubbed WAV + a retimed SRT that matches the generated audio.
 
 Usage:
-  python tts/smart_dub.py --srt resource/subtitle/lecture18_full.srt --bilingual \
+  python pipeline/smart_dub.py --srt resource/subtitle/lecture18_full.srt --bilingual \
       --limit 20 --output resource/audio/lecture18_full_dub.wav \
       --output-srt resource/subtitle/lecture18_full_dub.srt
 """
@@ -143,7 +143,7 @@ def main():
     ap.add_argument("--output", required=True)
     ap.add_argument("--output-srt", default=None, help="retimed SRT to write")
     ap.add_argument("--model-dir", default=os.path.join(ROOT, "models", "Fun-CosyVoice3-0.5B-2512"))
-    ap.add_argument("--work-dir", default=os.path.join(ROOT, "tts", "smart_work"))
+    ap.add_argument("--work-dir", default=os.path.join(ROOT, "workspace", "smart_work"))
     ap.add_argument("--max-ratio", type=float, default=1.1, help="never stretch beyond this")
     ap.add_argument("--tail-pad", type=float, default=0.12, help="silence after speech before slot end")
     args = ap.parse_args()

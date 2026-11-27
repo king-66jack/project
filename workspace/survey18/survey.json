@@ -1,0 +1,29 @@
+{
+  "subtitle": {
+    "lines": 1232,
+    "bilingual": true,
+    "total_chars": 12901,
+    "chinese_chars": 11931,
+    "total_duration_sec": 3781.49,
+    "median_slot_sec": 2.96,
+    "chars_per_sec_median": 3.45
+  },
+  "video": {
+    "duration_sec": 4087.25,
+    "width": 1280,
+    "height": 720,
+    "r_frame_rate": 25.0,
+    "avg_frame_rate": 25.0,
+    "vfr": false,
+    "video_codec": "h264",
+    "audio_codec": "aac"
+  },
+  "audio": {
+    "duration_sec": 4085.57,
+    "sample_rate": 24000,
+    "peak": 0.99,
+    "rms": 0.08423,
+    "clipping_runs": [],
+    "clipping_run_count": 0
+  }
+}

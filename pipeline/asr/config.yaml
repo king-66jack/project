@@ -42,6 +42,8 @@ glossary:
     - {from: "close topologies", to: "Clos topologies"}
     - {from: "closed topologies", to: "Clos topologies"}
     - {from: "bissection", to: "bisection"}   # 单 token 人工审定：bisection 系统性多 s
+    - {from: "CS DN", to: "CSDN"}             # E2 人工审定精确串替换：CSDN=Centralized SDN，禁止给 CSDN 全称别名
+    - {from: "DS DN", to: "DSDN"}             # E2 人工审定精确串替换：DSDN=Decentralized SDN，禁止给 DSDN 全称别名
 
 mining:
   min_freq: 3   # ASR 侧候选挖掘频次阈值（M8：casefold 全量计数，大小写无关，§13）
