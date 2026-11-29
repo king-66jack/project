@@ -29,13 +29,184 @@ TRANSCRIPT_DIR = RESOURCE_DIR / "transcript"
 ALIGNMENT_DIR = RESOURCE_DIR / "alignment"
 SUBTITLE_DIR = RESOURCE_DIR / "subtitle"
 
+# 顶层阶段配置：Stage0 VAD 参数（F-05/I-10）的读取位置。
+STAGE_CONFIG_PATH = PROJECT_ROOT / "pipeline" / "config.yaml"
+
+# VAD 段参数键（F-05/I-10）：唯一来源 config.yaml stage0_vad。
+# 阈值、最短语音、静音合并、padding、分块时长与采样率一律从配置读取，
+# 代码内不得重复硬编码（T-008 VAD 段）。
+_VAD_KEYS = (
+    "device",
+    "dtype",
+    "threshold",
+    "min_speech_duration_ms",
+    "min_silence_duration_ms",
+    "speech_pad_ms",
+    "chunk_target_seconds",
+    "chunk_max_seconds",
+    "chunk_min_seconds",
+    "sample_rate",
+)
+
+
+def _stage_config() -> dict:
+    """读取顶层阶段配置 pipeline/config.yaml。"""
+    import yaml
+
+    try:
+        with STAGE_CONFIG_PATH.open("r", encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+    except FileNotFoundError as exc:
+        raise ValueError(f"缺少阶段配置 {STAGE_CONFIG_PATH}（F-05）") from exc
+    if data is None:
+        raise ValueError(f"阶段配置为空: {STAGE_CONFIG_PATH}（F-05）")
+    if not isinstance(data, dict):
+        raise ValueError(f"阶段配置顶层必须是映射: {STAGE_CONFIG_PATH}")
+    return data
+
+
+def _vad_params() -> dict:
+    """VAD 参数：唯一来源 pipeline/config.yaml 的 stage0_vad 段（F-05/I-10）。
+
+    缺文件 / 缺段 / 缺键一律抛 ValueError，不回落代码内硬编码默认值。
+    """
+    section = _stage_config().get("stage0_vad")
+    if not isinstance(section, dict):
+        raise ValueError(
+            "pipeline/config.yaml 缺少 stage0_vad 段（F-05：数值参数必须来自 config）")
+    missing = [key for key in _VAD_KEYS if key not in section]
+    if missing:
+        raise ValueError(f"config stage0_vad 缺键: {missing}（F-05）")
+    return section
+
+
+def _resolve_vad_device(name) -> str:
+    """显式解析 VAD 设备：auto -> CUDA 可用则 cuda，否则 cpu（F-05）。"""
+    value = str(name).strip().lower()
+    if value == "auto":
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    if value == "cuda" and not torch.cuda.is_available():
+        raise ValueError("config stage0_vad.device=cuda 但当前环境无可用 CUDA")
+    if value in ("cpu", "cuda"):
+        return value
+    raise ValueError(f"config stage0_vad.device 非法: {name!r}（仅 auto/cpu/cuda）")
+
+
+def _resolve_vad_dtype(name) -> torch.dtype:
+    """显式解析 VAD dtype；Silero VAD 权重为 float32，仅支持 float32。"""
+    value = str(name).strip().lower()
+    if value in ("float32", "fp32", "torch.float32"):
+        return torch.float32
+    raise ValueError(
+        f"config stage0_vad.dtype 非法: {name!r}（Silero VAD 仅支持 float32）")
+
+
+def release_vad_cache() -> None:
+    """显式清理 VAD 用完后的适用缓存（DESIGN §4 / I-08）。
+
+    调用方需先解除模型引用；本函数只做 gc + CUDA 缓存回收，
+    正常/异常路径都必须在退出 VAD 段前执行。
+    """
+    import gc
+
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
+def detect_speech_intervals(
+    audio: torch.Tensor,
+    vad_model,
+    sample_rate: int | None = None,
+) -> list[dict]:
+    """Silero VAD 检测语音区间，返回采样点索引 [{start, end}]（严格递增）。
+
+    参数与 `get_chunk_boundaries` 共用 config stage0_vad（F-05/I-10）。
+    同一段音频只跑一次 VAD：切分与区间落盘共用本函数的返回值。
+    """
+    params = _vad_params()
+    if sample_rate is None:
+        sample_rate = int(params["sample_rate"])
+    return get_speech_timestamps(
+        audio,
+        vad_model,
+        sampling_rate=sample_rate,
+        threshold=float(params["threshold"]),
+        min_speech_duration_ms=int(params["min_speech_duration_ms"]),
+        min_silence_duration_ms=int(params["min_silence_duration_ms"]),
+        speech_pad_ms=int(params["speech_pad_ms"]),
+        return_seconds=False,
+    )
+
+
+def _spans_from_samples(spans: list[dict], sample_rate: int) -> list[dict]:
+    """采样点区间 -> 秒区间（合并重叠/相邻，时间向上取整到毫秒）。"""
+    ordered = sorted(
+        ({"start": int(s["start"]), "end": int(s["end"])}
+         for s in spans if int(s["end"]) > int(s["start"])),
+        key=lambda s: s["start"])
+    merged = []
+    for span in ordered:
+        if merged and span["start"] <= merged[-1]["end"]:
+            merged[-1]["end"] = max(merged[-1]["end"], span["end"])
+        else:
+            merged.append(dict(span))
+    return [
+        {"start": round(s["start"] / sample_rate, 3), "end": round(s["end"] / sample_rate, 3)}
+        for s in merged
+    ]
+
+
+def silence_intervals(speech: list[dict], duration_seconds: float) -> list[dict]:
+    """由语音区间导出非语音区间（[0, duration] 内补集），供 Compress 判纯空白。"""
+    silence = []
+    cursor = 0.0
+    for span in speech:
+        if span["start"] > cursor + 1e-6:
+            silence.append({"start": round(cursor, 3), "end": round(span["start"], 3)})
+        cursor = max(cursor, span["end"])
+    duration_seconds = round(float(duration_seconds), 3)
+    if duration_seconds > cursor + 1e-6:
+        silence.append({"start": round(cursor, 3), "end": duration_seconds})
+    return silence
+
+
+def build_vad_intervals(
+    speech_samples: list[dict],
+    total_samples: int,
+    sample_rate: int,
+    audio_path: Path | None = None,
+) -> dict:
+    """源侧 VAD 区间载荷（T-008 落盘，T-012 Compress 消费）。"""
+    duration = total_samples / sample_rate if sample_rate else 0.0
+    speech = _spans_from_samples(speech_samples, sample_rate)
+    return {
+        "schema_version": 1,
+        "method": "silero_vad",
+        "audio": str(audio_path) if audio_path is not None else None,
+        "sample_rate": sample_rate,
+        "duration_seconds": round(duration, 3),
+        "speech": speech,
+        "silence": silence_intervals(speech, duration),
+    }
+
+
+def write_vad_intervals(path: Path, payload: dict) -> None:
+    """原子落盘 VAD 区间 JSON（同目录临时文件 -> 替换）。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with tmp.open("w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+    tmp.replace(path)
+
 
 def get_chunk_boundaries(
     audio: torch.Tensor,
     vad_model,
-    target_seconds: int = 180,
-    max_seconds: int = 295,
-    sample_rate: int = 16000,
+    target_seconds: int | None = None,
+    max_seconds: int | None = None,
+    sample_rate: int | None = None,
+    speech: list[dict] | None = None,
 ) -> list[int]:
     """用 Silero VAD 检测语音区间，规划 WAV 的切分边界（采样点索引）。
 
@@ -50,26 +221,28 @@ def get_chunk_boundaries(
     参数：
         audio:          单声道波形，shape (N,)，dtype 任意（VAD 内部会处理）
         vad_model:      已加载并 eval() 的 Silero VAD 模型
-        target_seconds: 每块的目标时长，默认 180 秒
-        max_seconds:    每块的硬上限，默认 295 秒
-        sample_rate:    采样率，默认 16000，必须与 audio 实际采样率一致
+        target_seconds: 每块的目标时长；None 时取 config stage0_vad.chunk_target_seconds
+        max_seconds:    每块的硬上限；None 时取 config stage0_vad.chunk_max_seconds
+        sample_rate:    采样率；None 时取 config stage0_vad.sample_rate，
+                        必须与 audio 实际采样率一致
+        speech:         预先算好的语音区间（detect_speech_intervals 结果）；
+                        None 时本函数自行调用 VAD，避免同一段音频重复跑 VAD
 
     返回：
         采样点索引列表，严格递增，最后一个元素一定是 len(audio)。
         例如 [480000, 960000, 1440000] 表示切成 3 块：
         [0:480000]、[480000:960000]、[960000:1440000]。
-    """ 
+    """
+    params = _vad_params()
+    if target_seconds is None:
+        target_seconds = int(params["chunk_target_seconds"])
+    if max_seconds is None:
+        max_seconds = int(params["chunk_max_seconds"])
+    if sample_rate is None:
+        sample_rate = int(params["sample_rate"])
 
-    speech = get_speech_timestamps(
-        audio,
-        vad_model,
-        sampling_rate=sample_rate,
-        threshold=0.5,
-        min_speech_duration_ms=250,
-        min_silence_duration_ms=500,
-        speech_pad_ms=200,
-        return_seconds=False,
-    )
+    if speech is None:
+        speech = detect_speech_intervals(audio, vad_model, sample_rate)
 
     silence_points = [
         (a["end"] + b["start"]) // 2
@@ -82,7 +255,7 @@ def get_chunk_boundaries(
 
     target = target_seconds * sample_rate
     max_size = max_seconds * sample_rate
-    min_size = 60 * sample_rate
+    min_size = int(params["chunk_min_seconds"]) * sample_rate
 
     boundaries = []
     start = 0
@@ -112,8 +285,8 @@ def get_chunk_boundaries(
 
 def split_wav(
     wav_files: list[Path],
-    target_seconds: int = 180,
-    max_seconds: int = 295,
+    target_seconds: int | None = None,
+    max_seconds: int | None = None,
 ) -> list[Path]:
     """
     批量切分 WAV 文件：每个文件用 VAD 规划边界，按边界切片另存。
@@ -126,61 +299,94 @@ def split_wav(
 
     参数：
         wav_files:      待切分的 WAV 文件路径列表
-        target_seconds: 每块目标时长，默认 180 秒
-        max_seconds:    每块硬上限，默认 295 秒
+        target_seconds: 每块目标时长；None 时取 config stage0_vad.chunk_target_seconds
+        max_seconds:    每块硬上限；None 时取 config stage0_vad.chunk_max_seconds
 
     返回：
         所有生成的分块 WAV 路径列表，顺序与写入顺序一致。
 
     副作用：
         - 在 SPLIT_DIR 下创建子目录并写文件；
+        - 在 <SPLIT_DIR>/<stem>/vad_intervals.json 原子落盘语音/非语音区间（T-008）；
         - 打印每个文件的切分进度和每块的时长。
+
+    生命周期（DESIGN §4 / I-08）：
+        VAD 设备与 dtype 显式取自 config；VAD 段结束（正常或异常）时
+        解除模型引用并清理适用缓存，再进入 ASR/Aligner 阶段。
     """
-    sample_rate = 16000
+    params = _vad_params()
+    sample_rate = int(params["sample_rate"])
+    device = _resolve_vad_device(params["device"])
+    dtype = _resolve_vad_dtype(params["dtype"])
+    print(f"VAD 设备: {device} / dtype: {dtype}（config stage0_vad）", flush=True)
 
-    vad_model = load_silero_vad(onnx=False)
-    vad_model.eval()
-
+    vad_model = None
     all_chunks = []
 
-    for wav_file in wav_files:
-        print(f"\n开始切分: {wav_file.name}")
+    try:
+        vad_model = load_silero_vad(onnx=False)
+        vad_model = vad_model.to(device=device, dtype=dtype)
+        vad_model.eval()
 
-        audio, sr = sf.read(wav_file, dtype="float32")
+        for wav_file in wav_files:
+            print(f"\n开始切分: {wav_file.name}")
 
-        if sr != sample_rate:
-            raise ValueError(f"{wav_file.name} 采样率错误: {sr}")
+            audio, sr = sf.read(wav_file, dtype="float32")
 
-        if audio.ndim == 2:
-            audio = audio.mean(axis=1)
+            if sr != sample_rate:
+                raise ValueError(f"{wav_file.name} 采样率错误: {sr}")
 
-        if len(audio) == 0:
-            print(f"跳过空音频: {wav_file.name}")
-            continue
+            if audio.ndim == 2:
+                audio = audio.mean(axis=1)
 
-        boundaries = get_chunk_boundaries(
-            torch.from_numpy(audio),
-            vad_model,
-            target_seconds,
-            max_seconds,
-            sample_rate,
-        )
+            if len(audio) == 0:
+                print(f"跳过空音频: {wav_file.name}")
+                continue
 
-        output_dir = SPLIT_DIR / wav_file.stem
-        output_dir.mkdir(parents=True, exist_ok=True)
+            audio_on_device = torch.from_numpy(audio).to(device=device, dtype=dtype)
+            # 同一段音频只跑一次 VAD：切分边界与区间落盘共用 speech
+            speech = detect_speech_intervals(audio_on_device, vad_model, sample_rate)
+            boundaries = get_chunk_boundaries(
+                audio_on_device,
+                vad_model,
+                target_seconds,
+                max_seconds,
+                sample_rate,
+                speech=speech,
+            )
+            audio_on_device = None  # 逐文件释放设备侧音频，避免显存随文件累积
 
-        start = 0
+            output_dir = SPLIT_DIR / wav_file.stem
+            output_dir.mkdir(parents=True, exist_ok=True)
 
-        for i, end in enumerate(boundaries, 1):
-            output_path = output_dir / f"chunk_{i:04d}.wav"
-            chunk = audio[start:end]
+            # T-008：持久化 VAD 语音/非语音区间，供 T-012 Compress 判纯空白/语音段
+            write_vad_intervals(
+                output_dir / "vad_intervals.json",
+                build_vad_intervals(speech, len(audio), sample_rate, wav_file),
+            )
+            speech = None
 
-            sf.write(output_path, chunk, sample_rate, subtype="PCM_16")
+            start = 0
 
-            print(f"生成 {output_path.name} | 时长: {len(chunk) / sample_rate:.2f} 秒")
+            for i, end in enumerate(boundaries, 1):
+                output_path = output_dir / f"chunk_{i:04d}.wav"
+                chunk = audio[start:end]
 
-            all_chunks.append(output_path)
-            start = end
+                sf.write(output_path, chunk, sample_rate, subtype="PCM_16")
+
+                print(f"生成 {output_path.name} | 时长: {len(chunk) / sample_rate:.2f} 秒")
+
+                all_chunks.append(output_path)
+                start = end
+    finally:
+        # 显式卸载：正常与异常路径都释放 VAD 并清适用缓存，再进入后续模型阶段
+        vad_model = None
+        # 解除循环里残留的设备侧音频张量引用，保证显存真正回落到加载前水平
+        audio_on_device = None
+        boundaries = None
+        speech = None
+        release_vad_cache()
+        print(f"VAD 已卸载（device={device}），缓存已清理", flush=True)
 
     print(f"\n总共生成 {len(all_chunks)} 个音频分块")
 
@@ -711,19 +917,54 @@ def format_timestamp(seconds: float) -> str:
         f"{milliseconds:03d}"
     )
 
+_LEGACY_SRT_KEYS = (
+    "max_chars_cjk", "max_chars_default", "max_duration", "max_gap")
+
+
+def _legacy_srt_params() -> dict:
+    """旧版 Stage 4 分组参数：唯一来源 config.yaml legacy_srt 段（F-05/I-10）。
+
+    缺文件/缺段/缺键一律抛 ValueError：数值参数禁止回落到代码内硬编码。
+    """
+    try:
+        section = load_config()["legacy_srt"]
+    except (FileNotFoundError, KeyError, TypeError) as exc:
+        raise ValueError(
+            "config.yaml 缺少 legacy_srt 段（F-05：数值参数必须来自 config）") from exc
+    if not isinstance(section, dict):
+        raise ValueError("config legacy_srt 必须是映射（F-05）")
+    missing = [key for key in _LEGACY_SRT_KEYS if key not in section]
+    if missing:
+        raise ValueError(f"config legacy_srt 缺键: {missing}（F-05）")
+    return section
+
+
 def group_words_into_subtitles(
     words: list[dict],
     language: str,
     max_chars: int | None = None,
-    max_duration: float = 5.5,
-    max_gap: float = 0.8,
+    max_duration: float | None = None,
+    max_gap: float | None = None,
 ) -> list[dict]:
-    """将词级时间戳组合成字幕片段，保留零时长词的文本"""
+    """将词级时间戳组合成字幕片段，保留零时长词的文本
+
+    上限默认值全部来自 config.yaml legacy_srt（F-05/I-10），显式传参优先；
+    None 表示"用 config 值"，不再有代码内默认常量。
+    """
 
     cjk_languages = {"Chinese", "Japanese", "Cantonese"}
 
-    if max_chars is None:
-        max_chars = 24 if language in cjk_languages else 42
+    if max_chars is None or max_duration is None or max_gap is None:
+        params = _legacy_srt_params()
+        if max_chars is None:
+            max_chars = int(
+                params["max_chars_cjk"]
+                if language in cjk_languages
+                else params["max_chars_default"])
+        if max_duration is None:
+            max_duration = float(params["max_duration"])
+        if max_gap is None:
+            max_gap = float(params["max_gap"])
 
     closing_punctuation = set(
         ",.!?;:%)]}，。！？；：、）》」』】"
@@ -1114,33 +1355,42 @@ def main():
     #             3.4 LLM 仲裁（Ollama 保温） -> 3.5 split）
     # ==========================
 
-    for video_name in sorted(alignment_paths):
+    # SPEC §7 / DESIGN §4：Ollama 请求一律 keep_alive=0（config llm.keep_alive），
+    # 且阶段结束必须显式卸载——正常、legacy（use_legacy_grouping=true）与异常
+    # 路径都走 finally，不得依赖 5 分钟保温过期（F-04/I-09）。
+    try:
+        for video_name in sorted(alignment_paths):
+            try:
+                mapping.process_video(video_name)
+                nlp_a.process_video(video_name)
+                nlp_b.process_video(video_name)
+                # 3.4 LLM 仲裁（§11）：每请求 keep_alive=0，结束即卸载；
+                # 前置检查未通过（Ollama 不可达 / 模型未拉取）按 R12 降级跳过
+                try:
+                    arbitrate.process_video(video_name)
+                except RuntimeError as exc:
+                    print(f"警告：3.4 LLM 仲裁跳过（R12 降级，不中断管线）: {video_name}: {exc}")
+                split.process_video(video_name)
+                # 3.6 LLM 翻译（§10/§11）：translation.json 缓存 + blocks 审计 +
+                # 指标 + <video>.srt 双语产物；卸载统一在循环外的 finally
+                # （翻译是最后一个 Ollama 阶段）；前置检查未通过按 R12 降级跳过，
+                # 其余异常由外层 R12 兜底（合并断言例外不变）
+                try:
+                    translate.process_video(video_name)
+                except RuntimeError as exc:
+                    print(f"警告：3.6 LLM 翻译跳过（R12 降级，不中断管线）: {video_name}: {exc}")
+            except ValueError as exc:
+                if "合并断言" in str(exc):
+                    raise  # §2.2 合并断言：R12 唯一允许中断的例外
+                print(f"警告：精修阶段失败（R12 降级，不中断管线）: {video_name}: {exc}")
+            except FileNotFoundError as exc:
+                print(f"警告：精修阶段失败（R12 降级，不中断管线）: {video_name}: {exc}")
+    finally:
+        # 显式卸载：legacy 分支与异常路径此前会漏（F-04），此处统一兜底
         try:
-            mapping.process_video(video_name)
-            nlp_a.process_video(video_name)
-            nlp_b.process_video(video_name)
-            # 3.4 LLM 仲裁（§11）：process_video 默认保温不卸载，
-            # M12 翻译共用同一 Ollama 窗口后显式卸载；
-            # 前置检查未通过（Ollama 不可达 / 模型未拉取）按 R12 降级跳过
-            try:
-                arbitrate.process_video(video_name)
-            except RuntimeError as exc:
-                print(f"警告：3.4 LLM 仲裁跳过（R12 降级，不中断管线）: {video_name}: {exc}")
-            split.process_video(video_name)
-            # 3.6 LLM 翻译（§10/§11）：translation.json 缓存 + blocks 审计 +
-            # 指标 + <video>.srt 双语产物；此处不卸载（Stage 4 双语写出后
-            # 统一显式卸载）；前置检查未通过按 R12 降级跳过，其余异常由
-            # 外层 R12 兜底（合并断言例外不变）
-            try:
-                translate.process_video(video_name)
-            except RuntimeError as exc:
-                print(f"警告：3.6 LLM 翻译跳过（R12 降级，不中断管线）: {video_name}: {exc}")
-        except ValueError as exc:
-            if "合并断言" in str(exc):
-                raise  # §2.2 合并断言：R12 唯一允许中断的例外
-            print(f"警告：精修阶段失败（R12 降级，不中断管线）: {video_name}: {exc}")
-        except FileNotFoundError as exc:
-            print(f"警告：精修阶段失败（R12 降级，不中断管线）: {video_name}: {exc}")
+            translate.unload_model()
+        except (RuntimeError, ValueError) as exc:
+            print(f"警告：Ollama 模型卸载跳过（R12 降级，不影响产物）: {exc}")
 
     # ==========================
     # Stage 4: SRT Generation（config pipeline.use_legacy_grouping 控制）
@@ -1181,11 +1431,6 @@ def main():
                 print(f"警告：双语 SRT 未落盘: {video_name} -> {path}")
                 continue
             print(f"{video_name} -> {path}")
-        # 翻译结束显式卸载（§11：翻译是最后一个 Ollama 阶段）
-        try:
-            translate.unload_model()
-        except (RuntimeError, ValueError) as exc:
-            print(f"警告：翻译模型卸载跳过（R12 降级，不影响产物）: {exc}")
 
     return summarize_subtitle_outputs(
         alignment_paths, use_legacy_grouping=use_legacy_grouping)

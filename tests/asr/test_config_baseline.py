@@ -24,6 +24,13 @@ EXPECTED_PIPELINE = {
     "use_legacy_grouping": False,
 }
 
+EXPECTED_LEGACY_SRT = {
+    "max_chars_cjk": 24,
+    "max_chars_default": 42,
+    "max_duration": 5.5,
+    "max_gap": 0.8,
+}
+
 EXPECTED_EDITS = {
     "max_distance": 0.5,
     "max_density": 0.10,
@@ -114,7 +121,7 @@ EXPECTED_LLM = {
     "num_predict_translate": 1500,
     "num_predict_zh": 1200,
     "zh_batch_size": 15,
-    "keep_alive": "5m",
+    "keep_alive": 0,
     "timeout_first": 120,
     "timeout_normal": 60,
     "max_retries": 2,
@@ -140,6 +147,7 @@ EXPECTED_MAPPING = {
 
 EXPECTED_SECTIONS = {
     "pipeline": EXPECTED_PIPELINE,
+    "legacy_srt": EXPECTED_LEGACY_SRT,
     "edits": EXPECTED_EDITS,
     "nlp": EXPECTED_NLP,
     "glossary": EXPECTED_GLOSSARY,

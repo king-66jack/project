@@ -2,7 +2,9 @@
 
 - **ID**：T-006
 - **标题**：一键安装与启动
-- **状态**：TODO
+- **状态**：DONE
+
+> 注：`server\setup_and_start.bat` 一行命令端到端实测 **INCONCLUSIVE**，记为 Lead-owned 部署验收项 **deferred**（公网部署归 Lead Phase 4）；环境与检查类测试通过，不阻塞本卡 DONE。
 - **负责 agent**：backend
 - **并行组**：G0，与 T-009 并行
 - **改动边界**：只写 `server/` 内安装/启动脚本与依赖锁定文件；不得写仓库根、`web/`、`pipeline/`、`tests/`。可通过脚本操作 `web/` 依赖安装，但脚本源码必须位于 `server/`。

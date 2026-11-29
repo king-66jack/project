@@ -2,7 +2,7 @@
 
 - **ID**：T-009
 - **标题**：参数收口与 Ollama 生命周期
-- **状态**：TODO
+- **状态**：DONE
 - **负责 agent**：pipeline
 - **并行组**：G0，与 T-006 并行；与其他 pipeline 卡实际串行派发
 - **改动边界**：只写 `pipeline/asr/config.yaml`、Ollama 调用/仲裁所属代码及非专项硬编码参数段；`pipeline/config.yaml:38-46` 顶层 `stage4_render` 烧录配置归 T-011，不得修改；VAD、Stage1、TTS、Render 专项段分别归 T-008/T-010/T-011，不得越界，不得写 `tests/`。

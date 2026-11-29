@@ -10,7 +10,8 @@
     留空并警告，由人工在 zh_review.tsv 中填写（R12：降级不中断）。
 
 Ollama 契约（§11）：num_ctx=4096 每请求 options 覆写、temperature=0、
-seed 固定、keep_alive="5m" 保温、结束显式卸载
+seed 固定、keep_alive=0（config llm.keep_alive，SPEC §7：请求结束即卸载，
+不保温常驻）、结束显式卸载
 POST /api/generate {"keep_alive": 0}、首次调用 timeout=llm.timeout_first
 （含冷加载）、后续 llm.timeout_normal；全部数值参数来自 config.yaml（R9）。
 
@@ -101,7 +102,8 @@ def _render_prompt(batch_terms: list[dict], template_text: str) -> str:
 def _generate(prompt: str, cfg: dict, timeout: float) -> str:
     """POST /api/generate 单次调用 -> response 文本（薄函数，测试 monkeypatch 点）。
 
-    契约（§11）：format=JSON Schema、stream=False、keep_alive 保温、
+    契约（§11）：format=JSON Schema、stream=False、keep_alive=0
+    （SPEC §7：请求结束即卸载，不得保温常驻）、
     options 每请求覆写 num_ctx/temperature/seed/num_predict（R9）。
     """
     payload = {

@@ -1,6 +1,12 @@
 # 架构设计
 
 > **冻结 2026-11-28，Lead 批准**。本文件同时是后端、Runner、前端及 design-review 的视觉契约。
+> **修订冻结 2026-11-28，Lead 批准：音频为主/视频压缩方向。**
+> **修订冻结 2026-11-28（Phase 2），Lead 批准：音色管理/历史任务/刷新恢复/两层停顿策略/前端视觉精修。**
+> **修订冻结 2026-11-28，Lead 批准：前端多视图信息架构（T-021）与 intra 停顿伪影修复（T-022）。**
+> **修订冻结 2026-11-28，Lead 批准：T-021/T-022 收口，新增长字幕对话区（T-023）与独立 demo 站（T-024）。**
+> **本轮 Lead 批准：T-020 布局骨架与视觉重做；§8 改用单一滚动 owner、媒体优先、紧凑产物与层级去重验收。**
+> **本轮 Lead 最终 PASS：T-013/T-015/T-014/T-016/T-017/T-018/T-019 改 DONE；T-020 已 DONE，不改。Phase 2 任务链闭合，T-025 不纳入。**
 
 ## 1. 总体架构与进程模型
 
@@ -10,29 +16,32 @@ React + TypeScript + Vite（web/）
 FastAPI + Uvicorn，单 worker（server/，API 不载模型）
   → 内存 FIFO + resource/jobs/{id}/job.json
 单线程 Runner
-  → server/asr/.venv 子进程：VAD / ASR / Aligner / Stage1 / Ollama 调用
-  → server/tts/.venv 子进程：pipeline/subtitle_to_audio.py
-  → Render / FFmpeg / FFprobe
+  → server/asr/.venv 子进程：ASR（VAD/ASR/Aligner）→ Stage0 survey → Stage1 / Ollama 调用
+  → server/tts/.venv 子进程：pipeline/subtitle_to_audio.py（完整单元自然 TTS）
+  → Compress：pipeline/stage3_compress.py（纯 CPU 运动分析/时间压缩）
+  → Render / FFmpeg / FFprobe（仅烧录/mux）
 ```
 
 - 同一时刻仅运行一个任务；ASR/TTS 子进程串行，退出即卸载对应模型。
 - API 进程只负责校验、任务状态、事件和白名单文件服务，不导入或加载推理模型。
 - Ollama 请求使用 `keep_alive=0`；8GB 显存约束下不允许模型并行常驻。
 - SSE 提供任务进度，免长任务轮询；取消写 `cancel.flag` 并终止当前子进程的 Windows 进程树。
-- TTS 唯一生产入口是 `pipeline/subtitle_to_audio.py`；`smart_dub.py` 仅作 C/A/B 策略借鉴，不照搬其截断等缺陷。
+- TTS 唯一生产入口是 `pipeline/subtitle_to_audio.py`；`smart_dub.py` 仅作历史参考。C/A/B 塞槽、超槽回退和 `apad` 静音补足废弃，主链为完整单元自然 TTS → compress → render。
 
 ## 2. 目录布局与写边界
 
 ```text
-pipeline/                  ASR、Stage0/1、TTS、Render 实现
+pipeline/                  ASR、Stage0/1、TTS、Compress、Render 实现
 server/                    FastAPI、Runner、安装启动脚本、双 venv
-web/                       React + TS + Vite 单页前端
+web/                       React + TS + Vite 真实端与独立 demo 双入口
+  demo/                    demo 独立壳、内置只读数据与本地样片；输出 dist/demo/
 resource/jobs/{id}/
   input/                   原始上传
   work/                    阶段中间产物、cancel.flag
   output/                  最终视频、SRT、WAV
   job.json                 任务权威状态与文件清单
   events.jsonl             顺序事件审计
+resource/voices/{voice_id}/  用户上传音色（prompt.wav + prompt.lab + voice.json），API 生成
 models/                    本地模型权重
 server/asr/.venv/          ASR 独立环境
 server/tts/.venv/          TTS 独立环境、CosyVoice 与音色
@@ -40,9 +49,9 @@ tests/                     verify 独占验收测试
 docs/                      architect 独占契约与任务卡
 ```
 
-写边界铁律：pipeline 只写 `pipeline/`，backend 只写 `server/`，frontend 只写 `web/`，verify 只写 `tests/`，architect 只写 `docs/`。实现 agent 不得写测试；验收测试由 verify 在 `tests/` 落地。
+写边界铁律：pipeline 只写 `pipeline/`，backend 只写 `server/`，frontend 只写 `web/`，verify 只写 `tests/`，architect 只写 `docs/`。实现 agent 不得写测试；验收测试由 verify 在 `tests/` 落地。T-024 仅可写 `web/demo/` 与 `web/vite.config.ts`；demo 与真实端不得共享生产 client 或生产壳，backend 零配合。
 
-配置分工：`pipeline/asr/config.yaml` 是 ASR 链数值参数唯一来源；`pipeline/config.yaml` 是顶层阶段配置，其中 `stage4_render`（`:38-46`）本轮契约改为烧录。
+配置分工：`pipeline/asr/config.yaml` 是 ASR 链数值参数唯一来源；`pipeline/config.yaml` 是顶层阶段配置，其中 `stage3_compress` 段归 T-012，`stage4_render`（`:38-46`）烧录段归 T-011。
 
 产物永久保留至用户自删。文件服务只解析作业白名单内的四类最终产物，拒绝目录穿越及任意路径读取。
 
@@ -55,13 +64,15 @@ docs/                      architect 独占契约与任务卡
 | `schema_version` | integer | 固定为 1，不兼容变更须递增并迁移 |
 | `id` | string | 服务端生成的任务 ID，同时作为作业目录名 |
 | `status` | string | `queued/running/cancelling/succeeded/failed/cancelled` |
-| `stage` | string/null | `survey/asr/stage1/tts/render`；未进入阶段为 null |
+| `stage` | string/null | `asr/survey/stage1/tts/compress/render`；未进入阶段为 null |
 | `percent` | number | 0–100；单调前进，终态成功为 100 |
 | `error` | object/null | 失败时为 `{code,message}`，否则 null |
 | `voice_id` | string | 默认 `voice_odette` |
 | `artifacts` | array | `{kind,path}` 列表；kind 仅四类下载产物 |
 
 `events.jsonl` 每行至少含 `seq`、`ts`、`payload`，其中 `payload` 与任务查询 API 同构。阶段文件先写同目录临时文件，再原子替换；重试按输入指纹和完整产物跳过已完成阶段，半成品不得视为成功。执行队列在内存中，任务与事件落盘；文件清单不引数据库。
+
+用户上传音色元数据 `resource/voices/{voice_id}/voice.json`（`schema_version: 1`）至少含：`id`（目录名，`voice_` 前缀）、`name`（≤40 字）、`kind: "uploaded"`、`prompt_text`（≤500 字，同步写 `prompt.lab`）、`created_at`。参考音频落 `prompt.wav`（仅 .wav，≤20 MiB，时长 3–30s）。内置音色仍在 `server/tts/voice_*`，`kind: "builtin"`，不落 `resource/voices/`。
 
 ## 4. 模型生命周期
 
@@ -70,23 +81,30 @@ docs/                      architect 独占契约与任务卡
 - **TTS 加载点**：`pipeline/smart_dub.py:145,158-166` 与 `pipeline/subtitle_to_audio.py:164-166,205-225`。两个入口的模型对象都必须在正常/异常路径退出前释放并清缓存；生产只调用后者，子进程退出作为最终资源边界。
 - **Ollama**：仲裁和翻译请求均传 `keep_alive=0`，不得仅依赖默认 5 分钟保温；异常路径同样执行。
 - API 与 Runner 主进程不得持有 CUDA 模型；推理只存在于对应 venv 子进程。
+- Compress 仅使用 CPU ffmpeg/opencv，不加载 GPU 模型或调用 CUDA，符合 8GB 显存环境。
 
-## 5. TTS 与 Stage1 协同
+## 5. 自然 TTS 与 Compress 协同
 
-1. C：自然时长入槽，不修改音频。
-2. A：仅使用合法间隙重定时，保证不重叠、不越界。
-3. B：执行真实音频时间拉伸，范围仅 `1.0 < ratio ≤ 1.1`。
-4. 仍超槽时 TTS 返回可审计的超槽结果，Runner 调 Stage1 缩短文本后重合成；Stage1 是唯一改写 owner，TTS 不改文本。
-5. 最终仍不能入槽则任务失败。禁止音频截断、无上限 stretch、截断后保留旧 SRT。
-6. 全片扫描峰值，异常句重合成，最终峰值归一 0.7；retimed SRT 必须与最终音频逐句一致。
+1. 主链为**完整单元自然 TTS → compress → render**；废弃 C/A/B 塞槽、超槽回退、`apad` 和保源时长旧不变量。Stage1 仍是唯一语义改写 owner，TTS 不改文本、不截断音频。
+2. TTS 按完整语义单元自然合成主音频，输出自然中文 WAV/SRT、单元 manifest 和 `vad_intervals.json`。manifest 至少覆盖 `unit_id`（稳定序号，形如 `unit_0001`…）、源起止、自然起止、`natural_duration`、中文 text、英文 text；英文按单元源区间从源 SRT 汇集并分配 `unit_id`，T-010 不改。由此解决 VAD 区间未落盘及 units 无稳定 ID/英文的 UNKNOWN。
+3. 全片扫描峰值，异常句重合成，最终峰值归一 0.7；VAD/TTS 用后显式卸载。
+4. Compress 输入源视频、VAD 区间、Stage1 完整单元和 TTS 自然时长/manifest，以 CPU 5fps signalstats/帧差测运动，输出连续压缩图（逐段变速因子）、无声压缩片、最终 WAV 和最终时间轴中/双语 SRT。
+5. 纯空白（非语音+静态）默认 8x；仅空白≥30s 才裁切，裁后残留≤2s。语音+静态按配音时长自由变速；配音更长允许视频减速<1x。语音+运动和非语音运动均限速≤1.2x，保护鼠标轨迹上下文。
+6. 两层停顿均由 T-008 写入主音频（Lead 批准）：**单元间停顿 = clamp(源间隙 × 0.40, 0.30s, 1.20s)**（已实现，`stage2_dub.unit_pause_ratio/unit_pause_min_seconds/unit_pause_max_seconds`，逐边界计算）；**单元内（源 cue 边界处）停顿 = clamp(源静音 × 0.40, 0.15s, 1.20s)**（方案 a，取代 `collapse_long_silences` 一刀压 150ms 旧策略；后处理安全修复归 T-022）。背景：真实语料 27/28 单元间边界落在 0.30 下限（merge_gap 0.6s 已并 cue），单元内静音被旧策略抹除是“一直说下去”的根因。Compress 仅补运动限速超额静音，不叠加基线、不拉伸音频；静态判定为 YDIF<0.05 持续 3s。8x、30s/2s、0.40/0.30/1.20、0.40/0.15/1.20、YDIF/3s 均为 **Lead 批准默认值，可配置，实现时验证**，压缩侧配置位于 `stage3_compress`（`unit_pause_baseline_seconds` 仅历史记录单元间下限 0.30s，本阶段不重复添加）。
+   - **intra 后处理安全约束（T-022）**：仅在真实低能量静音且 `source_gap>0` 时插入或抬高停顿，`source_gap=0` 不得强制 floor/insert；落点须验证两侧低能量窗口，禁止在活跃语音中插入；静音与单元拼接使用 5–10ms 交叉淡化或低电平底噪，禁止硬零拼接或单点最低幅度后直接 `np.zeros`；不得改变两层 clamp 公式与最终时长不变量，也不得恢复 `collapse_long_silences`。
+7. Compress 独占时间轴；禁止截断、无上限 stretch、`apad` 静音补足或保留旧 SRT。
+8. 零源自然间隙以冻结帧承载：freeze 段取末帧经 tpad clone 撑满自然间隙时长，画面保持上一帧，停顿由 T-008 音频间隙承担，映射仍连续；各段段尾帧数经 tpad/trim 精确对齐压缩图。
+9. 显示级再切分：`split_cue_entry`/`_choose_cue_parts`/`_partition_detail` 在单元 span 内把单元级字幕再切为英中成对 sub-cue，切点优先句读边界；配对计时按英中长度比例均值（0.5EN+0.5ZH）分配，音频、压缩图与成片总时长不变。审计含 `count/unit_count/sub_cues_added/split_units/unit_spans_preserved/readability`；`checks.subtitles.count` 语义为字幕条数（非单元数）。极短单元不强行切分（仅折行），残余可读性超限记入 `readability.over_limit_cues`。
 
 ## 6. Render 烧录契约
 
+- Render 仅按压缩图 mux 无声压缩片、最终 WAV 与 retimed 双语字幕，不再变速、裁切、补停顿或静音补足。
 - 使用 subtitles 滤镜将双语字幕直接烧录到画面，英文在上、中文在下；推翻 `mov_text` 方案。
 - 视频：x264，CRF20，preset medium；保持源分辨率和源帧率。
-- 音频：AAC，48kHz，192kbps；配音不足部分以静音补足，禁止 `-shortest`。
-- 输出前保留最终 WAV 与 retimed SRT；合成失败不得删除审计产物。
-- 验收用 ffprobe 比较原视频、配音 WAV、输出成片时长，两两差不超过源视频 1 帧；对输出抽帧并确认可见双语字幕。
+- 音频：AAC，48kHz，192kbps；禁止 `apad` 和 `-shortest`，禁止截断。
+- 输出前保留最终 WAV、retimed SRT 与连续压缩图；合成失败不得删除审计产物。
+- 最终 WAV 必须已满足 §5.6 intra 后处理安全约束；Render 不得重新引入硬零拼接、语音中停顿或无淡化静音拼接。
+- **新时长不变量**：成片视频、成片音频、容器三时长一致且等于压缩图终点，最终 WAV 也与之一致；两两差≤1 输出帧（25fps 时 1 帧=0.04s），不再比较源时长（成片故意比源短）。对输出抽帧并确认可见双语字幕。
 
 ## 7. 字段级 API 规范
 
@@ -96,10 +114,11 @@ docs/                      architect 独占契约与任务卡
 
 `POST /api/jobs`
 
-- 请求：`multipart/form-data`；`video: File` 必填；`voice_id: string` 可选，默认 `voice_odette`。
+- 请求：`multipart/form-data`；`video: File` 必填，仅 `.mp4`；`voice_id: string` 可选，默认 `voice_odette`。
+- 上传上限 **1 GiB = 1073741824 字节**（Lead 定值）：按声明 Content-Length 与实际接收字节双重校验，超限返回 **400** `upload_too_large`。
 - 先在保存文件前检查可用磁盘，不足返回 **507**，不创建可执行任务。
 - 成功：**202**，`{id:string,status:"queued"}`。
-- 缺少/非法视频或音色参数：**400**。
+- 缺少/非 `.mp4`/非法视频或音色参数：**400**。
 
 ### 7.2 查询任务
 
@@ -116,7 +135,7 @@ docs/                      architect 独占契约与任务卡
 }
 ```
 
-`stage` 为 null 或 `survey/asr/stage1/tts/render`；`percent` 为 0–100；失败时 `error` 为 `{code,message}`；`artifacts` 的 kind 仅 `video/bilingual_srt/zh_srt/wav`，仅列出已完整落盘产物。任务不存在返回 404。
+`stage` 为 null 或 `asr/survey/stage1/tts/compress/render`；`percent` 为 0–100；失败时 `error` 为 `{code,message}`；`artifacts` 的 kind 仅 `video/bilingual_srt/zh_srt/wav`，仅列出已完整落盘产物。任务不存在返回 404。
 
 ### 7.3 取消任务
 
@@ -129,11 +148,25 @@ docs/                      architect 独占契约与任务卡
 ```json
 {
   "default_voice_id": "voice_odette",
-  "voices": [{"id":"voice_odette","name":"Odette","default":true}]
+  "voices": [{"id":"voice_odette","name":"Odette","default":true,"kind":"builtin"}]
 }
 ```
 
-每项字段固定为 `id:string,name:string,default:boolean`。
+每项字段固定为 `id:string,name:string,default:boolean,kind:string`；`kind` 仅 `builtin|uploaded`（Lead 批准新增字段）。列表合并内置（`server/tts/voice_*`）与上传（`resource/voices/`）音色；默认项恒为 `voice_odette`。
+
+`POST /api/voices`（Lead 批准默认值全批）
+
+- 请求：`multipart/form-data`；`audio: File` 必填，仅 `.wav`，上限 **20 MiB = 20971520 字节**，时长 **3–30s**；`text: string` 必填（参考文本，≤**500** 字）；`name: string` 必填（≤**40** 字）。
+- 保存前磁盘预检，不足 **507**；扩展名/大小/时长/文本/名称任一不合规 **400**；名称或 id 冲突 **409**。
+- 成功：**201**，返回新建项 `{id,name,default:false,kind:"uploaded"}`；落盘 `resource/voices/{id}/{prompt.wav,prompt.lab,voice.json}`（原子落盘）。
+
+`DELETE /api/voices/{id}`
+
+- 仅 `kind:"uploaded"` 可删；成功 **200** `{id,deleted:true}`，移除对应目录，不得级联删除任务。
+- 被 `queued/running/cancelling` 任务引用的上传音色拒删 **409** `voice_in_use`，音色目录保留（实现证据 `server/api/voices.py:332-339`，占用状态判定见 `:350-363`）。
+- 内置音色拒删 **409** `voice_not_deletable`；不存在 **404**；其余删除约束不变。
+
+Runner 接线：上传音色任务由 Runner 传 `--prompt-wav resource/voices/{id}/prompt.wav`（`prompt.lab` 同目录，入口自读），内置音色维持现有 `--voice` 路径；`pipeline/` 零改动（T-014）。`POST /api/jobs` 的 `voice_id` 须为已知音色（内置或上传），否则 400。
 
 ### 7.5 任务事件
 
@@ -141,7 +174,8 @@ docs/                      architect 独占契约与任务卡
 
 - 响应 `text/event-stream`，无需长任务轮询。
 - 每个事件携带递增 `id: {seq}`，`data:` 为与 `GET /api/jobs/{id}` 完全相同的 JSON payload。
-- 事件来源为 `events.jsonl`，成功、失败、取消终态均发送最终 payload。
+- 事件来源为 `events.jsonl`，成功、失败、取消终态均发送最终 payload。T-003 的 API/SSE payload 结构不变，仅 `stage` 枚举增加 `compress`。
+- **全量回放（刷新恢复契约）**：新建连接（无 `Last-Event-ID`）从 `events.jsonl` 首条起全量回放既有事件，再续接实时事件；终态 payload 发送后结束流。前端刷新恢复即依赖该回放（见 §8.1），后端不得只推送增量导致刷新后进度丢失。
 
 ### 7.6 产物文件
 
@@ -151,40 +185,75 @@ docs/                      architect 独占契约与任务卡
 - 支持 HTTP `Range`，有效分段返回 206；attachment 设置下载响应头。
 - 任务/产物不存在 404，非法 kind/disposition 400，产物未就绪或状态冲突 409。
 
+### 7.7 历史任务
+
+`GET /api/jobs` → **200** `{jobs: [...]}`：数组元素与 §7.2 单任务 payload 同构，按 `id` 降序（最新在前）；无任务时为空数组。不引入数据库，来源为 `resource/jobs/` 目录扫描 + 内存队列状态。
+
+`DELETE /api/jobs/{id}`
+
+- 仅终态 `succeeded/failed/cancelled` 可删；成功 **200** `{id,deleted:true}`，移除整个 `resource/jobs/{id}/` 目录并同步内存状态。
+- **`queued/running/cancelling` 均拒删 409 `job_not_deletable`**（Lead 批准，冻结码）；不存在 **404**。
+- 删除是“产物永久保留至用户自删”的自删入口；不得级联删除其他任务或音色。
+
 ## 8. 前端设计与视觉契约
 
-### 8.1 组件与交互流
+### 8.1 视图、组件与交互流
 
-- `UploadPanel`：选择/拖入本地视频，展示文件信息与磁盘/校验错误。
-- `VoiceSelect`：加载音色，默认 Odette。
-- `JobProgress`：建立 SSE，显示阶段、百分比、失败错误；提供取消及取消中状态。
-- `SubtitlePreview`：预览双语 SRT，展示英上中下顺序。
-- `VideoPreview`：预览烧录成片与本地 demo 样片。
-- `ArtifactDownloads`：成片、双语 SRT、中文 SRT、WAV 下载。
+三个视图职责冻结，均须有独立可刷新 URL/深链接，并由浏览器前进/后退恢复：
+
+- **工作台**：创建任务，承载上传、音色选择/管理与提交；创建成功进入任务详情。上传框不得固定 `208px`，选文件后收缩；顶部说明与导航去重；手机导航持久可见。
+- **任务库**：历史任务列表同时呈现状态、阶段与百分比；点击任务进入详情；仅终态可删除，删除当前详情任务后回任务库。减少面板嵌套，提高 ID/时间可读性，删除键保持次要视觉层级。
+- **任务详情**：单任务进度、SSE 恢复、取消、双语字幕/视频预览与四类产物下载。媒体预览区常驻可见，进度轨不得挤压视频；百分比可仅由进度条宽度与 ARIA 表达，不强制可见数字；状态、百分比数字、六阶段与横幅不得重复表达；产物使用紧凑单行/双列容器。
+
+组件按视图归属：
+
+- `UploadPanel`：选择/拖入本地视频，展示文件信息与磁盘/校验错误；空态上传框与选文件后的紧凑态使用不同高度。
+- `VoiceSelect` / `VoiceManager`：加载音色（含 `kind` 区分内置/上传），默认 Odette；上传参考音频（前端先校验 .wav/20MiB/文本≤500/名称≤40，超限不发请求；时长 3–30s 以服务端校验为准），删除仅限上传音色且需确认，内置不可删。
+- `JobHistory`：历史任务列表（状态/阶段/百分比），点击恢复查看；删除仅终态可用，非终态明确提示 409 `job_not_deletable`。
+- `JobProgress`：建立 SSE，显示六阶段、状态、失败错误，包含 `compress` 阶段展示；提供取消及取消中状态。百分比可仅用于进度条宽度及 `progressbar` ARIA 值/文本，不强制额外可见数字；保留阶段轨与无障碍语义，不得与页面标题、阶段轨或横幅重复堆叠同一进度信息。
+- **刷新恢复**：创建任务成功时写 localStorage 键 **`studyhack.last_job_id`**（键名冻结）；进入或刷新任务详情时若该键存在，`GET /api/jobs/{id}` 后对非终态任务建立 SSE 全量回放恢复进度；任务终态或删除后清除该键；任务已不存在（404）时清除并回落到工作台上传态。详情深链接须能恢复同一任务，前进/后退须恢复对应视图与任务；页面壳不得产生第二个长滚动，长内容由局部容器承担。
+- `SubtitlePreview`：预览双语 SRT，展示英上中下顺序；长字幕使用独立限高 `clamp(240px, 48dvh, 560px)` 滚动区，字幕数量不得撑长区外页面。支持全文搜索、命中与当前 cue 双重高亮、点击 cue 定位媒体；用户滚动暂停自动跟随，提供“回当前”恢复；区域内支持 ↑↓ 切换 cue、Enter 定位、`/` 聚焦搜索、Esc 退出搜索/键盘模式；刷新恢复 query、当前 cue 与 follow 状态。桌面端字幕与媒体双栏常驻，移动端点击定位后可见媒体；英中层级、时间栏宽度与每屏信息密度由 T-020 重做。本期不虚拟化，5000 cue 为性能闸门。
+- `VideoPreview`：预览烧录成片，媒体预览区在任务详情常驻可见；真实端与 demo 本地样片分别归属独立壳。
+- `ArtifactDownloads`：成片、双语 SRT、中文 SRT、WAV 下载；使用紧凑单行/双列容器，不无限下叠。
 - `ErrorState` / `CancelButton`：覆盖上传失败、运行失败、取消、终态和 SSE 异常提示。
 
-主流程为“上传 → 音色 → SSE 进度 → 双语 SRT/烧录片预览 → 下载”。失败保留可重试入口与错误详情；取消需确认并反映真实终态，不能用前端假象代替取消结果。
+主流程为“工作台创建 → 任务详情 SSE 进度 → 双语 SRT/烧录片预览 → 下载”；历史任务经任务库进入详情。失败保留可重试入口与错误详情；取消需确认并反映真实终态，不能用前端假象代替取消结果。
 
 ### 8.2 api/demo 隔离
 
-生产客户端位于 `web/src/api/`，demo 数据与只读 client 位于 `web/src/demo/`，两者命名空间独立。demo 只使用内置只读 job 和本地样片，不上传、不启动真实任务、不写生产事件，也不得复用会触发副作用的生产 client。
+真实端生产客户端位于 `web/src/api/`；demo 独立站位于 `web/demo/`，使用独立 HTML 壳、独立入口、内置只读 job 与本地样片。demo 不得复用生产 client 或生产壳，不上传、不启动真实任务、不写生产事件，不请求任何 API；无运行时开关，backend 零配合。真实端不得出现 demo 入口。
+
+T-024 采用同包双入口与 `/demo/` 独立路由，一次 `npm run build` 同时产出真实 `dist/` 和静态 `dist/demo/`；demo 的脚本、样式与样片均使用相对资源，可由静态文件服务直接打开。不得为 demo 增加后端、代理或单独运行时。
 
 ### 8.3 视觉要点
 
-单页、清晰的一步接一步工作区；上传与音色为主操作区，进度为强视觉状态区，字幕和视频预览并列或顺序呈现，下载集中在产物区。失败、取消中、已取消和成功必须有可区分且文字可读的样式；长文件名、长错误和窄屏不得破坏布局。design-review 以本节与上述组件/状态完整性为准。
+废止原“单页一步接一步工作区”，以工作台/任务库/任务详情三视图划分信息职责。废除“卡片堆叠/单页长滚动”作为验收口径，改为验收**单一滚动 owner、媒体优先、紧凑产物与层级去重**：页面壳不产生第二个长滚动，长字幕、长列表等由局部容器承担；任务详情媒体预览常驻，进度轨不挤压视频；产物紧凑排列，状态/阶段/横幅不重复表达，百分比可仅由进度条宽度与 ARIA 表达且不强制可见数字。工作台聚焦创建，任务库聚焦查找与次要删除操作，详情聚焦单任务进度、预览和下载。失败、取消中、已取消和成功必须有可区分且文字可读的样式；长文件名、长错误和窄屏不得破坏布局。design-review 以本节与上述视图/组件/状态完整性为准。
+
+### 8.4 布局骨架与视觉重做（T-020，Lead 指令）
+
+- T-023 长字幕功能、T-024 独立静态 demo 与 T-020 布局骨架/视觉重做均为 DONE；依赖保持 **T-023 → T-024 → T-020**。本轮是布局骨架与视觉重做，不是小修小补。
+- **T-020 收口**：独立 reviewer **PASS**。真实 production 证据为 `web/screenshots/t020-bottom-balance/production/1440x1000.png` 与 `390x844.png`（仓库根 `D:\you-can-do-it`），验证桌面共同顶边/底边平衡、移动端单栏；当前实现为 `web/src/styles.css:518` 下载区 `align-self: end`。demo 截图不作为 production 证据；正式自动回归仍由 T-019 执行。
+- 布局骨架与滚动 owner 明确属于 T-020 呈现层：允许重排 JSX/CSS、去外层卡、调整状态密度、响应式导航、单一滚动 owner、字幕双栏与双重高亮；不得改路由、状态机或业务逻辑。
+- 参考仓库为 `workspace/reference/YouDub-Desktop/apps/web/src`。仅借鉴限宽与组距、窄栏折叠、媒体优先、产物紧凑、步骤后置、字幕与媒体常驻；必须提交 reference mapping。禁止照搬 Hero、渐变、视觉 token、文案、桌面标题栏、多导航、封面分页、画布、代码或具体卡片外观。
+- 保留现有配色、字体、风格与视觉令牌，保留全部冻结功能、长字幕交互与 api/demo 隔离；不改变功能契约、API、数据流、SSE、localStorage、路由、状态机或依赖，不扩展视图。
+- frontend 使用已安装的 **frontend-design** 与 **Impeccable**（/polish /audit /critique /typeset /animate）自查，并留存参考映射、真实 Chrome 截图迭代记录及双技能自查记录；记录放提交说明或 PR 描述，不写 `docs/`。
+- architect 已按本轮 Lead 指令同步 §8；T-020 不写 `docs/`。design-review 按更新后的 §8 与 T-020 任务卡验收。
 
 ## 9. 失败处理
 
 - 磁盘不足在接收前返回 507；非法输入 400，不存在资源 404，状态冲突 409。
 - 阶段采用原子落盘与幂等重试；失败保留完整产物和错误，不将半成品登记为可下载。
 - Ollama/模型缺失在对应前置检查明确失败；FFmpeg/FFprobe 只做存在性检查。
-- 超槽经 Stage1 缩短和重合成后仍失败，任务失败；不得用截断或无上限拉伸伪装成功。
+- 自然 TTS、Compress 或 Render 失败应明确落盘；不得用塞槽、超槽回退、截断、无上限拉伸、`apad` 或保源时长校验伪装成功。
 - 取消写标志并终止 Windows 进程树，最终状态落盘；永久产物仅用户自删。
 
 ## 10. 测试策略
 
-- verify 独占 `tests/`；ASR 文本单测之外，必须补 Stage0/1、TTS、VAD/模型生命周期、Runner、API、Render 和前端契约测试。
-- TTS 测试验证真实 B 拉伸上限、禁止截断/旧 SRT、retimed 一致性、峰值 0.7 和卸载/清缓存。
+- verify 独占 `tests/`；ASR 文本单测之外，必须补 Stage0/1、自然 TTS、Compress、VAD/模型生命周期、Runner、API、Render 和前端契约测试。
+- TTS 测试验证完整单元自然合成、manifest/英文汇集、`vad_intervals.json`、禁止截断/旧 SRT、峰值 0.7 和卸载/清缓存，不再验收 C/A/B 或超槽回退。
+- verify 新增 `tests/pipeline/test_compression_map.py`、`tests/pipeline/test_compression_media.py`；断言压缩映射连续、语音/非语音运动限速≤1.2x、仅极长空白裁切、无 CUDA、最终时间轴一致（成片视频/音频/容器/最终 WAV/压缩图终点两两差≤1 输出帧）。实现 agent 禁写 `tests/`。
 - Windows 取消验收必须真实终止含子进程/孙进程的进程树，不以 mock 代替。
-- 最终使用新 Runner 对真实样片 smoke，禁止复用旧手工产物；执行 ffprobe 三时长和抽帧字幕检查。
+- 最终使用新 Runner 对真实样片和真实新管线 smoke，禁止复用旧手工产物；执行最终时间轴和抽帧字幕检查，不再比较源时长。
 - 测试可用假模型/monkeypatch 做单元覆盖，但 T-007 的真实 smoke 不得用其替代真实链路。
+- **T-019 收口（Phase 2，DONE）**：verify 已完成音色 API（POST 校验全批/GET kind/DELETE 内置 409 `voice_not_deletable`、非终态任务占用 409 `voice_in_use`）、历史 API（列表/终态删除/非终态 409 `job_not_deletable`/不存在 404 `job_not_found`/整目录清理及损坏 `job.json`、无 `job.json` 孤儿目录行为与风险记录）、刷新恢复（localStorage 键 + SSE 全量回放）、Runner `--prompt-wav` 接线（该接线卡 `pipeline/` 零改动）测试；**多视图验收**覆盖三视图、任务跳转、深链接、前进/后退、刷新、历史删除后列表移除/清恢复键/回任务库与 SSE 恢复；**长字幕验收**覆盖 5000 cue 不撑长页面、限高独立滚动、全文搜索、命中/当前 cue 高亮、点击定位媒体、用户滚动暂停自动跟随与回当前、区域内 ↑↓/Enter/`/`/Esc、刷新恢复 query/cue/follow；**demo 验收**覆盖同包双入口独立构建、`dist/demo/` 静态直开与相对资源、网络零 API、真实端无 demo 入口；**停顿 clamp 单测**覆盖两层公式边界值：单元间 clamp(源间隙×0.40, 0.30, 1.20)、单元内 clamp(源静音×0.40, 0.15, 1.20)（低于下限/区间内/高于上限）；**音频伪影回归**覆盖硬零拼接、`source_gap=0` 误插入、语音中插入、两侧低能量落点与 5–10ms 淡化/底噪，且不改变最终时长不变量。最终证据与临时双环境口径见 `docs/tasks/T-019-phase2-verify.md`。
+- **T-019 视觉与布局验收**：真实 Chrome 在 **1440×1000** 与 **390×844** 复核工作台、任务库、任务详情及 demo 独立站的单一滚动 owner、媒体优先、紧凑产物、层级去重与响应式导航；长字幕验证桌面字幕/媒体双栏常驻、移动端点击定位后媒体可见，并保留限高、搜索/命中/当前双重高亮、跟随/键盘/刷新恢复；demo 独立站按 §8.3–§8.4 做视觉复核且维持零 API。正式测试仍由 verify 在 `tests/` 执行。

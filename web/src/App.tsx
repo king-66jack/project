@@ -1,0 +1,655 @@
+/**
+ * 三视图信息架构：工作台创建 / 任务库查找 / 任务详情处理与交付。
+ * hash 路由独立可刷新；创建、历史打开与浏览器历史统一进入详情。
+ * api/demo 双模式隔离；SSE、服务端 payload 与 localStorage 消费契约保持不变。
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { JobPayload, Voice } from './contract.ts';
+import { ClientError, DEFAULT_VOICE_ID, isTerminal } from './contract.ts';
+import { apiClient } from './api/client.ts';
+import type { DemoScenario } from './demo/client.ts';
+import { createDemoClient } from './demo/client.ts';
+import type { SrtCue } from './lib/srt.ts';
+import { parseSrt } from './lib/srt.ts';
+import { clearLastJobId, readLastJobId, writeLastJobId } from './lib/lastJob.ts';
+import type { UploadErrorInfo } from './components/CreateTaskView.tsx';
+import { CreateTaskView } from './components/CreateTaskView.tsx';
+import type { JobDeleteErrorInfo } from './components/JobHistory.tsx';
+import { TaskDetailView } from './components/TaskDetailView.tsx';
+import { TaskLibraryView } from './components/TaskLibraryView.tsx';
+import { IconDoc, IconFilmUpload, IconWarning } from './components/icons.tsx';
+
+type Mode = 'api' | 'demo';
+type ViewName = 'workbench' | 'library' | 'detail';
+type DetailOrigin = 'workbench' | 'library';
+interface RouteState { view: ViewName; jobId: string | null }
+
+function readRoute(): RouteState {
+  const raw = window.location.hash;
+  if (!raw) {
+    const lastJobId = readLastJobId();
+    return lastJobId ? { view: 'detail', jobId: lastJobId } : { view: 'workbench', jobId: null };
+  }
+  const parts = raw.replace(/^#\/?/, '').split('/');
+  if (parts[0] === 'jobs' && parts[1]) {
+    try { return { view: 'detail', jobId: decodeURIComponent(parts[1]) }; }
+    catch { return { view: 'library', jobId: null }; }
+  }
+  if (parts[0] === 'jobs') return { view: 'library', jobId: null };
+  return { view: 'workbench', jobId: null };
+}
+
+function routeHash(view: ViewName, jobId: string | null = null): string {
+  if (view === 'detail' && jobId) return `#/jobs/${encodeURIComponent(jobId)}`;
+  if (view === 'library') return '#/jobs';
+  return '#/workbench';
+}
+
+export default function App() {
+  const [mode, setMode] = useState<Mode>('api');
+  const [demoScenario, setDemoScenario] = useState<DemoScenario>('success');
+  const [route, setRoute] = useState<RouteState>(readRoute);
+  const [detailOrigin, setDetailOrigin] = useState<DetailOrigin>('library');
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailAttempt, setDetailAttempt] = useState(0);
+  const client = useMemo(
+    () => (mode === 'api' ? apiClient : createDemoClient(demoScenario)),
+    [mode, demoScenario],
+  );
+  const previousClientRef = useRef(client);
+
+  const navigate = useCallback((view: ViewName, jobId: string | null = null, replace = false) => {
+    const next = { view, jobId };
+    const hash = routeHash(view, jobId);
+    setRoute(next);
+    if (replace) window.history.replaceState(null, '', hash);
+    else if (window.location.hash !== hash) window.location.hash = hash;
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const next = readRoute();
+      const canonical = routeHash(next.view, next.jobId);
+      if (window.location.hash !== canonical) window.history.replaceState(null, '', canonical);
+      setRoute(next);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    const initial = readRoute();
+    const initialHash = routeHash(initial.view, initial.jobId);
+    if (window.location.hash !== initialHash) window.history.replaceState(null, '', initialHash);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const [voices, setVoices] = useState<Voice[] | null>(null);
+  const [voicesLoading, setVoicesLoading] = useState(true);
+  const [voicesError, setVoicesError] = useState<string | null>(null);
+  const [selectedVoiceId, setSelectedVoiceId] = useState(DEFAULT_VOICE_ID);
+  const [voicesReload, setVoicesReload] = useState(0);
+  const [deletingVoiceId, setDeletingVoiceId] = useState<string | null>(null);
+  const [voiceDeleteError, setVoiceDeleteError] = useState<UploadErrorInfo | null>(null);
+
+  const canManageVoices =
+    mode === 'api' &&
+    typeof client.createVoice === 'function' &&
+    typeof client.deleteVoice === 'function';
+  const canManageHistory =
+    mode === 'api' &&
+    typeof client.listJobs === 'function' &&
+    typeof client.deleteJob === 'function';
+
+  const [file, setFile] = useState<File | null>(null);
+  const [uploadError, setUploadError] = useState<UploadErrorInfo | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const [job, setJob] = useState<JobPayload | null>(null);
+  const [displayPercent, setDisplayPercent] = useState(0);
+  const [sseError, setSseError] = useState<string | null>(null);
+  const [cancelRequesting, setCancelRequesting] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  const [cues, setCues] = useState<SrtCue[] | null>(null);
+  const [srtLoading, setSrtLoading] = useState(false);
+  const [srtError, setSrtError] = useState<string | null>(null);
+  const [srtReload, setSrtReload] = useState(0);
+
+  const [historyJobs, setHistoryJobs] = useState<JobPayload[] | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyReload, setHistoryReload] = useState(0);
+  const [deletingJobId, setDeletingJobId] = useState<string | null>(null);
+  const [historyActionError, setHistoryActionError] = useState<JobDeleteErrorInfo | null>(null);
+
+  const unsubscribeRef = useRef<(() => void) | null>(null);
+  const subscribedJobIdRef = useRef<string | null>(null);
+  const jobIdRef = useRef<string | null>(null);
+
+  /** 服务端 payload 是唯一事实来源；百分比显示单调钳制，不回退。 */
+  const applyPayload = useCallback((payload: JobPayload) => {
+    if (jobIdRef.current !== null && payload.id !== jobIdRef.current) return;
+    setJob(payload);
+    setDisplayPercent((prev) => (payload.percent > prev ? payload.percent : prev));
+    setSseError(null);
+  }, []);
+
+  const openSubscription = useCallback(
+    (id: string) => {
+      unsubscribeRef.current?.();
+      subscribedJobIdRef.current = id;
+      unsubscribeRef.current = client.subscribeJob(id, applyPayload, (error) => {
+        setSseError(error.message || '进度事件流（SSE）异常');
+        client
+          .getJob(id)
+          .then(applyPayload)
+          .catch(() => undefined);
+      });
+    },
+    [client, applyPayload],
+  );
+
+  function resetJobState(): void {
+    unsubscribeRef.current?.();
+    unsubscribeRef.current = null;
+    subscribedJobIdRef.current = null;
+    jobIdRef.current = null;
+    setJob(null);
+    setDisplayPercent(0);
+    setSseError(null);
+    setCancelError(null);
+    setCancelRequesting(false);
+    setCues(null);
+    setSrtError(null);
+  }
+
+  // 模式/场景切换：完整 teardown，回到工作台上传态；首次挂载不得覆盖深链接。
+  useEffect(() => {
+    if (previousClientRef.current === client) return;
+    previousClientRef.current = client;
+    resetJobState();
+    setUploadError(null);
+    setUploading(false);
+    setVoiceDeleteError(null);
+    setDeletingVoiceId(null);
+    setHistoryJobs(null);
+    setHistoryError(null);
+    setHistoryActionError(null);
+    setDeletingJobId(null);
+    setDetailError(null);
+    setDetailLoading(false);
+    navigate('workbench', null, true);
+  }, [client, navigate]);
+
+  useEffect(() => () => unsubscribeRef.current?.(), []);
+
+  /**
+   * 详情深链接与刷新恢复：GET 权威 payload；非终态建立 SSE 全量回放。
+   * 404 清恢复键并替换回工作台；其他错误保留当前视图并提供重试。
+   */
+  useEffect(() => {
+    if (route.view !== 'detail' || !route.jobId) return;
+    const id = route.jobId;
+    if (job?.id === id) {
+      setDetailLoading(false);
+      setDetailError(null);
+      if (!isTerminal(job.status) && subscribedJobIdRef.current !== id) openSubscription(id);
+      return;
+    }
+
+    let cancelled = false;
+    unsubscribeRef.current?.();
+    unsubscribeRef.current = null;
+    subscribedJobIdRef.current = null;
+    jobIdRef.current = id;
+    setJob(null);
+    setDisplayPercent(0);
+    setSseError(null);
+    setCancelError(null);
+    setCancelRequesting(false);
+    setCues(null);
+    setSrtError(null);
+    setDetailError(null);
+    setDetailLoading(true);
+    client
+      .getJob(id)
+      .then((payload) => {
+        if (cancelled || jobIdRef.current !== id) return;
+        setJob(payload);
+        setDisplayPercent(payload.percent);
+        if (isTerminal(payload.status)) {
+          if (mode === 'api') clearLastJobId();
+        } else {
+          if (mode === 'api') writeLastJobId(payload.id);
+          openSubscription(id);
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled || jobIdRef.current !== id) return;
+        if (error instanceof ClientError && error.httpStatus === 404) {
+          if (mode === 'api') clearLastJobId();
+          resetJobState();
+          navigate('workbench', null, true);
+          return;
+        }
+        setDetailError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, mode, route.view, route.jobId, detailAttempt, job?.id, navigate, openSubscription]);
+
+  // 历史列表加载；demo 只读 client 不提供 listJobs/deleteJob。
+  useEffect(() => {
+    if (!canManageHistory || !client.listJobs) {
+      setHistoryJobs(null);
+      return;
+    }
+    let cancelled = false;
+    setHistoryLoading(true);
+    setHistoryError(null);
+    client
+      .listJobs()
+      .then((payload) => {
+        if (!cancelled) setHistoryJobs(payload.jobs);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setHistoryError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        if (!cancelled) setHistoryLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, canManageHistory, historyReload]);
+
+  // 当前任务终态：清恢复键并刷新历史；进行中变化同步到任务库行。
+  useEffect(() => {
+    if (client.mode !== 'api' || !job) return;
+    if (isTerminal(job.status)) {
+      clearLastJobId();
+      setHistoryReload((n) => n + 1);
+      return;
+    }
+    setHistoryJobs((prev) => {
+      if (!prev) return prev;
+      const exists = prev.some((item) => item.id === job.id);
+      return exists
+        ? prev.map((item) => (item.id === job.id ? job : item))
+        : [job, ...prev];
+    });
+  }, [client, job]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setVoicesLoading(true);
+    setVoicesError(null);
+    client
+      .listVoices()
+      .then((payload) => {
+        if (cancelled) return;
+        setVoices(payload.voices);
+        setSelectedVoiceId((prev) =>
+          payload.voices.some((voice) => voice.id === prev)
+            ? prev
+            : payload.default_voice_id || DEFAULT_VOICE_ID,
+        );
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setVoicesError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        if (!cancelled) setVoicesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, voicesReload]);
+
+  const jobId = job?.id ?? null;
+  const bilingualUrl = job?.artifacts.find((artifact) => artifact.kind === 'bilingual_srt')?.url ?? null;
+
+  useEffect(() => {
+    if (!jobId || !bilingualUrl) {
+      setCues(null);
+      return;
+    }
+    let cancelled = false;
+    setSrtLoading(true);
+    setSrtError(null);
+    client
+      .getArtifactText(jobId, 'bilingual_srt')
+      .then((text) => {
+        if (!cancelled) setCues(parseSrt(text));
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setSrtError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        if (!cancelled) setSrtLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, jobId, bilingualUrl, srtReload]);
+
+  async function handleStart(): Promise<void> {
+    if (uploading) return;
+    setUploadError(null);
+    setCancelError(null);
+    setSseError(null);
+    setUploading(true);
+    try {
+      const created = await client.createJob(mode === 'api' ? file : null, selectedVoiceId);
+      // 202 创建成功即写恢复键；demo 不触碰生产恢复键。
+      if (mode === 'api') writeLastJobId(created.id);
+      resetJobState();
+      jobIdRef.current = created.id;
+      setJob({
+        id: created.id,
+        status: created.status,
+        stage: null,
+        percent: 0,
+        error: null,
+        artifacts: [],
+      });
+      setDisplayPercent(0);
+      openSubscription(created.id);
+      setDetailOrigin('workbench');
+      navigate('detail', created.id);
+    } catch (error) {
+      const clientError = error instanceof ClientError ? error : null;
+      const status = clientError?.httpStatus ?? null;
+      setUploadError({
+        title:
+          status === 507
+            ? '磁盘空间不足（507）'
+            : status === 400
+              ? '上传校验失败（400）'
+              : '创建任务失败',
+        code: clientError?.code ?? 'unknown_error',
+        message:
+          clientError?.message ??
+          (error instanceof Error ? error.message : String(error)),
+      });
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  /** 注册音色：POST /api/voices；成功后刷新列表并选中新音色。 */
+  async function handleRegisterVoice(audio: File, text: string, name: string): Promise<void> {
+    if (!client.createVoice) return;
+    const created = await client.createVoice(audio, text, name);
+    setSelectedVoiceId(created.id);
+    setVoicesReload((n) => n + 1);
+  }
+
+  /** 删除上传音色；409/404 按错误码语义可读呈现。 */
+  async function handleDeleteVoice(voice: Voice): Promise<void> {
+    if (!client.deleteVoice || deletingVoiceId) return;
+    setDeletingVoiceId(voice.id);
+    setVoiceDeleteError(null);
+    try {
+      await client.deleteVoice(voice.id);
+      if (selectedVoiceId === voice.id) setSelectedVoiceId(DEFAULT_VOICE_ID);
+      setVoicesReload((n) => n + 1);
+    } catch (error) {
+      const clientError = error instanceof ClientError ? error : null;
+      const code = clientError?.code ?? 'unknown_error';
+      const serverMessage =
+        clientError?.message ?? (error instanceof Error ? error.message : String(error));
+      let title = '删除音色失败';
+      let message = serverMessage;
+      if (code === 'voice_in_use') {
+        title = '音色正在被使用，无法删除（409）';
+        message = `「${voice.name}」正被任务引用，不能删除。请先处理引用该音色的任务后再试。服务端信息：${serverMessage}`;
+      } else if (code === 'voice_not_deletable') {
+        title = '内置音色不可删除（409）';
+        message = `「${voice.name}」是内置音色，不支持删除；仅可删除用户上传的音色。服务端信息：${serverMessage}`;
+      } else if (clientError?.httpStatus === 404) {
+        title = '音色不存在（404）';
+        message = `「${voice.name}」可能已被删除，列表将刷新。服务端信息：${serverMessage}`;
+        setVoicesReload((n) => n + 1);
+      }
+      setVoiceDeleteError({ title, code, message });
+    } finally {
+      setDeletingVoiceId(null);
+    }
+  }
+
+  /** 历史“查看”：进入独立详情，由详情路由读取权威 payload 并按需接 SSE。 */
+  function handleOpenHistoryJob(target: JobPayload): void {
+    if (client.mode !== 'api') return;
+    setHistoryActionError(null);
+    setDetailOrigin('library');
+    navigate('detail', target.id);
+  }
+
+  /** 删除历史/当前详情任务；仅终态可删，409/404 按冻结错误码呈现。 */
+  async function handleDeleteJob(target: JobPayload): Promise<void> {
+    if (!client.deleteJob || deletingJobId) return;
+    setDeletingJobId(target.id);
+    setHistoryActionError(null);
+    try {
+      await client.deleteJob(target.id);
+      if (readLastJobId() === target.id) clearLastJobId();
+      if (job?.id === target.id) {
+        resetJobState();
+        navigate('library', null, true);
+      }
+    } catch (error) {
+      const clientError = error instanceof ClientError ? error : null;
+      const code = clientError?.code ?? 'unknown_error';
+      const serverMessage =
+        clientError?.message ?? (error instanceof Error ? error.message : String(error));
+      let title = '删除任务失败';
+      let message = serverMessage;
+      if (code === 'job_not_deletable') {
+        title = '任务未处于终态，不能删除（409）';
+        message = `仅已完成/失败/已取消的任务可删除。请先取消该任务，待进入终态后再删除。服务端信息：${serverMessage}`;
+      } else if (clientError?.httpStatus === 404) {
+        title = '任务不存在（404）';
+        message = `任务可能已被删除，列表将刷新。服务端信息：${serverMessage}`;
+      }
+      setHistoryActionError({ title, code, message });
+    } finally {
+      setDeletingJobId(null);
+      setHistoryReload((n) => n + 1);
+    }
+  }
+
+  /** 取消：POST cancel 后只采信服务端返回状态；终态由 payload/SSE 回流。 */
+  async function handleCancel(): Promise<void> {
+    if (!job) return;
+    const id = job.id;
+    setCancelRequesting(true);
+    setCancelError(null);
+    try {
+      const result = await client.cancelJob(id);
+      setJob((prev) => (prev && prev.id === id ? { ...prev, status: result.status } : prev));
+      client
+        .getJob(id)
+        .then(applyPayload)
+        .catch(() => undefined);
+    } catch (error) {
+      setCancelError(error instanceof Error ? error.message : String(error));
+      client
+        .getJob(id)
+        .then(applyPayload)
+        .catch(() => undefined);
+    } finally {
+      setCancelRequesting(false);
+    }
+  }
+
+  function handleReconnect(): void {
+    if (!job) return;
+    setSseError(null);
+    openSubscription(job.id);
+    client
+      .getJob(job.id)
+      .then(applyPayload)
+      .catch(() => undefined);
+  }
+
+  function handleRestart(): void {
+    resetJobState();
+    if (mode === 'api') clearLastJobId();
+    setUploadError(null);
+    navigate('workbench');
+  }
+
+  const selectedVoice = voices?.find((voice) => voice.id === selectedVoiceId) ?? null;
+  const selectedVoiceName = selectedVoice?.name ?? (voicesLoading ? '读取音色中…' : '默认音色');
+
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#main-content">跳到主要内容</a>
+      <aside className="app-rail">
+        <a
+          className="brand"
+          href="#/workbench"
+          onClick={(event) => { event.preventDefault(); navigate('workbench'); }}
+          aria-label="studyHack 工作台首页"
+        >
+          <span className="tally" data-state={job?.status ?? 'idle'} aria-hidden="true" />
+          <span className="brand-text">
+            <span className="wordmark">study<span className="hack">Hack</span></span>
+          </span>
+        </a>
+
+        <nav className="primary-nav" aria-label="主要视图">
+          <button
+            type="button"
+            className={route.view === 'workbench' ? 'nav-item active' : 'nav-item'}
+            aria-current={route.view === 'workbench' ? 'page' : undefined}
+            onClick={() => navigate('workbench')}
+          >
+            <IconFilmUpload size={18} />
+            <span>工作台</span>
+          </button>
+          <button
+            type="button"
+            className={route.view === 'library' || route.view === 'detail' ? 'nav-item active' : 'nav-item'}
+            aria-current={route.view === 'library' || route.view === 'detail' ? 'page' : undefined}
+            onClick={() => navigate('library')}
+          >
+            <IconDoc size={18} />
+            <span>任务库</span>
+          </button>
+        </nav>
+
+      </aside>
+
+      <div className="app-main">
+        <header className="app-topbar">
+          <div className="mode-switch" role="group" aria-label="运行模式">
+            <button
+              type="button"
+              className={mode === 'api' ? 'mode-btn active' : 'mode-btn'}
+              aria-pressed={mode === 'api'}
+              onClick={() => setMode('api')}
+            >
+              生产模式
+            </button>
+            <button
+              type="button"
+              className={mode === 'demo' ? 'mode-btn active demo' : 'mode-btn'}
+              aria-pressed={mode === 'demo'}
+              onClick={() => setMode('demo')}
+            >
+              Demo 演示
+            </button>
+          </div>
+        </header>
+
+        {mode === 'demo' ? (
+          <div className="demo-banner" role="status">
+            <IconWarning size={18} />
+            <span>
+              <strong>DEMO 演示模式</strong>
+              ：使用内置只读任务与本地样片。不上传文件、不创建真实任务、不写生产事件；进度为本地模拟。
+            </span>
+          </div>
+        ) : null}
+
+        <main id="main-content" className="view-host" tabIndex={-1}>
+          {route.view === 'workbench' ? (
+            <CreateTaskView
+              mode={mode}
+              file={file}
+              voices={voices}
+              voicesLoading={voicesLoading}
+              voicesError={voicesError}
+              selectedVoiceId={selectedVoiceId}
+              selectedVoiceName={selectedVoiceName}
+              uploading={uploading}
+              uploadError={uploadError}
+              demoScenario={demoScenario}
+              canManageVoices={canManageVoices}
+              deletingVoiceId={deletingVoiceId}
+              voiceDeleteError={voiceDeleteError}
+              onSelectFile={(picked) => { setFile(picked); setUploadError(null); }}
+              onRejectFile={(message) =>
+                setUploadError({ title: '文件校验失败', code: 'invalid_video', message })
+              }
+              onClearFile={() => setFile(null)}
+              onSelectVoice={setSelectedVoiceId}
+              onRetryVoices={() => setVoicesReload((n) => n + 1)}
+              onDeleteVoice={handleDeleteVoice}
+              onRegisterVoice={handleRegisterVoice}
+              onDemoScenario={setDemoScenario}
+              onStart={handleStart}
+            />
+          ) : null}
+
+          {route.view === 'library' ? (
+            <TaskLibraryView
+              mode={mode}
+              jobs={historyJobs}
+              loading={historyLoading}
+              error={historyError}
+              activeJobId={job?.id ?? null}
+              deletingId={deletingJobId}
+              deleteError={historyActionError}
+              onRefresh={() => setHistoryReload((n) => n + 1)}
+              onOpen={handleOpenHistoryJob}
+              onDelete={handleDeleteJob}
+              onCreate={() => navigate('workbench')}
+            />
+          ) : null}
+
+          {route.view === 'detail' ? (
+            <TaskDetailView
+              job={job}
+              loading={detailLoading}
+              error={detailError}
+              demoMode={mode === 'demo'}
+              backLabel={detailOrigin === 'workbench' ? '返回工作台' : '返回任务库'}
+              displayPercent={displayPercent}
+              cues={cues}
+              srtLoading={srtLoading}
+              srtError={srtError}
+              sseError={sseError}
+              cancelRequesting={cancelRequesting}
+              cancelError={cancelError}
+              deleting={deletingJobId !== null}
+              deleteError={historyActionError}
+              onBack={() => navigate(detailOrigin)}
+              onRestart={handleRestart}
+              onRetryDetail={() => setDetailAttempt((n) => n + 1)}
+              onRetrySrt={() => setSrtReload((n) => n + 1)}
+              onConfirmCancel={handleCancel}
+              onReconnect={handleReconnect}
+              onDelete={job ? () => handleDeleteJob(job) : undefined}
+              resolveUrl={(kind, disposition) => client.artifactUrl(job?.id ?? '', kind, disposition)}
+            />
+          ) : null}
+        </main>
+      </div>
+    </div>
+  );
+}

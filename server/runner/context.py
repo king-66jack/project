@@ -1,0 +1,285 @@
+"""Per-job execution context: paths, venv interpreters, derived stage config.
+
+The Runner never imports pipeline/model code; it only builds command lines for
+the two venvs (DESIGN §1/§4).  Upstream stages take their numeric parameters
+from ``pipeline/config.yaml`` -- the Runner derives a *per-job* copy of that file
+inside ``work/`` so no stage is ever pointed at another job's data and
+``pipeline/`` stays read-only.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence
+
+from .models import JobState
+from .paths import JobPaths
+from .store import atomic_write_json
+
+try:  # backend venv dependency (server/pyproject.toml: pyyaml)
+    import yaml
+except ImportError:  # pragma: no cover - reported by the Runner preflight
+    yaml = None  # type: ignore[assignment]
+
+VENV_RELATIVE = {
+    "asr": ("server", "asr", ".venv"),
+    "tts": ("server", "tts", ".venv"),
+}
+
+# Same env override as api.voice_store (tests/verification isolation).
+VOICES_ROOT_ENV = "STUDYHACK_VOICES_ROOT"
+
+
+class VoiceResolutionError(RuntimeError):
+    """Uploaded voice assets vanished/corrupted; the job must fail loudly.
+
+    DESIGN §7.4: a job whose voice cannot be resolved is an explicit job
+    error -- never a silent fallback to the default builtin voice.
+    """
+
+
+def voices_root(repo_root: Path) -> Path:
+    """``resource/voices`` or an isolated root via ``STUDYHACK_VOICES_ROOT``."""
+    raw = (os.environ.get(VOICES_ROOT_ENV) or "").strip()
+    return Path(raw).expanduser() if raw else Path(repo_root) / "resource" / "voices"
+
+
+def venv_python(repo_root: Path, name: str) -> Path:
+    """Resolve ``server/{asr,tts}/.venv`` interpreter (Windows + POSIX layout)."""
+    base = Path(repo_root).joinpath(*VENV_RELATIVE[name])
+    for candidate in (base / "Scripts" / "python.exe", base / "bin" / "python"):
+        if candidate.is_file():
+            return candidate
+    # Return the Windows path even when missing so preflight reports it clearly.
+    return base / "Scripts" / "python.exe"
+
+
+@dataclass
+class RunnerSettings:
+    repo_root: Path
+    jobs_root: Path
+    base_config: Path
+    asr_python: Path
+    tts_python: Path
+    media_python: Path
+    voice_map: Dict[str, str] = field(default_factory=dict)
+
+    @classmethod
+    def default(cls, repo_root: Optional[Path] = None) -> "RunnerSettings":
+        root = Path(repo_root) if repo_root else Path(__file__).resolve().parents[2]
+        return cls(
+            repo_root=root,
+            jobs_root=root / "resource" / "jobs",
+            base_config=root / "pipeline" / "config.yaml",
+            asr_python=venv_python(root, "asr"),
+            tts_python=venv_python(root, "tts"),
+            # Compress/Render are pure CPU ffmpeg stages (DESIGN §4): the ASR
+            # venv provides a Python 3.12 + ffmpeg-capable runtime without CUDA.
+            media_python=venv_python(root, "asr"),
+            voice_map={
+                "voice_odette": "odette",
+                "odette": "odette",
+                "voice_default": "default",
+                "default": "default",
+            },
+        )
+
+    def python_for(self, venv: str) -> Path:
+        if venv == "asr":
+            return self.asr_python
+        if venv == "tts":
+            return self.tts_python
+        if venv == "media":
+            return self.media_python
+        raise ValueError("unknown venv key: {0!r}".format(venv))
+
+
+@dataclass
+class JobContext:
+    """Everything a stage command needs, derived from frozen job state."""
+
+    settings: RunnerSettings
+    paths: JobPaths
+    state: JobState
+    video: Path
+    stem: str
+
+    @property
+    def repo_root(self) -> Path:
+        return self.settings.repo_root
+
+    @property
+    def settings_config(self) -> Path:
+        return self.settings.base_config
+
+    @property
+    def stage_config(self) -> Path:
+        return self.paths.work / "config.yaml"
+
+    def stage_dir(self, stage: str) -> Path:
+        directory = self.paths.stage_dir(stage)
+        directory.mkdir(parents=True, exist_ok=True)
+        return directory
+
+    def python_for(self, venv: str) -> Path:
+        return self.settings.python_for(venv)
+
+    def voice_arg(self) -> str:
+        return self.settings.voice_map.get(self.state.voice_id, "odette")
+
+    def uploaded_voice_prompt(self) -> Optional[Path]:
+        """Zero-shot prompt wav for an uploaded voice; ``None`` for builtin.
+
+        ``voice_id`` was validated against the merged catalogue when the job
+        was created (api.jobs -> voices.is_known_voice), so an id outside the
+        frozen builtin ``voice_map`` can only be an uploaded voice living in
+        ``resource/voices/{id}/`` (DESIGN §7.4).  If that directory was
+        removed/corrupted after registration, raise so the stage fails
+        cleanly through the existing runner failure path -- falling back to
+        a builtin voice and faking success is forbidden.
+        """
+        if self.state.voice_id in self.settings.voice_map:
+            return None  # builtin: keep the existing ``--voice`` path
+        voice_dir = voices_root(self.repo_root) / self.state.voice_id
+        if not (voice_dir / "voice.json").is_file():
+            raise VoiceResolutionError(
+                "uploaded voice {0!r} is missing or corrupt (expected {1}); "
+                "refusing to fall back to a builtin voice".format(
+                    self.state.voice_id, voice_dir
+                )
+            )
+        return voice_dir / "prompt.wav"
+
+
+def build_context(settings: RunnerSettings, paths: JobPaths, state: JobState) -> JobContext:
+    video = find_input_video(paths.input)
+    return JobContext(
+        settings=settings,
+        paths=paths,
+        state=state,
+        video=video,
+        stem=video.stem if video is not None else "source",
+    )
+
+
+def find_input_video(input_dir: Path) -> Optional[Path]:
+    if not Path(input_dir).is_dir():
+        return None
+    candidates = sorted(
+        (p for p in Path(input_dir).iterdir() if p.is_file() and p.suffix.lower() == ".mp4"),
+        key=lambda p: p.name.lower(),
+    )
+    return candidates[0] if candidates else None
+
+
+def prepare_stage_config(ctx: JobContext) -> Path:
+    """Derive ``work/config.yaml`` from the frozen pipeline config.
+
+    Only the paths section is rewritten (``video.*`` / ``output.*``); every
+    numeric parameter keeps coming from ``pipeline/config.yaml`` (single source,
+    F-05).  Stages receive this file through their existing ``--config`` flag,
+    so no upstream interface is extended or changed.
+    """
+    if yaml is None:  # pragma: no cover
+        raise RuntimeError("pyyaml is required by the Runner (server/pyproject.toml)")
+    with open(ctx.settings_config, "r", encoding="utf-8") as handle:
+        config = yaml.safe_load(handle)
+    if not isinstance(config, dict):
+        raise ValueError(
+            "pipeline/config.yaml top level must be a mapping: {0}".format(ctx.settings_config)
+        )
+    subtitle = asr_subtitle_path(ctx)
+    video_section = dict(config.get("video") or {})
+    video_section.update(
+        {
+            "name": ctx.stem,
+            "input": _posix(ctx.video) if ctx.video else "",
+            "subtitle": _posix(subtitle) if subtitle else "",
+            "bilingual": True,
+        }
+    )
+    output_section = dict(config.get("output") or {})
+    output_section.update(
+        {
+            "audio": _posix(ctx.paths.output / "final.wav"),
+            "subtitle": _posix(ctx.paths.output / "bilingual.srt"),
+            "video": _posix(ctx.paths.output / "dubbed.mp4"),
+            "work_dir": _posix(ctx.paths.work),
+        }
+    )
+    config["video"] = video_section
+    config["output"] = output_section
+    atomic_write_json(ctx.stage_config, config)
+    return ctx.stage_config
+
+
+def _posix(path: Path) -> str:
+    return str(path).replace("\\", "/")
+
+
+def asr_subtitle_path(ctx: JobContext) -> Optional[Path]:
+    """Bilingual source SRT produced by the ASR stage (``<stem>.srt``)."""
+    candidate = ctx.paths.stage_dir("asr") / "subtitle" / "{0}.srt".format(ctx.stem)
+    return candidate
+
+
+def file_fingerprint(path: Path) -> Dict[str, Any]:
+    path = Path(path)
+    if not path.is_file():
+        return {"path": str(path), "exists": False}
+    stat = path.stat()
+    return {
+        "path": str(path),
+        "exists": True,
+        "size": int(stat.st_size),
+        "mtime_ns": int(stat.st_mtime_ns),
+    }
+
+
+def stage_fingerprint(
+    ctx: JobContext,
+    stage: str,
+    argv: Sequence[str],
+    requires: Sequence[Path],
+) -> str:
+    """Input fingerprint: retries skip stages whose inputs did not change."""
+    payload = {
+        "stage": str(stage),
+        "argv": [str(part) for part in argv],
+        "requires": [file_fingerprint(Path(item)) for item in requires],
+        "base_config": file_fingerprint(ctx.settings_config),
+    }
+    blob = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()
+
+
+def ensure_runner_supported(require_yaml: bool = True) -> List[str]:
+    """Preflight problems returned as human-readable strings (empty == OK)."""
+    problems: List[str] = []
+    if sys.version_info < (3, 9):
+        problems.append("python >= 3.9 required, got {0}".format(sys.version.split()[0]))
+    if require_yaml and yaml is None:
+        problems.append("pyyaml missing from the Runner interpreter")
+    return problems
+
+
+__all__ = [
+    "JobContext",
+    "RunnerSettings",
+    "VoiceResolutionError",
+    "VOICES_ROOT_ENV",
+    "asr_subtitle_path",
+    "build_context",
+    "ensure_runner_supported",
+    "file_fingerprint",
+    "find_input_video",
+    "prepare_stage_config",
+    "stage_fingerprint",
+    "venv_python",
+    "voices_root",
+]

@@ -2,7 +2,7 @@
 
 - **ID**：T-010
 - **标题**：Stage1 语义切分与缩短
-- **状态**：TODO
+- **状态**：DONE
 - **负责 agent**：pipeline
 - **并行组**：G0，最先执行
 - **改动边界**：只写 `pipeline/stage1_segment.py`、Stage0 survey 读取适配及其直接辅助代码；不得改 TTS、Render、`pipeline/config.yaml:38-46` 或 `tests/`。
@@ -20,7 +20,7 @@
 2. 命令：`python -m pytest -q tests/pipeline/test_stage1_survey.py`。
    - 断言：Stage1 从 survey 读取语速等实测参数，不使用拍脑袋的 150 字/25 秒、0.6s 或 5 字/秒替代 survey 数据；缺失 survey 明确失败。
 3. 命令：`python -m pytest -q tests/pipeline/test_stage1_shorten.py`。
-   - 断言：按 survey 语速预算进行改写缩短，保留术语、数字和限定条件，不改变原意；输出可被 Runner 用于超槽后的重合成。
+   - 断言：按 survey 语速预算进行改写缩短，保留术语、数字和限定条件，不改变原意。
 4. 命令：`python -m pytest -q tests/pipeline/test_stage1_owner_contract.py`。
    - 断言：语义改写/缩短仅由 Stage1 提供，TTS 输入文本不被改写；保留可审计决策。
 

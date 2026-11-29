@@ -188,7 +188,7 @@ def test_llm_call_contract(env):
     assert kwargs["options"]["num_predict"] == 1500  # num_predict_translate
     assert kwargs["options"]["temperature"] == 0
     assert kwargs["options"]["seed"] == 42
-    assert kwargs["keep_alive"] == "5m"
+    assert kwargs["keep_alive"] == 0
     assert "翻译材料（JSON）" in kwargs["prompt"]  # R10 模板已渲染
 
 

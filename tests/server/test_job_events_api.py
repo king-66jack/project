@@ -1,0 +1,76 @@
+"""T-003 item 2: SSE sequence, compress, terminal equality and resume."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+pytest.importorskip("fastapi")
+pytest.importorskip("httpx")
+
+
+def terminal_events(runner):
+    store = runner.store
+    state = store.create("job-sse", voice_id="voice_odette")
+    for status, stage, percent in (
+        ("running", "asr", 10),
+        ("running", "tts", 55),
+        ("running", "compress", 85),
+        ("succeeded", "render", 100),
+    ):
+        state.status = status
+        state.stage = stage
+        state.advance_percent(percent)
+        if status == "succeeded":
+            state.artifacts = [{"kind": "video", "path": str(store.paths(state.id).output / "dubbed.mp4")}]
+        store.emit(state)
+    return state
+
+
+def test_sse_content_type_sequence_compress_and_terminal_equals_get(api_client):
+    client, runner, _, _ = api_client
+    terminal_events(runner)
+    response = client.get("/api/jobs/job-sse/events")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    from api_helpers import parse_sse
+
+    frames = parse_sse(response.text)
+    assert [int(frame["id"]) for frame in frames] == [1, 2, 3, 4, 5]
+    payloads = [json.loads(frame["data"]) for frame in frames]
+    assert [item["percent"] for item in payloads] == sorted(item["percent"] for item in payloads)
+    assert "compress" in [item["stage"] for item in payloads]
+    assert payloads[-1] == client.get("/api/jobs/job-sse").json()
+    assert payloads[-1]["status"] == "succeeded"
+    assert payloads[-1]["percent"] == 100
+
+
+def test_last_event_id_resumes_after_previous_seq(api_client):
+    client, runner, _, _ = api_client
+    terminal_events(runner)
+    from api_helpers import parse_sse
+
+    response = client.get("/api/jobs/job-sse/events", headers={"Last-Event-ID": "3"})
+    frames = parse_sse(response.text)
+    assert [int(frame["id"]) for frame in frames] == [4, 5]
+    assert json.loads(frames[-1]["data"])["status"] == "succeeded"
+
+
+def test_failed_last_sse_frame_has_error(api_client):
+    client, runner, _, _ = api_client
+    from api_helpers import seed_job, parse_sse
+
+    error = {"code": "tts_failed", "message": "synthetic failure"}
+    seed_job(runner.store, "job-failed", status="failed", stage="tts", percent=70, error=error, artifacts=False)
+    response = client.get("/api/jobs/job-failed/events")
+    frames = parse_sse(response.text)
+    assert json.loads(frames[-1]["data"])["error"] == error
+    assert json.loads(frames[-1]["data"]) == client.get("/api/jobs/job-failed").json()
+
+
+def test_unknown_job_sse_is_json_404(api_client):
+    client, _, _, _ = api_client
+    response = client.get("/api/jobs/missing/events")
+    assert response.status_code == 404
+    assert set(response.json()) == {"code", "message"}

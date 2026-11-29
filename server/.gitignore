@@ -1,0 +1,7 @@
+# T-006 安装/启动脚手架运行产物（不入库）
+.venv/
+.uv-cache/
+.npm-cache/
+logs/
+__pycache__/
+*.log

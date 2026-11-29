@@ -1,36 +1,47 @@
-# T-008 TTS 入槽质量与 VAD/TTS 卸载
+# T-008 完整单元自然 TTS 与 VAD/TTS 卸载
 
 - **ID**：T-008
-- **标题**：TTS 入槽质量与 VAD/TTS 卸载
-- **状态**：TODO
+- **标题**：完整单元自然 TTS 合成（主音频）与 VAD/TTS 卸载
+- **状态**：DONE（原 DONE 卡重开后再次完成，历史保留）
 - **负责 agent**：pipeline
-- **并行组**：G0→G1 串行桥，必须先于 T-011
-- **改动边界**：只写 `pipeline/subtitle_to_audio.py`、`pipeline/smart_dub.py`、`pipeline/asr/inference.py:141-187` VAD 段及所属 TTS 辅助代码；不改 Stage1 文本逻辑、Render 或 `pipeline/config.yaml:38-46`，不得写 `tests/`。
-- **依赖**：T-010；与 `pipeline/` 其他卡串行派发。
-- **输入**：`docs/SPEC.md` §6（质量红线）；`docs/DESIGN.md` §4（模型生命周期）、§5（TTS/Stage1）；`docs/ISSUES.md` I-02/I-03/I-08/I-12。
+- **改动边界**：只写 `pipeline/subtitle_to_audio.py`、`pipeline/smart_dub.py`、`pipeline/asr/inference.py` 的 VAD 段及所属 TTS 辅助代码；不改 Stage1、Compress、Render、`pipeline/config.yaml` 或 `tests/`。
+- **依赖**：T-010；完成后由 T-012 接续，与其他 `pipeline/` 卡串行派发。
+- **输入**：`docs/SPEC.md` §4、§6；`docs/DESIGN.md` §4、§5；`docs/ISSUES.md` I-02/I-03/I-08/I-12；`pipeline/subtitle_to_audio.py` 与 `pipeline/asr/inference.py` VAD 段。
+
+## 重开历史
+
+原 T-008 的 DONE 状态及既有验收历史保留。修订冻结 2026-11-28 经 Lead 批准重开为 TODO；以下自然 TTS 契约取代原塞槽目标，不抹除历史。
 
 ## 目标
 
-以 `subtitle_to_audio.py` 为唯一生产入口，借鉴 smart_dub 策略但消除截断与无上限拉伸，落实 C/A/B、峰值修复和 VAD/TTS 全路径卸载。
+以 `subtitle_to_audio.py` 为唯一生产入口，按 Stage1 完整语义单元进行自然中文 TTS 合成，输出主音频及其自然时间轴；废弃 C/A/B 塞槽和超槽回退前提，保留峰值修复、禁截断及 VAD/TTS 全路径卸载。
+
+## 输出契约
+
+- 自然中文 WAV 与中文 SRT，保留各单元自然起止和 `natural_duration`；单元边界 0.3s 基线停顿写入主音频（`--pause` 默认 0.3，Lead 批准可配置），T-012 不叠加基线。
+- 单元 manifest：字段至少覆盖 `unit_id`（稳定序号，形如 `unit_0001`…）、源起止、自然起止、`natural_duration`、中文 text、英文 text；英文按单元源区间从源 SRT 汇集，并分配稳定 `unit_id`。T-010 不改。
+- 持久化 `vad_intervals.json`，记录 VAD 语音/非语音区间，供 T-012 压缩使用。
+- 全片峰值扫描、异常句重合成，最终峰值归一 0.7；不得截断音频。
+- 生产入口已移除 `plan_fit_slot`/`time_stretch`/`fit_clip` 及 librosa 时间拉伸，塞槽/拉伸代码不复存在。
 
 ## 验收项
 
-1. 命令：`python -m pytest -q tests/pipeline/test_tts_fit_slot.py`。
-   - 断言：C 为自然时长入槽；A 仅用合法间隙且不重叠/不越界；B 对音频执行**真实拉伸**且仅 `1.0<ratio≤1.1`，以输出音频实测时长验证，禁止只改 ratio 标签。
-2. 命令：`python -m pytest -q tests/pipeline/test_tts_no_truncation.py`。
-   - 断言：禁止截断、无上限 stretch、截断留旧 SRT；仍超槽返回 Runner 可处理的明确结果，最终 retimed SRT 与最终音频逐句一致；空 SRT 不泄漏裸 `max()` 异常。
-3. 命令：`python -m pytest -q tests/pipeline/test_tts_peak.py`。
-   - 断言：扫描全片峰值，异常句触发重合成，最终峰值归一 0.7，保留决策记录。
-4. 命令：`python -m pytest -q tests/pipeline/test_model_lifecycle.py`。
-   - 断言：`inference.py:141-187` VAD 段用后卸载；`smart_dub.py:145,158-166` 与 `subtitle_to_audio.py:164-166,205-225` 两入口加载点对应模型在正常/异常路径均释放并清适用缓存。
+1. 命令：`python -m pytest -q tests/pipeline/test_tts_natural_units.py`。
+   - 断言：按完整单元自然合成，不执行 C/A/B 塞槽或超槽回退；自然中文 WAV/SRT 与自然起止、`natural_duration` 一致，禁止截断。
+2. 命令：`python -m pytest -q tests/pipeline/test_tts_unit_manifest.py`。
+   - 断言：manifest 覆盖规定字段，`unit_id` 稳定；英文 text 按单元源区间从源 SRT 汇集，中文 text 不被 TTS 改写，T-010 无须承担 unit_id/英文汇集。
+3. 命令：`python -m pytest -q tests/pipeline/test_tts_vad_intervals.py`。
+   - 断言：`vad_intervals.json` 真实持久化且覆盖语音/非语音区间，可供 Compress 读取；空 SRT 不泄漏裸 `max()` 异常。
+4. 命令：`python -m pytest -q tests/pipeline/test_tts_peak.py tests/pipeline/test_model_lifecycle.py`。
+   - 断言：异常句重合成、最终峰值 0.7 并保留决策记录；VAD 与 TTS 模型在正常/异常路径均显式释放并清适用缓存，子进程退出作为最终资源边界。
 5. 命令：`server/tts/.venv/Scripts/python.exe pipeline/subtitle_to_audio.py --help`。
-   - 断言：唯一生产入口可执行；Runner 不需调用 smart_dub；TTS 不做语义改写或缩短。
+   - 断言：唯一生产入口可执行；Runner 无需调用 smart_dub，TTS 不做语义改写或缩短。
 
 **验收测试由 verify 在 `tests/` 补，依赖本卡实现完成；pipeline 禁止写 `tests/`。**
 
 ## 禁止事项
 
-- 禁止把 smart_dub 恢复为第二生产入口，禁止照搬其截断缺陷。
-- 禁止修改文本解决超槽；缩短只能由 Runner 调 Stage1。
-- 禁止改动 Render、`pipeline/config.yaml:38-46` 或 Stage1 所属段落。
+- 禁止恢复 C/A/B 塞槽、超槽回退、无上限 stretch 或截断；禁止把 smart_dub 作为第二生产入口。
+- 禁止修改文本适配槽位；Stage1 仍是唯一语义改写 owner。
+- 禁止改动 Stage1、Compress、Render、`pipeline/config.yaml` 或测试。
 - 禁止仅以进程正常退出替代代码中的显式卸载/清缓存验收。

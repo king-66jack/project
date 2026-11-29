@@ -1,0 +1,223 @@
+/** 任务详情：进度、常驻媒体/字幕预览、取消、删除与下载。 */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ArtifactKind, Disposition, JobPayload } from '../contract.ts';
+import { isTerminal } from '../contract.ts';
+import type { SrtCue } from '../lib/srt.ts';
+import { findCueIndexAtTime, srtTimeToSeconds } from '../lib/srt.ts';
+import { ArtifactDownloads } from './ArtifactDownloads.tsx';
+import { ErrorState } from './ErrorState.tsx';
+import { JobProgress } from './JobProgress.tsx';
+import { SubtitlePreview } from './SubtitlePreview.tsx';
+import { VideoPreview } from './VideoPreview.tsx';
+import { IconArrowLeft, IconTrash, IconVideo } from './icons.tsx';
+
+interface TaskDetailViewProps {
+  job: JobPayload | null;
+  loading: boolean;
+  error: string | null;
+  demoMode: boolean;
+  backLabel: string;
+  displayPercent: number;
+  cues: SrtCue[] | null;
+  srtLoading: boolean;
+  srtError: string | null;
+  sseError: string | null;
+  cancelRequesting: boolean;
+  cancelError: string | null;
+  deleting: boolean;
+  deleteError: { title: string; code: string | null; message: string } | null;
+  onBack: () => void;
+  onRestart: () => void;
+  onRetryDetail: () => void;
+  onRetrySrt: () => void;
+  onConfirmCancel: () => void;
+  onReconnect: () => void;
+  onDelete?: () => void;
+  resolveUrl: (kind: ArtifactKind, disposition: Disposition) => string;
+}
+
+export function TaskDetailView({
+  job, loading, error, demoMode, backLabel, displayPercent, cues, srtLoading, srtError, sseError,
+  cancelRequesting, cancelError, deleting, deleteError, onBack, onRestart, onRetryDetail, onRetrySrt,
+  onConfirmCancel, onReconnect, onDelete, resolveUrl,
+}: TaskDetailViewProps) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [mediaCueIndex, setMediaCueIndex] = useState<number | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const mediaPaneRef = useRef<HTMLElement>(null);
+  const pendingSeekRef = useRef<number | null>(null);
+  const videoUrl = job?.artifacts.find((artifact) => artifact.kind === 'video')?.url ?? null;
+  const bilingualUrl = job?.artifacts.find((artifact) => artifact.kind === 'bilingual_srt')?.url ?? null;
+
+  useEffect(() => {
+    setConfirmDelete(false);
+    setMediaCueIndex(null);
+    pendingSeekRef.current = null;
+  }, [job?.id, videoUrl, bilingualUrl]);
+
+  const syncMediaCue = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || !cues) return;
+    setMediaCueIndex(findCueIndexAtTime(cues, video.currentTime));
+  }, [cues]);
+
+  const applyPendingSeek = useCallback(() => {
+    const video = videoRef.current;
+    const target = pendingSeekRef.current;
+    if (!video || target === null) return;
+    try {
+      video.currentTime = target;
+      pendingSeekRef.current = null;
+      syncMediaCue();
+    } catch {
+      // 媒体元数据尚未就绪时保留目标，loadedmetadata 后再次应用。
+    }
+  }, [syncMediaCue]);
+
+  const revealMediaOnNarrow = useCallback(() => {
+    if (window.matchMedia('(max-width: 899px)').matches) {
+      mediaPaneRef.current?.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        block: 'start',
+      });
+    }
+  }, []);
+
+  const seekCue = useCallback((cue: SrtCue): boolean => {
+    const target = srtTimeToSeconds(cue.start);
+    if (target === null || !videoRef.current) return false;
+    setMediaCueIndex(cue.index);
+    pendingSeekRef.current = target;
+    applyPendingSeek();
+    revealMediaOnNarrow();
+    return true;
+  }, [applyPendingSeek, revealMediaOnNarrow]);
+
+  const pendingCopy = job?.status === 'failed'
+    ? ['任务失败，暂无预览', '当前任务没有可预览的成片或双语字幕；错误详情显示在进度区。']
+    : job?.status === 'cancelled'
+      ? ['任务已取消，暂无预览', '当前任务未产生可预览的成片或双语字幕；已落盘产物仍会显示在下载区。']
+      : ['正在准备预览', '双语字幕与烧录成片落盘后，可在这里直接校对和播放。'];
+
+  return (
+    <div className="view view-detail">
+      <header className="detail-heading">
+        <button type="button" className="back-action" onClick={onBack}>
+          <IconArrowLeft size={16} />{backLabel}
+        </button>
+        <div className="detail-title-row">
+          <div className="detail-title">
+            <h1>任务详情</h1>
+            <code title={job?.id}>{job?.id ?? '正在读取任务…'}</code>
+          </div>
+          {job && isTerminal(job.status) ? (
+            <div className="detail-heading-actions">
+              <button type="button" className="btn btn-quiet btn-sm" onClick={onRestart}>创建新任务</button>
+              {onDelete ? (
+                <button type="button" className="btn btn-quiet btn-sm detail-delete-button" onClick={() => setConfirmDelete(true)} disabled={deleting}>
+                  <IconTrash size={15} />删除任务
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </header>
+
+      {error ? (
+        <ErrorState
+          title="读取任务失败"
+          code="detail_load_failed"
+          message={`${error} 可重试读取，或返回任务库选择其他任务。`}
+          onRetry={onRetryDetail}
+          retryLabel="重试读取"
+        />
+      ) : loading || !job ? (
+        <section className="detail-loading" role="status">
+          <span className="spinner" aria-hidden="true" />
+          <div><strong>{loading ? '正在读取任务' : '任务尚未载入'}</strong><p>正在从本机服务获取权威状态与产物清单。</p></div>
+        </section>
+      ) : (
+        <>
+          <section className="detail-progress" aria-labelledby="progress-title">
+            <h2 id="progress-title" className="sr-only">处理进度</h2>
+            <JobProgress
+              job={job}
+              displayPercent={displayPercent}
+              sseError={sseError}
+              cancelRequesting={cancelRequesting}
+              cancelError={cancelError}
+              demoMode={demoMode}
+              onConfirmCancel={onConfirmCancel}
+              onReconnect={onReconnect}
+            />
+            {confirmDelete ? (
+              <div className="detail-delete-confirm" role="alertdialog" aria-label="确认删除当前任务">
+                <p>确认删除任务 <code>{job.id}</code>？全部产物将移除，且不可恢复。</p>
+                <div className="confirm-actions">
+                  <button type="button" className="btn btn-danger btn-sm" disabled={deleting}
+                    onClick={() => { setConfirmDelete(false); onDelete?.(); }}>
+                    {deleting ? '删除中…' : '确认删除'}
+                  </button>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={deleting}
+                    onClick={() => setConfirmDelete(false)}>取消</button>
+                </div>
+              </div>
+            ) : null}
+            {deleteError ? <ErrorState title={deleteError.title} code={deleteError.code} message={deleteError.message} /> : null}
+          </section>
+
+          <div className="detail-workspace">
+            <section ref={mediaPaneRef} className="detail-media" aria-labelledby="media-title">
+              <div className="pane-heading">
+                <h2 id="media-title">成片预览</h2>
+                <span>{videoUrl ? '英上中下双语烧录' : '等待成片落盘'}</span>
+              </div>
+              {videoUrl ? (
+                <VideoPreview
+                  key={videoUrl}
+                  src={videoUrl}
+                  demoMode={demoMode}
+                  videoRef={videoRef}
+                  onTimeUpdate={syncMediaCue}
+                  onLoadedMetadata={applyPendingSeek}
+                />
+              ) : (
+                <div className="output-pending" role="status"><IconVideo size={24} /><div><strong>{pendingCopy[0]}</strong><p>{pendingCopy[1]}</p></div></div>
+              )}
+            </section>
+
+            <section className="detail-subtitles" aria-labelledby="subtitles-title">
+              <div className="pane-heading">
+                <h2 id="subtitles-title">双语字幕</h2>
+                <span>点击任意字幕定位成片</span>
+              </div>
+              {bilingualUrl ? (
+                <SubtitlePreview
+                  key={job.id}
+                  jobId={job.id}
+                  cues={cues}
+                  loading={srtLoading}
+                  error={srtError}
+                  mediaCueIndex={mediaCueIndex}
+                  onRetry={onRetrySrt}
+                  onSeekCue={seekCue}
+                />
+              ) : (
+                <div className="output-pending compact" role="status"><IconVideo size={24} /><div><strong>{pendingCopy[0]}</strong><p>{pendingCopy[1]}</p></div></div>
+              )}
+            </section>
+
+            <section className="detail-downloads" aria-labelledby="downloads-title">
+              <div className="pane-heading">
+                <h2 id="downloads-title">产物下载</h2>
+                <span>仅已完整落盘</span>
+              </div>
+              <ArtifactDownloads jobId={job.id} artifacts={job.artifacts} resolveUrl={resolveUrl} />
+              <p className="download-note">产物永久保存在本机，直到你从任务库自行删除任务。</p>
+            </section>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

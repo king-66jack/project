@@ -12,6 +12,20 @@ voice:
   ref_text: server/tts/voice_odette/prompt.lab
   spk_id: odette
 
+stage0_vad:
+  # VAD 数值参数唯一来源（F-05/I-10）：pipeline/asr/inference.py 只读本段，
+  # 代码内不再重复硬编码；缺键即明确失败。
+  device: cpu                  # auto|cpu|cuda；VAD 为轻量模型，默认 CPU，把显存留给 ASR/Aligner
+  dtype: float32               # Silero VAD 权重仅支持 float32
+  threshold: 0.5               # 语音概率阈值
+  min_speech_duration_ms: 250  # 短于此时长的语音段丢弃
+  min_silence_duration_ms: 500 # 静音超过此时长才切段
+  speech_pad_ms: 200           # 语音段两侧 padding
+  chunk_target_seconds: 180    # ASR 分块目标时长（秒）
+  chunk_max_seconds: 295       # ASR 分块硬上限（秒）
+  chunk_min_seconds: 60        # 切点距块起点的最小距离（秒）
+  sample_rate: 16000           # VAD/分块采样率
+
 stage1_segment:
   enabled: true
   llm:
@@ -19,14 +33,66 @@ stage1_segment:
     base_url: http://127.0.0.1:11434
     model: qwen3:4b-instruct-2507-q4_K_M
     timeout: 120
+    min_keep_ratio: 0.5        # LLM 清洗输出最短保留比例，低于则拒绝（防误删）
   rules:
-    max_unit_chars: 150        # 单个语义单元上限
-    max_unit_seconds: 25
+    # 字数上限不硬编码：= survey 实测语速 chars_per_sec_median × max_unit_seconds（I-06）
+    max_unit_seconds: 25       # 语义单元时长结构上限（秒）
+    merge_gap_seconds: 0.6     # 相邻行允许合并的最大间隙（秒）
 
 stage2_dub:
   enabled: true
   peak_fix_threshold: 0.85     # peak 超此值重合成
   peak_target: 0.7             # 归一化目标
+  peak_fix_retries: 2          # 峰值异常句重合成次数上限（I-03）
+  max_stretch_ratio: 1.1       # B 真实拉伸上限，硬夹紧到 SPEC §6 的 1.1
+  retimed_gap_seconds: 0.02    # 重定时与下一条字幕的保底间隙（秒），保证不重叠
+  # T-008 单元间停顿（Lead 批准 B 方案）：原固定 0.3s 基线改为“按源间隙等比保留”。
+  #   停顿(i→i+1) = clamp(源间隙 × unit_pause_ratio, unit_pause_min_seconds, unit_pause_max_seconds)
+  #   源间隙 = 源 SRT 时间轴上 下一单元 start − 当前单元 end（逐边界计算，非全局）
+  # 0.3 仍是下限（保留原基线），上限 1.2s 防过长；比例 0.40 保留源节奏。
+  unit_pause_ratio: 0.40       # 源间隙保留比例
+  unit_pause_min_seconds: 0.30 # 停顿下限（原固定基线 0.3s）
+  unit_pause_max_seconds: 1.20 # 停顿上限（防过长）
+  # T-008 单元内停顿（Lead 批准方案 a）：单元内部源 cue 边界处
+  #   目标停顿 = clamp(源 cue 间隙 × intra_pause_ratio, intra_pause_min_seconds,
+  #                   intra_pause_max_seconds)
+  #   源 cue 间隙 = 落在该单元源区间内的相邻 --source-srt cue 时间轴间隙。
+  #   目标只作为“停顿下限”落到合成音频里最近的天然静音（自然度优先，不缩短、
+  #   不重排语音）；单元内所有静音以 intra_pause_max_seconds 为上限，取代旧
+  #   “>400ms 一刀压 150ms”的 collapse。无 --source-srt（--srt 每 cue 一单元）
+  #   时无单元内间隙，行为不变。
+  intra_pause_ratio: 0.40      # 源 cue 间隙保留比例（单元内）
+  intra_pause_min_seconds: 0.15  # 单元内停顿下限
+  intra_pause_max_seconds: 1.20  # 单元内停顿上限（同时是内部静音上限）
+  # 以下为实现参数（非契约阈值，同 stage3 的 silent_* 先例）
+  intra_pause_detect_min_ms: 60        # 内部静音最短可检测时长
+  intra_pause_silence_threshold: 0.02  # 静音能量阈值（相对单元峰值）
+  intra_pause_insert_search_seconds: 0.35  # 无可匹配静音时插入点搜索半径
+  intra_pause_match_tolerance_seconds: 1.0 # 目标落点与天然静音中点的最大匹配距离
+  # T-022 安全拼接：插入点两侧各验证 20ms 低能量窗口；8ms 淡化到低电平底噪。
+  # 底噪峰值约 -80dBFS，高于 PCM16 量化台阶；淡化不增删采样，不改变停顿时长。
+  intra_pause_side_window_ms: 20
+  intra_pause_fade_ms: 8
+  intra_pause_noise_floor: 0.0001
+
+stage3_compress:
+  # T-012：音频为主轴，压缩视频死时间去贴合 T-008 主音频；纯 CPU 运动分析。
+  # 契约阈值（5fps / YDIF 0.05 / 3s / 8x / 1.2x / 30s / 2s）为 Lead 批准默认值；
+  # silent_* 编码与 max_filter_segments 为实现参数，不是契约阈值。
+  enabled: true
+  frame_sample_fps: 5            # ffmpeg signalstats 取 YDIF 的采样帧率（5fps）
+  static_ydif_threshold: 0.05    # 静态判定：YDIF < 0.05
+  static_min_seconds: 3          # 静态判定：持续 3s（连续低 YDIF）
+  blank_speed: 8.0               # 纯空白（非语音+静态）默认 8x 加速
+  motion_max_speed: 1.2          # 语音/非语音运动限速 <= 1.2x（保护鼠标轨迹）
+  static_max_speed: 100.0        # 语音+静态“自由变速”的安全上界（非契约阈值，只防病态输入）
+  long_blank_cut_seconds: 30     # 仅空白 >= 30s 才裁切
+  long_blank_remainder_seconds: 2  # 裁切后残留 <= 2s
+  silent_video_codec: libx264    # 无声压缩片编码（Render 会再次烧录编码）
+  silent_video_crf: 18
+  silent_video_preset: medium
+  max_filter_segments: 128       # 单次 filtergraph 的片段上限（超出分块后无损拼接）
+  unit_pause_baseline_seconds: 0.3  # T-008 主音频已含的单元基线停顿；本阶段不重复添加
 
 stage3_analyze:
   enabled: true
@@ -37,7 +103,19 @@ stage3_analyze:
 
 stage4_render:
   enabled: true
-  subtitle_format: mov_text    # 软字幕内封
+  # SPEC §6 / DESIGN §6：字幕用 subtitles 滤镜直接烧录到画面（英文在上、中文在下），
+  # 不再使用软字幕内封方案。stage4_render 是 render 数值唯一来源（F-05），缺键即失败。
+  subtitle_mode: burn_in       # burn_in = subtitles 滤镜烧录
+  video_codec: libx264
+  crf: 20                      # 质量红线：CRF20
+  preset: medium
+  audio_codec: aac
+  audio_sample_rate: 48000     # 48kHz
+  audio_bitrate: "192k"        # 192kbps
+  max_duration_delta_frames: 1 # 成片视频/音频/容器/最终 WAV 与压缩图终点两两差上限（输出帧）
+  font_name: Microsoft YaHei   # 需同时覆盖英文与中文
+  font_size: 12                # libass 单位（PlayResY=288）：720p 约 30px，随视频高度等比缩放
+  margin_v: 16                 # 字幕距底边（同 libass 单位）：720p 约 40px；两行英文在上、中文在下
 
 output:
   audio: resource/audio/{name}_smart.wav

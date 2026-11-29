@@ -1,0 +1,187 @@
+/**
+ * 冻结契约类型与常量 —— 来源 docs/DESIGN.md §3（数据契约）、§7（字段级 API）。
+ * 中立模块：api/ 与 demo/ 共享类型，但各自 client 实现完全隔离（DESIGN §8.2）。
+ * 本文件不得引入任何有副作用的生产逻辑。
+ */
+
+export type JobStatus =
+  | 'queued'
+  | 'running'
+  | 'cancelling'
+  | 'succeeded'
+  | 'failed'
+  | 'cancelled';
+
+/** 阶段枚举：payload 结构不变，仅既有枚举增加 compress 展示（DESIGN §7.5）。 */
+export type Stage = 'asr' | 'survey' | 'stage1' | 'tts' | 'compress' | 'render';
+
+/** 白名单产物 kind，仅四类（DESIGN §7.6）。 */
+export type ArtifactKind = 'video' | 'bilingual_srt' | 'zh_srt' | 'wav';
+
+export type Disposition = 'inline' | 'attachment';
+
+export interface JobError {
+  code: string;
+  message: string;
+}
+
+export interface Artifact {
+  kind: ArtifactKind;
+  url: string;
+}
+
+/** GET /api/jobs/{id} 与 SSE data 完全同构的 payload（DESIGN §7.2 / §7.5）。 */
+export interface JobPayload {
+  id: string;
+  status: JobStatus;
+  stage: Stage | null;
+  percent: number;
+  error: JobError | null;
+  artifacts: Artifact[];
+}
+
+/** 音色来源（DESIGN §7.4，Lead 批准新增字段）：builtin=内置，uploaded=用户上传。 */
+export type VoiceKind = 'builtin' | 'uploaded';
+
+export interface Voice {
+  id: string;
+  name: string;
+  default: boolean;
+  kind: VoiceKind;
+}
+
+/** GET /api/voices（DESIGN §7.4）。 */
+export interface VoicesPayload {
+  default_voice_id: string;
+  voices: Voice[];
+}
+
+/** POST /api/jobs 202 响应（DESIGN §7.1）。 */
+export interface CreateJobResult {
+  id: string;
+  status: 'queued';
+}
+
+export const DEFAULT_VOICE_ID = 'voice_odette';
+
+/** POST /api/voices 冻结上限（DESIGN §7.4）：20 MiB = 20971520 字节（二进制口径）。 */
+export const VOICE_AUDIO_MAX_BYTES = 20 * 1024 * 1024;
+/** 参考文本上限 500 字；名称 1–40 字。时长 3–30s 以服务端校验为准（400 可读展示）。 */
+export const VOICE_TEXT_MAX_CHARS = 500;
+export const VOICE_NAME_MAX_CHARS = 40;
+
+/** DELETE /api/voices/{id} 200 响应（DESIGN §7.4）。 */
+export interface DeleteVoiceResult {
+  id: string;
+  deleted: boolean;
+}
+
+/** GET /api/jobs 200 响应（DESIGN §7.7）：元素与 §7.2 payload 同构，按 id 降序。 */
+export interface JobsPayload {
+  jobs: JobPayload[];
+}
+
+/** DELETE /api/jobs/{id} 200 响应（DESIGN §7.7）：仅终态可删，409 job_not_deletable。 */
+export interface DeleteJobResult {
+  id: string;
+  deleted: boolean;
+}
+
+/**
+ * 刷新恢复 localStorage 键名（SPEC §5 / DESIGN §8.1，Lead 冻结，不得改名）。
+ * 仅生产模式读写；demo 只读演示不触碰该键。
+ */
+export const LAST_JOB_ID_KEY = 'studyhack.last_job_id';
+
+/** 与后端 server/runner/stages.py 实际执行序一致：survey 测量 ASR 产出的源字幕，依赖 ASR 在先。 */
+export const STAGE_ORDER: readonly Stage[] = [
+  'asr',
+  'survey',
+  'stage1',
+  'tts',
+  'compress',
+  'render',
+];
+
+export const STAGE_LABELS: Record<Stage, string> = {
+  survey: '画面调研',
+  asr: '语音识别',
+  stage1: '语义切分',
+  tts: '中文配音',
+  compress: '时间压缩',
+  render: '字幕烧录',
+};
+
+export const STATUS_LABELS: Record<JobStatus, string> = {
+  queued: '排队中',
+  running: '生成中',
+  cancelling: '取消中',
+  succeeded: '已完成',
+  failed: '失败',
+  cancelled: '已取消',
+};
+
+export const ARTIFACT_ORDER: readonly ArtifactKind[] = [
+  'video',
+  'bilingual_srt',
+  'zh_srt',
+  'wav',
+];
+
+export const ARTIFACT_LABELS: Record<ArtifactKind, string> = {
+  video: '成片视频（MP4）',
+  bilingual_srt: '双语字幕（SRT）',
+  zh_srt: '中文字幕（SRT）',
+  wav: '中文配音（WAV）',
+};
+
+const TERMINAL_STATUSES: readonly JobStatus[] = ['succeeded', 'failed', 'cancelled'];
+
+export function isTerminal(status: JobStatus): boolean {
+  return TERMINAL_STATUSES.includes(status);
+}
+
+/** 统一错误形状：后端错误体为 {code,message}；httpStatus 为 null 表示网络/本地错误。 */
+export class ClientError extends Error {
+  readonly code: string;
+  readonly httpStatus: number | null;
+
+  constructor(code: string, message: string, httpStatus: number | null = null) {
+    super(message);
+    this.name = 'ClientError';
+    this.code = code;
+    this.httpStatus = httpStatus;
+  }
+}
+
+/**
+ * 双模式共同接口。生产实现位于 web/src/api/，demo 只读实现位于 web/src/demo/，
+ * 两者命名空间独立，demo 不得复用生产 client（DESIGN §8.2）。
+ */
+export interface JobClient {
+  readonly mode: 'api' | 'demo';
+  listVoices(): Promise<VoicesPayload>;
+  /**
+   * 音色管理（DESIGN §7.4）：仅生产 client 实现；demo 只读 client 不实现
+   * （不注册、不删除，命名空间隔离不变，DESIGN §8.2）。UI 以方法是否存在决定是否展示管理入口。
+   */
+  createVoice?(audio: File, text: string, name: string): Promise<Voice>;
+  deleteVoice?(id: string): Promise<DeleteVoiceResult>;
+  /**
+   * 历史任务（DESIGN §7.7）：仅生产 client 实现；demo 只读 client 不实现
+   * （不提供历史/删除，不写生产事件，DESIGN §8.2）。UI 以方法是否存在决定展示。
+   */
+  listJobs?(): Promise<JobsPayload>;
+  deleteJob?(id: string): Promise<DeleteJobResult>;
+  createJob(file: File | null, voiceId: string): Promise<CreateJobResult>;
+  getJob(id: string): Promise<JobPayload>;
+  cancelJob(id: string): Promise<{ status: JobStatus }>;
+  /** 建立进度事件流（api=SSE，demo=本地模拟），返回关闭函数。禁止长任务轮询。 */
+  subscribeJob(
+    id: string,
+    onPayload: (payload: JobPayload) => void,
+    onError: (error: Error) => void,
+  ): () => void;
+  artifactUrl(id: string, kind: ArtifactKind, disposition?: Disposition): string;
+  getArtifactText(id: string, kind: 'bilingual_srt' | 'zh_srt'): Promise<string>;
+}
