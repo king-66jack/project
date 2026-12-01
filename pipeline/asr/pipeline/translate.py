@@ -1,337 +1,277 @@
-"""翻译 runner（M12，ARCHITECTURE §10/§11）。
+"""T-027 完整语义单元翻译 runner。
 
-编排 M11 块构造/校验（translate_blocks/translate_validate，纯 CPU）与
-ollama_client 结构化调用，产出最终双语产物：
-
-- refine/<video>/translate/translation.json：cue_id -> zh 增量缓存
-  （每块完成即落盘；断点续跑只跑未缓存块，全部缓存则 0 次 LLM 调用。
-  阶梯走完仍缺译的 cue 缓存显式空串——同 seed 下重试确定性失败，
-  缓存空串使块收敛；OllamaError 块不缓存，修复服务后真重试）；
-- refine/<video>/translate/blocks/block_<no>.json：逐块审计
-  {payload, raw_output, parsed, violations, retries, applied}；
-  缓存命中块不重写审计文件（保留首跑记录）；
-- refine/<video>/translate/metrics.json + 控制台摘要（块数/调用数/
-  重试数/术语命中率/压缩重试率/超限率/漏译数/unresolved 数/
-  双语 SRT 合并超字数/耗时）；
-- refine/<video>/translate/spotcheck.json：均匀抽 translate.spotcheck_size
-  条（en_lines + zh_lines + 命中术语）供人工抽检；
-- resource/subtitle/<video>.srt 双语 SRT（srt.write_bilingual_srt）。
-
-压缩阶梯（§10，禁止回退重切、禁止硬截断）：validate_response 的
-violations 驱动 LLM 压缩重试 <= translate.compress_max_retries（反馈
-模板 templates/translate_compress.md 指明哪个 cue 超了哪项预算）->
-仍超且总行数允许（en 1 行 + zh 2 行 = 3）-> zh 机械折 2 行（不删字）->
-仍超 -> 记 unresolved + 照常输出 + 警告。
-
-R3：本模块从不写 en.srt；写双语 SRT 前后各取 en.srt SHA-256 并打印
-比对，不一致视为英文层被污染，抛 RuntimeError。
-§11/R9：所有 LLM 数值来自 config llm.*；块内全部缓存时连 check_ready
-都不触发（无需 Ollama 在线）；结束显式卸载（unload=True，CLI 与
-inference.py 均需——翻译是最后一个 Ollama 阶段）。
-
-测试离线（§12）：HTTP 交互收敛在 ollama_client 薄函数（_generate/
-_list_models/_unload），测试 monkeypatch 之；本模块自身无 HTTP。
+一个连续 sentence_id 游程（不可拆分）作为一个 LLM 请求；响应只允许
+``unit_id/zh_text``。数字与术语在单元层硬校验后，以确定性锚回映射到源
+cue。任何缺译、超预算、不可映射或缓存契约不一致都受控失败，不写空串
+缓存、不发布部分双语 SRT。旧 cue 粒度缓存不会被静默复用。
 """
+
+from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import shutil
+import sys
 import time
 from pathlib import Path
 
 from pipeline.config import REFINE_DIR, SUBTITLE_DIR, load_config
 from pipeline.nlp_a import resolve_glossary
-from pipeline.ollama_client import (
-    OllamaClient,
-    OllamaError,
-    _llm_value,
-    check_ready,
-)
+from pipeline.ollama_client import OllamaClient, OllamaError, check_ready
+from pipeline.payload import estimate_tokens
 from pipeline.schema import Cue
+from pipeline.semantic_units import (
+    SEMANTIC_SCHEMA_VERSION,
+    SemanticUnit,
+    TranslationError,
+    build_semantic_units,
+    build_source_tokens,
+    contract_fingerprint,
+    number_warning_record,
+    semantic_coverage,
+    unit_line_budget,
+    write_number_warnings,
+)
 from pipeline.srt import write_bilingual_srt
-from pipeline.translate_blocks import TEMPLATES_DIR, build_blocks
-from pipeline.translate_validate import ascii_only_cue_ids, validate_response
+from pipeline.translate_validate import validate_semantic_response
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schemas" / "translation.json"
 
-# 行类超限（折行阶梯只对这些 check 生效；CPS/术语类折行无解）
-_FOLDABLE_CHECKS = ("line_budget", "zh_line_chars")
-
 
 def _load_translation_schema() -> dict:
-    """读 pipeline/schemas/translation.json（format= 直传，R12）。"""
-    with SCHEMA_PATH.open("r", encoding="utf-8") as f:
-        return json.load(f)
+    with SCHEMA_PATH.open("r", encoding="utf-8") as handle:
+        return json.load(handle)
 
 
-def _read_cache(path: Path) -> dict[int, str]:
-    """读 translation.json 缓存 -> {cue_id: zh}；文件缺失 -> {}。
-
-    空串 zh 是**已走完压缩阶梯仍缺译**的显式标记（块级续跑收敛，不再
-    重试）；OllamaError 块不缓存空串（修复服务后应真重试）。手改文件
-    中的畸形条目跳过并警告，不静默。
-    """
-    if not path.exists():
-        return {}
-    with path.open("r", encoding="utf-8") as f:
-        data = json.load(f)
-    cache: dict[int, str] = {}
-    for item in data.get("translations", []):
-        if not isinstance(item, dict) or not isinstance(item.get("cue_id"), int):
-            print(f"警告: translation.json 畸形条目跳过: {item!r}")
-            continue
-        zh = item.get("zh")
-        if isinstance(zh, list):
-            zh = "".join(str(part) for part in zh)
-        elif not isinstance(zh, str):
-            zh = str(zh)
-        cache[item["cue_id"]] = zh
-    return cache
-
-
-def _write_cache(path: Path, cache: dict[int, str]) -> None:
-    """写 translation.json 缓存（cue_id 升序，增量断点续跑支持）。"""
-    data = {"translations": [
-        {"cue_id": cid, "zh": cache[cid]} for cid in sorted(cache)]}
+def _atomic_json(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-        f.write("\n")
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("w", encoding="utf-8") as handle:
+        json.dump(data, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    os.replace(temporary, path)
 
 
 def _sha256(path: Path) -> str | None:
-    """文件 SHA-256（R3 en.srt 哈希比对）；缺失返回 None。"""
     if not path.exists():
         return None
     digest = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
 
 
-def _fold_two_lines(zh: str) -> str:
-    """zh 机械折 2 行（§10 阶梯第 2 步）：合并全部行后按字数对半拆。
-
-    不删字（非硬截断），纯确定变换；单字文本不折（避免空行）。
-    """
-    text = "".join(line.strip() for line in zh.split("\n") if line.strip())
-    if len(text) <= 1:
-        return text
-    mid = (len(text) + 1) // 2
-    return text[:mid] + "\n" + text[mid:]
+def _unit_fingerprint(unit: SemanticUnit) -> str:
+    raw = json.dumps(unit.audit_dict(), ensure_ascii=False,
+                     sort_keys=True).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
 
 
-def _fold_block(block, obj, violations) -> dict | None:
-    """§10 阶梯第 2 步：对允许折行的 cue 机械折 2 行（en 1 行才允许）。
-
-    只处理行类超限（line_budget / zh_line_chars）——CPS 折行不变、
-    术语折行无关，均交 LLM 重试或 unresolved。返回新 obj；无可折改动
-    返回 None。
-    """
-    if not isinstance(obj, dict) or not isinstance(obj.get("translations"), list):
-        return None
-    en_lines = {cue.cue_id: len(cue.en_lines) for cue in block.cues}
-    foldable = {v.get("cue_id") for v in violations
-                if v.get("level") == "error"
-                and v.get("check") in _FOLDABLE_CHECKS
-                and v.get("cue_id") in en_lines
-                and en_lines[v.get("cue_id")] == 1}
-    if not foldable:
-        return None
-    out = []
-    changed = False
-    for item in obj["translations"]:
-        if (isinstance(item, dict) and item.get("cue_id") in foldable
-                and isinstance(item.get("zh"), str)):
-            new_zh = _fold_two_lines(item["zh"])
-            if new_zh != item["zh"]:
-                changed = True
-            out.append({"cue_id": item["cue_id"], "zh": new_zh})
-        else:
-            out.append(item)
-    return {"translations": out} if changed else None
+def _persist_number_warnings(translate_dir: Path, records: list[dict]) -> None:
+    """T-033：唯一新增审计文件 ``translate/warnings.json``；无告警不落盘。"""
+    if not records:
+        return
+    write_number_warnings(translate_dir / "warnings.json", records=records)
 
 
-def _compress_feedback(prompt: str, violations: list[dict], block,
-                       templates_dir: Path | None) -> str:
-    """压缩重试 prompt：原块 prompt + 外置反馈模板（R10）。
-
-    反馈指明哪个 cue 超了哪项预算（§10 阶梯第 1 步），仅列 error 级；
-    术语违规 cue 追加"必须出现的译名"清单（B 修单：针对 Datacenters/
-    Internet 类确定性漏用），仍失败记 unresolved（禁止硬塞）。
-    """
-    base = templates_dir if templates_dir is not None else TEMPLATES_DIR
-    template = (base / "translate_compress.md").read_text(encoding="utf-8")
-    lines = "\n".join(
-        f"- cue {v.get('cue_id')} [{v.get('check')}] {v.get('reason')}"
-        for v in violations if v.get("level") == "error")
-    violated = {v.get("cue_id") for v in violations
-                if v.get("level") == "error"
-                and v.get("check") in ("term_zh", "term_keep")}
-    terms_lines: list[str] = []
-    for cid in sorted(cid for cid in violated if isinstance(cid, int)):
-        for term in block.terms_by_cue.get(cid, []):
-            policy = str(term.get("policy", ""))
-            if policy == "translate":
-                terms_lines.append(
-                    f"- cue {cid}: 术语「{term.get('term')}」"
-                    f"必须使用译名「{term.get('zh')}」")
-            elif policy == "keep":
-                terms_lines.append(
-                    f"- cue {cid}: 术语「{term.get('term')}」"
-                    f"必须保留英文原词")
-    terms_required = ("\n".join(terms_lines) if terms_lines
-                      else "（本轮无术语违规）")
-    text = template.replace("{{violations}}", lines)
-    return prompt + "\n\n" + text.replace("{{terms_required}}", terms_required)
-
-
-def _invalid_applied_ids(violations: list[dict]) -> set[int]:
-    """从违规条目提取不得写入缓存的 cue_id。
-
-    content_valid 是垃圾译文；cue_id_set 中的重复 cue_id 映射有歧义，
-    两者均不得进入 translation.json / SRT。
-    """
-    bad: set[int] = set()
-    for v in violations:
-        cid = v.get("cue_id")
-        if not isinstance(cid, int):
-            continue
-        if v.get("level") != "error":
-            continue
-        if v.get("check") == "content_valid":
-            bad.add(cid)
-        elif (v.get("check") == "cue_id_set"
-              and "重复出现" in str(v.get("reason", ""))):
-            bad.add(cid)
-    return bad
-
-
-def _translate_block(block, client, cfg, schema, num_predict,
-                     templates_dir) -> dict:
-    """跑一个未缓存块：调用 -> 校验 -> 压缩阶梯 -> 折行 -> 应用。
-
-    返回 {status, applied, violations, retries, raw_output, parsed}；
-    status ∈ ok / unresolved / error。不写缓存与审计（调用方负责）。
-    """
-    max_retries = int(cfg["translate"]["compress_max_retries"])
-    raws: list[str] = []
-    retries = 0
+def _read_cache(path: Path) -> tuple[dict, str]:
+    if not path.exists():
+        return {}, "missing"
     try:
-        obj, raw = client.chat_json(block.prompt, schema, num_predict=num_predict)
-    except OllamaError as exc:
-        # LLM 不可用：整块 unresolved（R12 不中断），无 applied
-        return {"status": "error", "applied": {}, "violations": [
-            {"cue_id": None, "check": "llm_error", "reason": str(exc),
-             "level": "error"}],
-            "retries": retries, "raw_output": raws, "parsed": None,
-            "raw_output_unavailable_reason": (
-                "all attempts failed before JSON parse; see llm_error reason")}
-    raws.append(raw)
-    ok, violations = validate_response(block, obj, cfg)
-    while not ok and retries < max_retries:
-        retries += 1
-        feedback = _compress_feedback(block.prompt, violations, block,
-                                      templates_dir)
-        try:
-            obj, raw = client.chat_json(feedback, schema, num_predict=num_predict)
-        except OllamaError as exc:
-            # 压缩重试调用失败：保留上一轮响应进入折行/未决（R12 不中断）
-            print(f"警告: 块 {block.no} 压缩重试调用失败（R12 降级）: {exc}")
+        with path.open("r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, json.JSONDecodeError) as exc:
+        return {}, f"invalid:{exc}"
+    if not isinstance(data, dict):
+        return {}, "invalid:top_level"
+    if data.get("schema_version") != SEMANTIC_SCHEMA_VERSION:
+        return {}, "legacy_or_incompatible"
+    return data, "semantic"
+
+
+def _cached_results(data: dict, units: list[SemanticUnit], fingerprint: str,
+                    cfg: dict) -> tuple[dict[str, dict], list[dict]]:
+    """仅重校验同契约的完整单元缓存；旧 cue 缓存永远不进此路径。"""
+    if not data:
+        return {}, []
+    if data.get("contract_fingerprint") != fingerprint:
+        return {}, [{"check": "cache_contract",
+                     "reason": "缓存契约指纹不匹配，整批重译"}]
+    records = data.get("units")
+    if not isinstance(records, list):
+        return {}, [{"check": "cache_shape", "reason": "units 缓存不是数组"}]
+    invalid: list[dict] = []
+    by_id: dict[str, dict] = {}
+    duplicates: set[str] = set()
+    for record in records:
+        if not isinstance(record, dict) or not isinstance(record.get("unit_id"), str):
+            invalid.append({"check": "cache_shape", "reason": "缓存条目形态非法"})
+            continue
+        unit_id = record["unit_id"]
+        if unit_id in by_id:
+            duplicates.add(unit_id)
+        by_id[unit_id] = record
+    for unit_id in sorted(duplicates):
+        invalid.append({"unit_id": unit_id, "check": "cache_duplicate_id",
+                        "reason": "缓存 unit_id 重复"})
+        by_id.pop(unit_id, None)
+    results: dict[str, dict] = {}
+    for unit in units:
+        record = by_id.get(unit.unit_id)
+        if not isinstance(record, dict) or record.get("status") != "ok":
+            continue
+        if record.get("unit_fingerprint") != _unit_fingerprint(unit):
+            invalid.append({"unit_id": unit.unit_id, "check": "cache_unit_fingerprint",
+                            "reason": "单元指纹不匹配"})
+            continue
+        zh_text = record.get("zh_text")
+        if not isinstance(zh_text, str) or not zh_text.strip():
+            invalid.append({"unit_id": unit.unit_id, "check": "cache_empty",
+                            "reason": "缓存译文为空"})
+            continue
+        response = {"translations": [{"unit_id": unit.unit_id, "zh_text": zh_text}]}
+        ok, violations, checked = validate_semantic_response(unit, response, cfg)
+        if not ok:
+            invalid.append({"unit_id": unit.unit_id, "check": "cache_revalidation",
+                            "reason": "缓存未通过 T-027 硬门", "violations": violations})
+            continue
+        results[unit.unit_id] = {
+            "status": "cached", "zh_text": zh_text, "mapping": checked,
+            "violations": [], "retries": 0,
+            "number_warnings": [{**warning, "attempt": 1}
+                                for warning in (checked.get("number_warnings") or [])],
+            "raw_output": [], "parsed": response,
+        }
+    return results, invalid
+
+
+def _compress_feedback(unit: SemanticUnit, violations: list[dict],
+                       templates_dir: Path | None, cfg: dict) -> str:
+    base = templates_dir if templates_dir is not None else (
+        Path(__file__).resolve().parents[1] / "templates")
+    template = (base / "translate_unit_compress.md").read_text(encoding="utf-8")
+    lines = "\n".join(
+        f"- [{item.get('check')}] {item.get('reason')}"
+        for item in violations if item.get("level") == "error")
+    terms = "\n".join(
+        f"- {term['term']}: policy={term['policy']}, "
+        f"required={term['zh'] if term['policy'] == 'translate' else term['term']}"
+        for term in unit.terms) or "（无术语）"
+    # T-033：字数上限与 unit_line_budget 同一口径，不复制 22/1–2 行常量。
+    budget = unit_line_budget(unit, cfg)
+    constraint = (
+        f"字数预算：本单元中文总字数 ≤ {budget['total_cap']}"
+        f"（每行 ≤{budget['zh_max_chars_per_line']}，"
+        f"行数合计 {budget['total_lines']}）")
+    return unit.prompt + "\n\n" + template.replace("{{violations}}", lines).replace(
+        "{{terms_required}}", terms) + "\n\n" + constraint
+
+
+def _translate_unit(unit: SemanticUnit, client, cfg: dict, schema: dict,
+                    num_predict: int, templates_dir: Path | None) -> dict:
+    """同一完整单元至多首调 + compress_max_retries 次整体重试。"""
+    retries_limit = int(cfg["translate"]["compress_max_retries"])
+    prompt = unit.prompt
+    raws: list[str] = []
+    parsed = None
+    all_violations: list[dict] = []
+    number_warnings: list[dict] = []
+    max_prompt_tokens = int(cfg["llm"]["max_prompt_tokens"])
+    for retries in range(retries_limit + 1):
+        estimated_prompt = estimate_tokens(prompt)
+        if estimated_prompt > max_prompt_tokens:
+            all_violations.append({
+                "unit_id": unit.unit_id, "check": "prompt_budget",
+                "reason": f"本轮 prompt 估算 {estimated_prompt} > {max_prompt_tokens}",
+                "level": "error"})
             break
-        raws.append(raw)
-        ok, violations = validate_response(block, obj, cfg)
-    if not ok:  # §10 阶梯第 2 步：机械折 2 行（en 1 行 + zh 2 行 = 3）
-        folded = _fold_block(block, obj, violations)
-        if folded is not None:
-            obj = folded
-            ok, violations = validate_response(block, obj, cfg)
-    applied: dict[int, str] = {}
-    entries = obj.get("translations") if isinstance(obj, dict) else None
-    if isinstance(entries, list):
-        for item in entries:
-            if (isinstance(item, dict) and isinstance(item.get("cue_id"), int)
-                    and isinstance(item.get("zh"), str) and item["zh"].strip()):
-                applied.setdefault(item["cue_id"], item["zh"])
-    invalid_ids = _invalid_applied_ids(violations)
-    applied = {
-        cid: applied[cid] for cid in block.cue_ids
-        if cid in applied and cid not in invalid_ids
+        try:
+            parsed, raw = client.chat_json(prompt, schema, num_predict=num_predict)
+        except OllamaError as exc:
+            raw = getattr(exc, "raw_output", None)
+            if isinstance(raw, str):
+                raws.append(raw)
+            all_violations.append({
+                "unit_id": unit.unit_id, "check": "llm_error",
+                "reason": str(exc), "level": "error"})
+            parsed = None
+        else:
+            raws.append(raw)
+            estimated = estimate_tokens(raw)
+            if estimated > num_predict:
+                all_violations.append({
+                    "unit_id": unit.unit_id, "check": "output_budget",
+                    "reason": f"原始响应估算 {estimated} token > {num_predict}",
+                    "level": "error"})
+            else:
+                ok, violations, mapping = validate_semantic_response(unit, parsed, cfg)
+                if isinstance(mapping, dict):
+                    # T-033：数字覆盖告警按 attempt 记入审计，永不驱动重试。
+                    number_warnings.extend(
+                        {**warning, "attempt": retries + 1}
+                        for warning in (mapping.get("number_warnings") or []))
+                if ok:
+                    return {"status": "ok", "zh_text": parsed["translations"][0]["zh_text"],
+                            "mapping": mapping, "violations": [], "retries": retries,
+                            "number_warnings": number_warnings,
+                            "raw_output": raws, "parsed": parsed}
+                all_violations.extend(violations)
+        if retries < retries_limit:
+            prompt = _compress_feedback(unit, all_violations, templates_dir, cfg)
+    raise TranslationError(
+        f"{unit.unit_id} 未通过完整单元硬门（整体重试 {retries_limit} 次上限）",
+        violations=all_violations,
+        diagnostics={"unit_id": unit.unit_id, "raw_output": raws,
+                     "parsed": parsed, "retries": retries,
+                     "number_warnings": number_warnings})
+
+
+def _publish_bilingual(cues: list[Cue], applied: dict[int, str], path: Path,
+                       cfg: dict) -> dict:
+    """先写同目录临时文件并校验，再原子发布；失败不留下新双语 SRT。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".translate.tmp")
+    try:
+        stats = write_bilingual_srt(cues, applied, temporary, cfg=cfg)
+        if stats.get("missing") or stats.get("zh_merged_over_budget"):
+            raise TranslationError("双语 SRT 仍有缺译或超预算", violations=[
+                {"unit_id": None, "check": "srt_budget",
+                 "reason": f"SRT 统计 {stats}", "level": "error"}])
+        os.replace(temporary, path)
+        return stats
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+
+
+def _failure_audit(path: Path, *, video: str, units: list[SemanticUnit],
+                   coverage: dict, unit_audits: list[dict], cache_status: str,
+                   error: TranslationError, started: float,
+                   cache_written: bool = False,
+                   bilingual_published: bool = False) -> dict:
+    audit = {
+        "schema_version": SEMANTIC_SCHEMA_VERSION,
+        "status": "failed",
+        "video": video,
+        "error": {"code": "translation_failed", "message": str(error),
+                  "audit_path": str(path.resolve())},
+        "word_span_convention": "half_open",
+        "source_coverage": coverage,
+        "units": [unit.audit_dict() for unit in units],
+        "unit_audits": unit_audits,
+        "violations": error.violations,
+        "diagnostics": error.diagnostics,
+        "cache_status": cache_status,
+        "cache_written": cache_written,
+        "bilingual_published": bilingual_published,
+        "seconds": round(time.perf_counter() - started, 3),
     }
-    # A3：ASCII-only 豁免 cue 中文行省略（仅英文），不写入任何 zh 译文。
-    ascii_ids = ascii_only_cue_ids(block, cfg, applied)
-    applied = {cid: zh for cid, zh in applied.items() if cid not in ascii_ids}
-    status = "ok" if ok else "unresolved"
-    if not ok:
-        print(f"警告: 块 {block.no} 校验未通过，按 unresolved 处理"
-              f"（有效译文照常输出）: "
-              f"{sum(1 for v in violations if v.get('level') == 'error')} 项 error")
-    return {"status": status, "applied": applied, "violations": violations,
-            "retries": retries, "raw_output": raws, "parsed": obj,
-            "invalid_applied_ids": sorted(invalid_ids),
-            "ascii_only_ids": sorted(ascii_ids)}
-
-
-def _recover_missing_cues(
-    block,
-    result: dict,
-    *,
-    client,
-    cfg: dict,
-    schema: dict,
-    num_predict: int,
-    templates_dir: Path | None,
-    glossary: dict | None,
-    cache: dict[int, str],
-    courses_path: Path | None,
-) -> None:
-    """A4：主块阶梯后仍缺 cue_id 时，逐缺失 cue 定向重试（≤2 次）。
-
-    只补主响应中完全没有译文的 cue；单 cue 块复用同一 build_blocks/
-    translation schema/模型参数/压缩重试上限。成功写入 applied；仍失败
-    留给调用方缓存空串并计入 unresolved。
-    """
-    if result.get("status") == "error":
-        return
-    applied = result.get("applied", {})
-    ascii_ids = ascii_only_cue_ids(block, cfg, applied)
-    missing = [cid for cid in block.cue_ids
-               if cid not in ascii_ids
-               and not str(applied.get(cid, "")).strip()]
-    if not missing:
-        return
-    cue_by_id = {cue.cue_id: cue for cue in block.cues}
-    for cid in missing:
-        cue = cue_by_id.get(cid)
-        if cue is None:
-            continue
-        one_blocks = build_blocks(
-            [cue], glossary, cache, cfg,
-            courses_path=courses_path, templates_dir=templates_dir)
-        if not one_blocks:
-            continue
-        targeted = _translate_block(
-            one_blocks[0], client, cfg, schema, num_predict, templates_dir)
-        result.setdefault("raw_output", []).extend(targeted.get("raw_output", []))
-        if targeted.get("status") == "error":
-            break  # 服务异常：不再对剩余缺失 cue 连续发请求
-        zh = targeted.get("applied", {}).get(cid)
-        if not zh:
-            continue
-        # 定向补译成功：旧块对该 cue 的所有违规（content_valid / 行数 /
-        # CPS / 术语 / 重复 id）全部替换为单 cue 结果，避免旧 error 残留。
-        result.setdefault("applied", {})[cid] = zh
-        result["violations"] = [
-            v for v in result.get("violations", [])
-            if v.get("cue_id") != cid
-        ]
-        result["violations"].extend(targeted.get("violations", []))
-    result["status"] = (
-        "ok" if not any(v.get("level") == "error"
-                        for v in result.get("violations", []))
-        else "unresolved")
+    _atomic_json(path, audit)
+    error.audit_path = str(path.resolve())
+    return audit
 
 
 def process_video(
@@ -347,254 +287,240 @@ def process_video(
     templates_dir: Path | None = None,
     client: OllamaClient | None = None,
 ) -> dict:
-    """翻译一个视频：块构造 -> LLM -> 校验/阶梯 -> 缓存/审计/指标 -> 双语 SRT。
-
-    refine_dir / subtitle_dir / courses_path / glossary_dir / templates_dir /
-    client / cfg 仅测试注入用（镜像 split.process_video 与
-    arbitrate.build_task 的可测性约定）。CLI 与 inference.py 结束时
-    unload=True 显式卸载（§11）。
-    """
+    """完整单元翻译、校验、确定性回映射、缓存与原子双语发布。"""
     cfg = cfg if cfg is not None else load_config()
+    started = time.perf_counter()
     base_refine = refine_dir if refine_dir is not None else REFINE_DIR
     base_subtitle = subtitle_dir if subtitle_dir is not None else SUBTITLE_DIR
     video_refine_dir = base_refine / video
     translate_dir = video_refine_dir / "translate"
-    blocks_dir = translate_dir / "blocks"
+    units_dir = translate_dir / "units"
     cache_path = translate_dir / "translation.json"
-    metrics_path = translate_dir / "metrics.json"
-    spotcheck_path = translate_dir / "spotcheck.json"
+    failure_path = translate_dir / "failure.json"
     cues_path = video_refine_dir / "cues.json"
     en_srt_path = base_subtitle / f"{video}.en.srt"
     bilingual_path = base_subtitle / f"{video}.srt"
+    units: list[SemanticUnit] = []
+    coverage: dict = {}
+    unit_audits: list[dict] = []
+    cache_status = "not_loaded"
+    cache_written = False
+    bilingual_published = False
+    active_client = client
 
-    with cues_path.open("r", encoding="utf-8") as f:
-        cues = [Cue.from_dict(item) for item in json.load(f)]
-
-    if force:  # 清空 translate/ 旧产物（缓存/审计/指标/抽检）后全量重译
-        if translate_dir.exists():
-            shutil.rmtree(translate_dir)
-        cache = {}
-    else:
-        cache = _read_cache(cache_path)
-
-    glossary = resolve_glossary(
-        video, courses_path=courses_path, glossary_dir=glossary_dir)
-    block_stats: dict = {}
-    blocks = build_blocks(cues, glossary, cache, cfg,
-                          courses_path=courses_path,
-                          templates_dir=templates_dir, stats=block_stats)
-    pending = [block for block in blocks
-               if not all(cid in cache for cid in block.cue_ids)]
-    print(f"[translate] {video}: {len(cues)} cue / {len(blocks)} 块"
-          f"（待翻译 {len(pending)}，已缓存 {len(blocks) - len(pending)}）")
-    if client is None and pending:
-        check_ready(cfg)  # 仅在有未缓存块时要求 Ollama 在线（缓存复跑零依赖）
-        client = OllamaClient(cfg)
-
-    en_hash_before = _sha256(en_srt_path)  # R3：翻译不动英文层，前后哈希比对
-    schema = _load_translation_schema()
-    num_predict = int(_llm_value(cfg, "num_predict_translate"))
-    calls_before = client.calls if client is not None else 0
-    retries_before = client.retries if client is not None else 0
-    t0 = time.perf_counter()
-
-    blocks_cached = 0
-    compress_retry_blocks = 0
-    unresolved: set[int] = set()
-    missing_empty: set[int] = set()
-    invalid_content: set[int] = set()
-    ascii_only: set[int] = set()
-    term_cues: set[int] = set()
-    term_bad: set[int] = set()
-    cue_terms: dict[int, list[dict]] = {}
-    for block in blocks:
-        for cid, terms in block.terms_by_cue.items():
-            cue_terms[cid] = terms
-        term_cues.update(block.terms_by_cue)
-        if all(cid in cache for cid in block.cue_ids):
-            blocks_cached += 1  # 断点续跑：整块缓存跳过（0 次调用，审计不重写）
-            resp = {"translations": [
-                {"cue_id": cid, "zh": cache[cid]} for cid in block.cue_ids]}
-            ok, violations = validate_response(block, resp, cfg)
-            invalid_cached = _invalid_applied_ids(violations)
-            applied = {
-                cid: cache[cid] for cid in block.cue_ids
-                if cid not in invalid_cached
-            }
-            block_ascii_ids = ascii_only_cue_ids(block, cfg, applied)
-            ascii_only.update(block_ascii_ids)
-            applied = {
-                cid: zh for cid, zh in applied.items()
-                if cid not in block_ascii_ids
-            }
-            # 旧缓存中的垃圾串不得继续进入 SRT；清空后按缺译显示英文，
-            # 并把空串写回 translation.json（A2：垃圾串不得留在缓存）。
-            if invalid_cached or block_ascii_ids:
-                for cid in invalid_cached | block_ascii_ids:
-                    cache[cid] = ""
-                _write_cache(cache_path, cache)
+    try:
+        retries_limit = cfg["translate"]["compress_max_retries"]
+        if isinstance(retries_limit, bool) or not isinstance(retries_limit, int) \
+                or retries_limit < 0:
+            raise ValueError("translate.compress_max_retries 必须为非负整数")
+        num_predict = int(cfg["llm"]["num_predict_translate"])
+        max_prompt_tokens = int(cfg["llm"]["max_prompt_tokens"])
+        if num_predict <= 0 or max_prompt_tokens <= 0:
+            raise ValueError("llm.num_predict_translate/max_prompt_tokens 必须为正数")
+        with cues_path.open("r", encoding="utf-8") as handle:
+            cues = [Cue.from_dict(item) for item in json.load(handle)]
+        annotations_path = video_refine_dir / "annotations.json"
+        annotations = None
+        if annotations_path.exists():
+            with annotations_path.open("r", encoding="utf-8") as handle:
+                annotations = json.load(handle)
+        source_tokens, coverage = build_source_tokens(cues, annotations)
+        glossary = resolve_glossary(
+            video, courses_path=courses_path, glossary_dir=glossary_dir, strict=True)
+        units = build_semantic_units(
+            cues, glossary, cfg, annotations=annotations,
+            courses_path=courses_path, templates_dir=templates_dir)
+        coverage = semantic_coverage(units, source_tokens, cues)
+        fingerprint = contract_fingerprint(units, cfg)
+        _atomic_json(translate_dir / "units.json", {
+            "schema_version": SEMANTIC_SCHEMA_VERSION,
+            "word_span_convention": "half_open",
+            "contract_fingerprint": fingerprint,
+            "source_tokens": source_tokens,
+            "source_coverage": coverage,
+            "units": [unit.audit_dict() for unit in units],
+        })
+        if force and translate_dir.exists():
+            # 保留刚写的本运行单元清单，只清除旧缓存/审计/指标。
+            for child in translate_dir.iterdir():
+                if child.name == "units.json":
+                    continue
+                if child.is_dir():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
+            cache_status = "force_cleared"
+            cache_data = {}
         else:
-            result = _translate_block(block, client, cfg, schema, num_predict,
-                                      templates_dir)
-            _recover_missing_cues(
-                block, result, client=client, cfg=cfg, schema=schema,
-                num_predict=num_predict, templates_dir=templates_dir,
-                glossary=glossary, cache=cache, courses_path=courses_path)
-            ok = result["status"] == "ok"
-            violations = result["violations"]
-            applied = result["applied"]
-            block_ascii_ids = set(result.get("ascii_only_ids", []))
-            ascii_only.update(block_ascii_ids)
-            for cid, zh in applied.items():
-                cache[cid] = zh
-            if result["status"] != "error":
-                # 阶梯已走完仍缺译的 cue 显式缓存空串：块级续跑收敛
-                # （重试在同 seed 下确定性失败，无意义）；OllamaError 块
-                # 不缓存（修复服务后应真重试）
-                for cid in block.cue_ids:
-                    if cid not in applied:
-                        cache[cid] = ""
-            _write_cache(cache_path, cache)  # 每块完成即落盘（增量续跑）
-            audit = {"block_no": block.no, "cue_ids": block.cue_ids,
-                     "status": result["status"], "payload": block.payload,
-                     "raw_output": result["raw_output"],
-                     "raw_output_unavailable_reason": result.get(
-                         "raw_output_unavailable_reason"),
-                     "parsed": result["parsed"],
-                     "violations": violations,
-                     "retries": result["retries"],
-                     "invalid_applied_ids": result.get(
-                         "invalid_applied_ids", []),
-                     "applied": [{"cue_id": cid, "zh": zh}
-                                 for cid, zh in applied.items()]}
-            blocks_dir.mkdir(parents=True, exist_ok=True)
-            audit_path = blocks_dir / f"block_{block.no}.json"
-            with audit_path.open("w", encoding="utf-8") as f:
-                json.dump(audit, f, ensure_ascii=False, indent=2)
-                f.write("\n")
-            if result["retries"]:
-                compress_retry_blocks += 1
-        if not ok:
-            unresolved.update(
-                v.get("cue_id") for v in violations
-                if v.get("level") == "error" and isinstance(v.get("cue_id"), int))
-            unresolved.update(
-                cid for cid in block.cue_ids
-                if cid not in block_ascii_ids
-                and not str(applied.get(cid, "")).strip())
-        term_bad.update(
-            v.get("cue_id") for v in violations
-            if v.get("level") == "error"
-            and v.get("check") in ("term_zh", "term_keep"))
-        invalid_content.update(
-            v.get("cue_id") for v in violations
-            if v.get("level") == "error"
-            and v.get("check") == "content_valid"
-            and isinstance(v.get("cue_id"), int))
-        missing_empty.update(
-            cid for cid in block.cue_ids
-            if cid not in block_ascii_ids
-            and not str(applied.get(cid, "")).strip())
+            cache_data, cache_status = _read_cache(cache_path)
+        cached, invalid_cache = _cached_results(cache_data, units, fingerprint, cfg)
+        if invalid_cache:
+            _atomic_json(translate_dir / "cache_revalidation.json", {
+                "status": "rejected", "items": invalid_cache})
+        pending = [unit for unit in units if unit.unit_id not in cached]
+        print(f"[translate] {video}: {len(cues)} cue / {len(units)} 完整单元"
+              f"（待翻译 {len(pending)}，已重校验缓存 {len(cached)}）")
+        if active_client is None and pending:
+            try:
+                check_ready(cfg)
+                active_client = OllamaClient(cfg)
+            except (RuntimeError, ValueError) as exc:
+                raise TranslationError(f"翻译前置检查失败: {exc}", violations=[
+                    {"unit_id": None, "check": "llm_error",
+                     "reason": str(exc), "level": "error"}]) from exc
+        schema = _load_translation_schema()
+        calls_before = active_client.calls if active_client is not None else 0
+        retries_before = active_client.retries if active_client is not None else 0
+        results: dict[str, dict] = {}
+        for unit in units:
+            if unit.unit_id in cached:
+                result = cached[unit.unit_id]
+            else:
+                estimated = estimate_tokens(unit.prompt)
+                if estimated > max_prompt_tokens:
+                    raise TranslationError(
+                        f"{unit.unit_id} 完整单元超 prompt 预算",
+                        violations=[{"unit_id": unit.unit_id,
+                                     "check": "prompt_budget",
+                                     "reason": f"估算 {estimated} > {max_prompt_tokens}",
+                                     "level": "error"}],
+                        diagnostics={"unit_id": unit.unit_id,
+                                     "estimated_prompt_tokens": estimated})
+                try:
+                    result = _translate_unit(
+                        unit, active_client, cfg, schema, num_predict, templates_dir)
+                except TranslationError as exc:
+                    diagnostic = exc.diagnostics
+                    _persist_number_warnings(translate_dir, [
+                        number_warning_record(unit.unit_id, warning.get("attempt", 1),
+                                              warning)
+                        for warning in diagnostic.get("number_warnings") or []])
+                    _atomic_json(units_dir / f"{unit.unit_id}.json", {
+                        **unit.audit_dict(), "status": "failed",
+                        "prompt": unit.prompt, "raw_output": diagnostic.get("raw_output", []),
+                        "parsed": diagnostic.get("parsed"),
+                        "violations": exc.violations, "retries": diagnostic.get("retries", 0),
+                        "mapping": None,
+                    })
+                    unit_audits.append({"unit_id": unit.unit_id, "status": "failed"})
+                    raise
+                _atomic_json(units_dir / f"{unit.unit_id}.json", {
+                    **unit.audit_dict(), "status": "ok", "prompt": unit.prompt,
+                    "raw_output": result["raw_output"], "parsed": result["parsed"],
+                    "violations": [], "retries": result["retries"],
+                    "mapping": result["mapping"],
+                })
+            results[unit.unit_id] = result
+            unit_audits.append({"unit_id": unit.unit_id, "status": result["status"],
+                                "retries": result["retries"]})
+            if result["status"] == "cached":
+                _atomic_json(units_dir / f"{unit.unit_id}.json", {
+                    **unit.audit_dict(), "status": "cached", "prompt": unit.prompt,
+                    "raw_output": [], "parsed": result["parsed"], "violations": [],
+                    "retries": 0, "mapping": result["mapping"],
+                })
+        applied: dict[int, str] = {}
+        for unit in units:
+            applied.update(results[unit.unit_id]["mapping"]["applied"])
+        _persist_number_warnings(translate_dir, [
+            number_warning_record(unit.unit_id, warning["attempt"], warning)
+            for unit in units
+            for warning in results[unit.unit_id].get("number_warnings", [])])
+        if set(applied) != {cue.cue_id for cue in cues} or any(
+                not str(zh).strip() for zh in applied.values()):
+            raise TranslationError("最终 cue 译文覆盖不完整", violations=[
+                {"unit_id": None, "check": "missing_translation",
+                 "reason": "存在缺译或空译文", "level": "error"}])
+        _atomic_json(cache_path, {
+            "schema_version": SEMANTIC_SCHEMA_VERSION,
+            "contract_fingerprint": fingerprint,
+            "word_span_convention": "half_open",
+            "units": [{
+                **unit.audit_dict(), "unit_fingerprint": _unit_fingerprint(unit),
+                "zh_text": results[unit.unit_id]["zh_text"],
+                "mapping": results[unit.unit_id]["mapping"], "status": "ok",
+            } for unit in units],
+        })
+        cache_written = True
+        en_hash_before = _sha256(en_srt_path)
+        srt_stats = _publish_bilingual(cues, applied, bilingual_path, cfg)
+        bilingual_published = True
+        en_hash_after = _sha256(en_srt_path)
+        if en_hash_before is None:
+            print(f"警告: en.srt 不存在，跳过 R3 哈希比对: {en_srt_path}")
+        elif en_hash_before != en_hash_after:
+            raise TranslationError("R3 违规：翻译修改了 en.srt", violations=[
+                {"unit_id": None, "check": "english_hash",
+                 "reason": str(en_srt_path), "level": "error"}])
+        else:
+            print(f"R3 en.srt 哈希比对一致: sha256={en_hash_after[:16]}…")
+        seconds = time.perf_counter() - started
+        metrics = {
+            "video": video, "schema_version": SEMANTIC_SCHEMA_VERSION,
+            "run_id": time.strftime("%Y%m%dT%H%M%S", time.localtime()),
+            "units_total": len(units),
+            "units_cached": sum(result["status"] == "cached" for result in results.values()),
+            "units_translated": len(pending),
+            "blocks_total": len(units), "blocks_cached": len(cached),
+            "blocks_translated": len(pending),
+            "llm_calls": (active_client.calls - calls_before) if active_client else 0,
+            "llm_retries": (active_client.retries - retries_before) if active_client else 0,
+            "compress_retry_units": sum(result["retries"] for result in results.values()),
+            "unresolved_cues": 0, "unresolved_list": [], "missing_cues": 0,
+            "invalid_cues": 0, "term_units": sum(bool(unit.terms) for unit in units),
+            "zh_merged_over_budget": srt_stats["zh_merged_over_budget"],
+            "cache_status": cache_status, "seconds": round(seconds, 2),
+        }
+        _atomic_json(translate_dir / "metrics.json", metrics)
+        cue_terms = {cid: terms for unit in units
+                     for cid, terms in unit.terms_by_cue.items()}
+        _atomic_json(translate_dir / "spotcheck.json", [
+            _spotcheck_item(cues[index], applied, cue_terms)
+            for index in _spotcheck_indices(len(cues), cfg)])
+        print(f"[translate] 指标: 完整单元 {len(units)}"
+              f"（缓存 {metrics['units_cached']}/翻译 {len(pending)}），"
+              f"LLM 调用 {metrics['llm_calls']}，"
+              f"整体重试 {metrics['compress_retry_units']}，耗时 {seconds:.1f}s")
+        return metrics
+    except TranslationError as exc:
+        _failure_audit(failure_path, video=video, units=units, coverage=coverage,
+                       unit_audits=unit_audits, cache_status=cache_status,
+                       error=exc, started=started, cache_written=cache_written,
+                       bilingual_published=bilingual_published)
+        raise
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        wrapped = TranslationError(str(exc), violations=[
+            {"unit_id": None, "check": "translation_input",
+             "reason": str(exc), "level": "error"}])
+        _failure_audit(failure_path, video=video, units=units, coverage=coverage,
+                       unit_audits=unit_audits, cache_status=cache_status,
+                       error=wrapped, started=started, cache_written=cache_written,
+                       bilingual_published=bilingual_published)
+        raise wrapped from exc
+    finally:
+        if unload:
+            try:
+                (active_client if active_client is not None else OllamaClient(cfg)).unload()
+            except (RuntimeError, ValueError, OSError) as exc:
+                print(f"警告: 翻译模型卸载失败: {exc}")
 
-    # A4：未豁免但定向补译仍失败的 cue -> 英文-only + 警告（仍按缺译/无效计数）。
-    for cid in sorted(missing_empty | invalid_content):
-        print(f"警告: cue {cid} 中文行省略（仅英文输出，A4 兜底）")
 
-    seconds = time.perf_counter() - t0
-    llm_calls = (client.calls if client is not None else 0) - calls_before
-    llm_retries = (client.retries if client is not None else 0) - retries_before
-    unresolved_list = sorted(unresolved)
-    missing_empty_list = sorted(missing_empty)
-    invalid_content_list = sorted(invalid_content)
-    invalid_union = missing_empty | invalid_content
-    invalid_list = sorted(invalid_union)
-    term_ok = len(term_cues - term_bad)
-    # A：双语 SRT 行预算超限时合并 zh 行（不丢内容），计数入 metrics。
-    srt_stats = write_bilingual_srt(cues, cache, bilingual_path, cfg=cfg)
-    metrics = {
-        "video": video,
-        "run_id": time.strftime("%Y%m%dT%H%M%S", time.localtime()),
-        "blocks_total": len(blocks),
-        "blocks_cached": blocks_cached,
-        "blocks_translated": len(blocks) - blocks_cached,
-        "sentence_group_split": block_stats.get("sentence_group_split", 0),
-        "llm_calls": llm_calls,
-        "llm_retries": llm_retries,
-        "compress_retry_blocks": compress_retry_blocks,
-        "compress_retry_rate": round(
-            compress_retry_blocks / len(blocks), 4) if blocks else 0.0,
-        "overrun_cues": len(unresolved_list),
-        "overrun_rate": round(len(unresolved_list) / len(cues), 4) if cues else 0.0,
-        "unresolved_cues": len(unresolved_list),
-        "unresolved_list": unresolved_list,
-        "missing_empty": len(missing_empty_list),
-        "invalid_content": len(invalid_content_list),
-        "invalid_cues": len(invalid_list),
-        "missing_cues": len(invalid_list),  # A3：口径改为 invalid_cues
-        "ascii_only_cues": len(ascii_only),
-        "ascii_only_list": sorted(ascii_only),
-        "zh_merged_over_budget": srt_stats["zh_merged_over_budget"],
-        "term_cues": len(term_cues),
-        "term_ok_cues": term_ok,
-        "term_hit_rate": round(term_ok / len(term_cues), 4) if term_cues else 1.0,
-        "seconds": round(seconds, 2),
-    }
-    translate_dir.mkdir(parents=True, exist_ok=True)
-    with metrics_path.open("w", encoding="utf-8") as f:
-        json.dump(metrics, f, ensure_ascii=False, indent=2)
-        f.write("\n")
-    with spotcheck_path.open("w", encoding="utf-8") as f:
-        json.dump([_spotcheck_item(cues[i], cache, cue_terms) for i in
-                   _spotcheck_indices(len(cues), cfg)], f,
-                  ensure_ascii=False, indent=2)
-        f.write("\n")
-    print(
-        f"[translate] 指标: 块 {metrics['blocks_total']}"
-        f"（缓存 {blocks_cached}/翻译 {metrics['blocks_translated']}），"
-        f"LLM 调用 {llm_calls}（HTTP 重试 {llm_retries}），"
-        f"压缩重试块 {compress_retry_blocks}（{metrics['compress_retry_rate']:.0%}），"
-        f"术语命中率 {metrics['term_hit_rate']:.0%}"
-        f"（{term_ok}/{len(term_cues)} cue），"
-        f"unresolved {len(unresolved_list)}，invalid_cues {len(invalid_list)}"
-        f"（missing_empty {len(missing_empty_list)} / "
-        f"invalid_content {len(invalid_content_list)}），"
-        f"ascii_only_cues {len(ascii_only)}，"
-        f"耗时 {seconds:.1f}s")
-    if unresolved_list:
-        print(f"[translate] unresolved cue 清单: {unresolved_list}")
-
-    en_hash_after = _sha256(en_srt_path)
-    if en_hash_before is None:
-        print(f"警告: en.srt 不存在，跳过 R3 哈希比对: {en_srt_path}")
-    elif en_hash_before != en_hash_after:
-        raise RuntimeError(
-            f"R3 违规：en.srt 在翻译过程中被修改（哈希不一致）: {en_srt_path}")
-    else:
-        print(f"R3 en.srt 哈希比对一致: sha256={en_hash_after[:16]}…")
-
-    if unload:
-        (client if client is not None else OllamaClient(cfg)).unload()
-    return metrics
-
-
-def _spotcheck_indices(n: int, cfg: dict) -> list[int]:
-    """均匀抽样下标（确定性）：spotcheck_size 条覆盖全视频。"""
+def _spotcheck_indices(count: int, cfg: dict) -> list[int]:
     size = int(cfg["translate"]["spotcheck_size"])
-    if size <= 0 or n == 0:
+    if size <= 0 or count == 0:
         return []
-    if size >= n:
-        return list(range(n))
+    if size >= count:
+        return list(range(count))
     if size == 1:
-        return [n // 2]
-    return sorted({round(i * (n - 1) / (size - 1)) for i in range(size)})
+        return [count // 2]
+    return sorted({round(index * (count - 1) / (size - 1))
+                   for index in range(size)})
 
 
-def _spotcheck_item(cue: Cue, cache: dict[int, str],
+def _spotcheck_item(cue: Cue, applied: dict[int, str],
                     cue_terms: dict[int, list[dict]]) -> dict:
-    """一条抽检样本：en_lines + zh_lines + 命中术语（人工核对用）。"""
-    zh = cache.get(cue.cue_id, "")
     return {"cue_id": cue.cue_id, "en_lines": cue.en_lines,
-            "zh_lines": zh.split("\n") if zh else [],
+            "zh_lines": applied[cue.cue_id].split("\n"),
             "terms": cue_terms.get(cue.cue_id, [])}
 
 
@@ -604,48 +530,68 @@ def write_bilingual_srt_for_video(
     cfg: dict | None = None,
     refine_dir: Path | None = None,
     subtitle_dir: Path | None = None,
+    courses_path: Path | None = None,
+    glossary_dir: Path | None = None,
+    templates_dir: Path | None = None,
 ) -> Path:
-    """Stage 4 双语分支：读 cues.json + translation.json 缓存写 <video>.srt。
-
-    供 inference.py 接线（R11 只增不改）；translation.json 缺失抛
-    FileNotFoundError（R12 降级由调用方处理），部分 cue 缺译文由
-    write_bilingual_srt 记漏译警告。
-    """
+    """只从通过重校验的 T-027 完整单元缓存发布双语 SRT。"""
     cfg = cfg if cfg is not None else load_config()
     base_refine = refine_dir if refine_dir is not None else REFINE_DIR
     base_subtitle = subtitle_dir if subtitle_dir is not None else SUBTITLE_DIR
-    cache_path = base_refine / video / "translate" / "translation.json"
+    video_refine = base_refine / video
+    cache_path = video_refine / "translate" / "translation.json"
     if not cache_path.exists():
-        raise FileNotFoundError(
-            f"translation.json 不存在（3.6 未运行或已降级）: {cache_path}")
-    cues_path = base_refine / video / "cues.json"
-    with cues_path.open("r", encoding="utf-8") as f:
-        cues = [Cue.from_dict(item) for item in json.load(f)]
-    cache = _read_cache(cache_path)
-    bilingual_path = base_subtitle / f"{video}.srt"
-    write_bilingual_srt(cues, cache, bilingual_path, cfg=cfg)
-    return bilingual_path
+        raise TranslationError("translation.json 不存在")
+    with (video_refine / "cues.json").open("r", encoding="utf-8") as handle:
+        cues = [Cue.from_dict(item) for item in json.load(handle)]
+    annotations_path = video_refine / "annotations.json"
+    annotations = None
+    if annotations_path.exists():
+        with annotations_path.open("r", encoding="utf-8") as handle:
+            annotations = json.load(handle)
+    glossary = resolve_glossary(
+        video, courses_path=courses_path, glossary_dir=glossary_dir, strict=True)
+    units = build_semantic_units(
+        cues, glossary, cfg, annotations=annotations,
+        courses_path=courses_path, templates_dir=templates_dir)
+    fingerprint = contract_fingerprint(units, cfg)
+    data, status = _read_cache(cache_path)
+    if status != "semantic":
+        raise TranslationError(
+            f"旧 cue 缓存或损坏缓存不可发布: {cache_path}",
+            violations=[{"unit_id": None, "check": "cache_contract",
+                         "reason": status, "level": "error"}])
+    cached, invalid = _cached_results(data, units, fingerprint, cfg)
+    if invalid or len(cached) != len(units):
+        raise TranslationError("完整单元缓存未通过重校验", violations=[
+            {"unit_id": None, "check": "cache_revalidation",
+             "reason": f"拒绝 {len(invalid)} 项，有效 {len(cached)}/{len(units)}",
+             "level": "error"}])
+    applied: dict[int, str] = {}
+    for unit in units:
+        applied.update(cached[unit.unit_id]["mapping"]["applied"])
+    path = base_subtitle / f"{video}.srt"
+    _publish_bilingual(cues, applied, path, cfg)
+    return path
 
 
 def unload_model(cfg: dict | None = None) -> None:
-    """显式卸载翻译模型（§11：翻译是最后一个 Ollama 阶段）。"""
     cfg = cfg if cfg is not None else load_config()
     OllamaClient(cfg).unload()
 
 
 def main() -> None:
-    """CLI：python -m pipeline.translate --video <v> [--force]。"""
-    parser = argparse.ArgumentParser(
-        description="翻译 runner（M12）：cues.json -> 双语 SRT")
-    parser.add_argument("--video", required=True,
-                        help="视频名（refine/<video>/cues.json）")
-    parser.add_argument("--force", action="store_true",
-                        help="清空 translate/ 旧产物后全量重译")
+    parser = argparse.ArgumentParser(description="T-027 完整语义单元翻译")
+    parser.add_argument("--video", required=True)
+    parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     try:
         process_video(args.video, force=args.force, unload=True)
-    except (RuntimeError, FileNotFoundError, ValueError) as exc:
-        print(f"错误: {exc}")
+    except TranslationError as exc:
+        print(f"translation_failed: {exc}; audit={exc.audit_path}", file=sys.stderr)
+        raise SystemExit(1)
+    except (OSError, ValueError) as exc:
+        print(f"translation_failed: {exc}", file=sys.stderr)
         raise SystemExit(1)
 
 

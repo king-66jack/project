@@ -1,0 +1,59 @@
+1
+00:00:00,000 --> 00:00:01,300
+Is as follows: You have your own
+如下：你有自己的个人电脑
+
+2
+00:00:01,300 --> 00:00:02,500
+personal computer that exchanges
+交换数据包，
+
+3
+00:00:02,500 --> 00:00:03,700
+packets with a with a different
+与网络中的另一台
+
+4
+00:00:03,700 --> 00:00:05,000
+server in the network. So, take
+服务器通信，
+
+5
+00:00:05,000 --> 00:00:06,400
+the simple diagram where you send
+我们来看一个简单示意图，
+
+6
+00:00:06,400 --> 00:00:07,700
+data from your computer, which goes
+数据从你的电脑
+
+7
+00:00:07,700 --> 00:00:09,000
+through your home router, and
+经家庭路由器，
+
+8
+00:00:09,000 --> 00:00:10,300
+travels across the internet to
+穿越互联网
+
+9
+00:00:10,300 --> 00:00:11,689
+reach the YouTube server.
+到达YouTube服务器
+
+10
+00:00:11,989 --> 00:00:13,200
+Now, here what I've done is we've
+现在我将YouTube服务器
+
+11
+00:00:13,200 --> 00:00:14,400
+made the YouTube server as one
+设为一个主机，
+
+12
+00:00:14,400 --> 00:00:15,712
+single host, and it's not possible.
+这是不可能的

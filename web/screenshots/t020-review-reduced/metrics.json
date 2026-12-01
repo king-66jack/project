@@ -1,0 +1,1274 @@
+{
+  "round": "review-reduced",
+  "origin": "http://127.0.0.1:4173",
+  "reducedMotion": true,
+  "viewports": {
+    "1440x1000": {
+      "workbench": {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "document": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "body": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "scrollables": [],
+        "nav": {
+          "top": 0,
+          "bottom": 1000,
+          "width": 184,
+          "height": 1000
+        },
+        "host": {
+          "top": 0,
+          "bottom": 1000,
+          "width": 1256,
+          "height": 1000
+        },
+        "dropzone": {
+          "top": 152,
+          "bottom": 452,
+          "width": 608,
+          "height": 300
+        },
+        "video": null,
+        "cueList": null,
+        "subtitles": null,
+        "downloads": null,
+        "progress": {
+          "summary": null,
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 0,
+          "trackHeight": null
+        },
+        "horizontalOverflow": false
+      },
+      "workbenchSelected": {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "document": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "body": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "scrollables": [],
+        "nav": {
+          "top": 0,
+          "bottom": 1000,
+          "width": 184,
+          "height": 1000
+        },
+        "host": {
+          "top": 0,
+          "bottom": 1000,
+          "width": 1256,
+          "height": 1000
+        },
+        "dropzone": {
+          "top": 152,
+          "bottom": 236,
+          "width": 608,
+          "height": 84
+        },
+        "video": null,
+        "cueList": null,
+        "subtitles": null,
+        "downloads": null,
+        "progress": {
+          "summary": null,
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 0,
+          "trackHeight": null
+        },
+        "horizontalOverflow": false
+      },
+      "library": {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "document": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "body": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "scrollables": [],
+        "nav": {
+          "top": 0,
+          "bottom": 1000,
+          "width": 184,
+          "height": 1000
+        },
+        "host": {
+          "top": 0,
+          "bottom": 1000,
+          "width": 1256,
+          "height": 1000
+        },
+        "dropzone": null,
+        "video": null,
+        "cueList": null,
+        "subtitles": null,
+        "downloads": null,
+        "progress": {
+          "summary": null,
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 0,
+          "trackHeight": null
+        },
+        "horizontalOverflow": false
+      },
+      "detail": {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "document": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "body": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "scrollables": [
+          {
+            "className": "view-host",
+            "clientHeight": 1000,
+            "scrollHeight": 1098
+          }
+        ],
+        "nav": {
+          "top": 0,
+          "bottom": 1000,
+          "width": 184,
+          "height": 1000
+        },
+        "host": {
+          "top": 0,
+          "bottom": 1000,
+          "width": 1256,
+          "height": 1000
+        },
+        "dropzone": null,
+        "video": {
+          "top": 287,
+          "bottom": 648,
+          "width": 644,
+          "height": 361
+        },
+        "cueList": {
+          "top": 384,
+          "bottom": 864,
+          "width": 430,
+          "height": 480
+        },
+        "subtitles": {
+          "top": 286,
+          "bottom": 888,
+          "width": 430,
+          "height": 602
+        },
+        "downloads": {
+          "top": 912,
+          "bottom": 1050,
+          "width": 1100,
+          "height": 138
+        },
+        "progress": {
+          "summary": "已完成",
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 6,
+          "trackHeight": 8
+        },
+        "horizontalOverflow": false
+      },
+      "detailDownloads": {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "document": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "body": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "scrollables": [
+          {
+            "className": "view-host",
+            "clientHeight": 1000,
+            "scrollHeight": 1098
+          }
+        ],
+        "nav": {
+          "top": 0,
+          "bottom": 1000,
+          "width": 184,
+          "height": 1000
+        },
+        "host": {
+          "top": 0,
+          "bottom": 1000,
+          "width": 1256,
+          "height": 1000
+        },
+        "dropzone": null,
+        "video": {
+          "top": 189,
+          "bottom": 550,
+          "width": 644,
+          "height": 361
+        },
+        "cueList": {
+          "top": 286,
+          "bottom": 766,
+          "width": 430,
+          "height": 480
+        },
+        "subtitles": {
+          "top": 188,
+          "bottom": 790,
+          "width": 430,
+          "height": 602
+        },
+        "downloads": {
+          "top": 814,
+          "bottom": 952,
+          "width": 1100,
+          "height": 138
+        },
+        "progress": {
+          "summary": "已完成",
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 6,
+          "trackHeight": 8
+        },
+        "horizontalOverflow": false
+      },
+      "demo": {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "document": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "body": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "scrollables": [
+          {
+            "className": "demo-main",
+            "clientHeight": 886,
+            "scrollHeight": 1126
+          }
+        ],
+        "nav": null,
+        "host": null,
+        "dropzone": null,
+        "video": {
+          "top": 253,
+          "bottom": 650,
+          "width": 707,
+          "height": 397
+        },
+        "cueList": {
+          "top": 350,
+          "bottom": 830,
+          "width": 473,
+          "height": 480
+        },
+        "subtitles": {
+          "top": 252,
+          "bottom": 855,
+          "width": 473,
+          "height": 603
+        },
+        "downloads": {
+          "top": 1042,
+          "bottom": 1166,
+          "width": 1206,
+          "height": 125
+        },
+        "progress": {
+          "summary": null,
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 0,
+          "trackHeight": null
+        },
+        "horizontalOverflow": false
+      },
+      "demoArtifacts": {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "document": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "body": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "scrollables": [
+          {
+            "className": "demo-main",
+            "clientHeight": 886,
+            "scrollHeight": 1126
+          }
+        ],
+        "nav": null,
+        "host": null,
+        "dropzone": null,
+        "video": {
+          "top": 13,
+          "bottom": 410,
+          "width": 707,
+          "height": 397
+        },
+        "cueList": {
+          "top": 110,
+          "bottom": 590,
+          "width": 473,
+          "height": 480
+        },
+        "subtitles": {
+          "top": 12,
+          "bottom": 615,
+          "width": 473,
+          "height": 603
+        },
+        "downloads": {
+          "top": 802,
+          "bottom": 926,
+          "width": 1206,
+          "height": 125
+        },
+        "progress": {
+          "summary": null,
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 0,
+          "trackHeight": null
+        },
+        "horizontalOverflow": false
+      }
+    },
+    "390x844": {
+      "workbench": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "view-host",
+            "clientHeight": 780,
+            "scrollHeight": 1194
+          }
+        ],
+        "nav": {
+          "top": 0,
+          "bottom": 64,
+          "width": 390,
+          "height": 64
+        },
+        "host": {
+          "top": 64,
+          "bottom": 844,
+          "width": 390,
+          "height": 780
+        },
+        "dropzone": {
+          "top": 200,
+          "bottom": 410,
+          "width": 366,
+          "height": 210
+        },
+        "video": null,
+        "cueList": null,
+        "subtitles": null,
+        "downloads": null,
+        "progress": {
+          "summary": null,
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 0,
+          "trackHeight": null
+        },
+        "horizontalOverflow": false
+      },
+      "workbenchSelected": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "view-host",
+            "clientHeight": 780,
+            "scrollHeight": 1114
+          }
+        ],
+        "nav": {
+          "top": 0,
+          "bottom": 64,
+          "width": 390,
+          "height": 64
+        },
+        "host": {
+          "top": 64,
+          "bottom": 844,
+          "width": 390,
+          "height": 780
+        },
+        "dropzone": {
+          "top": 200,
+          "bottom": 280,
+          "width": 366,
+          "height": 80
+        },
+        "video": null,
+        "cueList": null,
+        "subtitles": null,
+        "downloads": null,
+        "progress": {
+          "summary": null,
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 0,
+          "trackHeight": null
+        },
+        "horizontalOverflow": false
+      },
+      "library": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "history-list",
+            "clientHeight": 384,
+            "scrollHeight": 1426
+          }
+        ],
+        "nav": {
+          "top": 0,
+          "bottom": 64,
+          "width": 390,
+          "height": 64
+        },
+        "host": {
+          "top": 64,
+          "bottom": 844,
+          "width": 390,
+          "height": 780
+        },
+        "dropzone": null,
+        "video": null,
+        "cueList": null,
+        "subtitles": null,
+        "downloads": null,
+        "progress": {
+          "summary": null,
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 0,
+          "trackHeight": null
+        },
+        "horizontalOverflow": false
+      },
+      "detail": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "view-host",
+            "clientHeight": 780,
+            "scrollHeight": 1639
+          }
+        ],
+        "nav": {
+          "top": 0,
+          "bottom": 64,
+          "width": 390,
+          "height": 64
+        },
+        "host": {
+          "top": 64,
+          "bottom": 844,
+          "width": 390,
+          "height": 780
+        },
+        "dropzone": null,
+        "video": {
+          "top": 442,
+          "bottom": 646,
+          "width": 364,
+          "height": 204
+        },
+        "cueList": {
+          "top": 913,
+          "bottom": 1318,
+          "width": 366,
+          "height": 405
+        },
+        "subtitles": {
+          "top": 757,
+          "bottom": 1342,
+          "width": 366,
+          "height": 585
+        },
+        "downloads": {
+          "top": 1366,
+          "bottom": 1671,
+          "width": 366,
+          "height": 306
+        },
+        "progress": {
+          "summary": "已完成",
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 6,
+          "trackHeight": 8
+        },
+        "horizontalOverflow": false
+      },
+      "detailAfterSeek": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "view-host",
+            "clientHeight": 780,
+            "scrollHeight": 1639
+          }
+        ],
+        "nav": {
+          "top": 0,
+          "bottom": 64,
+          "width": 390,
+          "height": 64
+        },
+        "host": {
+          "top": 64,
+          "bottom": 844,
+          "width": 390,
+          "height": 780
+        },
+        "dropzone": null,
+        "video": {
+          "top": 152,
+          "bottom": 356,
+          "width": 364,
+          "height": 204
+        },
+        "cueList": {
+          "top": 623,
+          "bottom": 1028,
+          "width": 366,
+          "height": 405
+        },
+        "subtitles": {
+          "top": 467,
+          "bottom": 1052,
+          "width": 366,
+          "height": 585
+        },
+        "downloads": {
+          "top": 1076,
+          "bottom": 1381,
+          "width": 366,
+          "height": 306
+        },
+        "progress": {
+          "summary": "已完成",
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 6,
+          "trackHeight": 8
+        },
+        "horizontalOverflow": false
+      },
+      "detailDownloads": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "view-host",
+            "clientHeight": 780,
+            "scrollHeight": 1639
+          }
+        ],
+        "nav": {
+          "top": 0,
+          "bottom": 64,
+          "width": 390,
+          "height": 64
+        },
+        "host": {
+          "top": 64,
+          "bottom": 844,
+          "width": 390,
+          "height": 780
+        },
+        "dropzone": null,
+        "video": {
+          "top": -417,
+          "bottom": -213,
+          "width": 364,
+          "height": 204
+        },
+        "cueList": {
+          "top": 54,
+          "bottom": 459,
+          "width": 366,
+          "height": 405
+        },
+        "subtitles": {
+          "top": -102,
+          "bottom": 483,
+          "width": 366,
+          "height": 585
+        },
+        "downloads": {
+          "top": 507,
+          "bottom": 812,
+          "width": 366,
+          "height": 306
+        },
+        "progress": {
+          "summary": "已完成",
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 6,
+          "trackHeight": 8
+        },
+        "horizontalOverflow": false
+      },
+      "demo": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "demo-main",
+            "clientHeight": 728,
+            "scrollHeight": 1820
+          }
+        ],
+        "nav": null,
+        "host": null,
+        "dropzone": null,
+        "video": {
+          "top": 333,
+          "bottom": 537,
+          "width": 364,
+          "height": 204
+        },
+        "cueList": {
+          "top": 807,
+          "bottom": 1212,
+          "width": 366,
+          "height": 405
+        },
+        "subtitles": {
+          "top": 651,
+          "bottom": 1236,
+          "width": 366,
+          "height": 586
+        },
+        "downloads": {
+          "top": 1530,
+          "bottom": 1854,
+          "width": 366,
+          "height": 324
+        },
+        "progress": {
+          "summary": null,
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 0,
+          "trackHeight": null
+        },
+        "horizontalOverflow": false
+      },
+      "demoAfterSeek": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "demo-main",
+            "clientHeight": 728,
+            "scrollHeight": 1820
+          }
+        ],
+        "nav": null,
+        "host": null,
+        "dropzone": null,
+        "video": {
+          "top": 166,
+          "bottom": 370,
+          "width": 364,
+          "height": 204
+        },
+        "cueList": {
+          "top": 640,
+          "bottom": 1045,
+          "width": 366,
+          "height": 405
+        },
+        "subtitles": {
+          "top": 484,
+          "bottom": 1069,
+          "width": 366,
+          "height": 586
+        },
+        "downloads": {
+          "top": 1363,
+          "bottom": 1687,
+          "width": 366,
+          "height": 324
+        },
+        "progress": {
+          "summary": null,
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 0,
+          "trackHeight": null
+        },
+        "horizontalOverflow": false
+      },
+      "demoArtifacts": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "demo-main",
+            "clientHeight": 728,
+            "scrollHeight": 1820
+          }
+        ],
+        "nav": null,
+        "host": null,
+        "dropzone": null,
+        "video": {
+          "top": -759,
+          "bottom": -555,
+          "width": 364,
+          "height": 204
+        },
+        "cueList": {
+          "top": -285,
+          "bottom": 120,
+          "width": 366,
+          "height": 405
+        },
+        "subtitles": {
+          "top": -441,
+          "bottom": 144,
+          "width": 366,
+          "height": 586
+        },
+        "downloads": {
+          "top": 438,
+          "bottom": 762,
+          "width": 366,
+          "height": 324
+        },
+        "progress": {
+          "summary": null,
+          "visiblePercentCount": 0,
+          "visibleStageSummaryCount": 0,
+          "trackDividerCount": 0,
+          "stageBadgeCount": 0,
+          "stageLabelCount": 0,
+          "trackHeight": null
+        },
+        "horizontalOverflow": false
+      }
+    }
+  },
+  "files": [
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\1440x1000-workbench.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\1440x1000-workbench-selected.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\1440x1000-library.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\1440x1000-detail.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\1440x1000-detail-search.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\1440x1000-detail-downloads.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\1440x1000-demo.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\1440x1000-demo-artifacts.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\1440x1000-detail-5000.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\390x844-workbench.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\390x844-workbench-selected.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\390x844-library.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\390x844-detail.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\390x844-detail-search.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\390x844-detail-downloads.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\390x844-demo.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\390x844-demo-artifacts.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\390x844-detail-5000.png"
+  ],
+  "demoRequests": [
+    "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPHN2ZyB2ZXJzaW9uPSIxLjEiIGlkPSJMYXllcl8xIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB4PSIwcHgiIHk9IjBweCIKCSB2aWV3Qm94PSIwIDAgMjQgMjQiIHN0eWxlPSJlbmFibGUtYmFja2dyb3VuZDpuZXcgMCAwIDI1NSAyNTU7IiB4bWw6c3BhY2U9InByZXNlcnZlIiBmaWxsPSJXaW5kb3ciPgo8Zz4KCTxjaXJjbGUgY3g9IjEyIiBjeT0iNiIgcj0iMiIvPgoJPGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMiIvPgoJPGNpcmNsZSBjeD0iMTIiIGN5PSIxOCIgcj0iMiIvPgo8L2c+Cjwvc3ZnPgo=",
+    "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPCEtLSBHZW5lcmF0b3I6IEFkb2JlIElsbHVzdHJhdG9yIDE5LjIuMSwgU1ZHIEV4cG9ydCBQbHVnLUluIC4gU1ZHIFZlcnNpb246IDYuMDAgQnVpbGQgMCkgIC0tPgo8c3ZnIGZpbGw9IiNmZmZmZmYiIHZlcnNpb249IjEuMSIgaWQ9IkxheWVyXzEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHg9IjBweCIgeT0iMHB4IgoJIHZpZXdCb3g9IjAgMCAxOTYgMTk2IiBzdHlsZT0iZW5hYmxlLWJhY2tncm91bmQ6bmV3IDAgMCAxOTYgMTk2OyIgeG1sOnNwYWNlPSJwcmVzZXJ2ZSI+CjxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik05OCw0OXY0Yy0yNC45LDAtNDUsMjAuMS00NSw0NQoJYzAsMTgsMTAuNiwzMy42LDI1LjksNDAuOGwtMS43LDMuNmMwLjEsMCwwLjIsMC4xLDAuMywwLjFjLTAuMSwwLTAuMi0wLjEtMC4zLTAuMWwwLDBDNjAuNSwxMzQuNSw0OSwxMTcuNiw0OSw5OAoJQzQ5LDcwLjksNzAuOSw0OSw5OCw0OXoiLz4KPC9zdmc+Cg==",
+    "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPCEtLSBHZW5lcmF0b3I6IEFkb2JlIElsbHVzdHJhdG9yIDE5LjIuMSwgU1ZHIEV4cG9ydCBQbHVnLUluIC4gU1ZHIFZlcnNpb246IDYuMDAgQnVpbGQgMCkgIC0tPgo8c3ZnIGZpbGw9IiNmZmZmZmYiIHZlcnNpb249IjEuMSIgaWQ9IkxheWVyXzEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHg9IjBweCIgeT0iMHB4IgoJIHZpZXdCb3g9IjAgMCAxOTYgMTk2IiBzdHlsZT0iZW5hYmxlLWJhY2tncm91bmQ6bmV3IDAgMCAxOTYgMTk2OyIgeG1sOnNwYWNlPSJwcmVzZXJ2ZSI+CjxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik0xNDcsOThjMCwxOS42LTExLjUsMzYuNS0yOC4yLDQ0LjRsMCwwYy0wLjEsMC0wLjIsMC4xLTAuMywwLjEKCWMwLjEsMCwwLjItMC4xLDAuMy0wLjFsLTEuNy0zLjZDMTMyLjQsMTMxLjYsMTQzLDExNiwxNDMsOThjMC0yNC45LTIwLjEtNDUtNDUtNDV2LTRDMTI1LjEsNDksMTQ3LDcwLjksMTQ3LDk4eiIvPgo8L3N2Zz4K",
+    "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJXaW5kb3ciIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogICAgPHBhdGggZD0iTTggNXYxNGwxMS03eiIvPgogICAgPHBhdGggZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIvPgo8L3N2Zz4K",
+    "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJXaW5kb3ciIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogICAgPHBhdGggZD0iTTMgOXY2aDRsNSA1VjRMNyA5SDN6bTEzLjUgM2MwLTEuNzctMS4wMi0zLjI5LTIuNS00LjAzdjguMDVjMS40OC0uNzMgMi41LTIuMjUgMi41LTQuMDJ6TTE0IDMuMjN2Mi4wNmMyLjg5Ljg2IDUgMy41NCA1IDYuNzFzLTIuMTEgNS44NS01IDYuNzF2Mi4wNmM0LjAxLS45MSA3LTQuNDkgNy04Ljc3cy0yLjk5LTcuODYtNy04Ljc3eiIvPgogICAgPHBhdGggZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIvPgo8L3N2Zz4K",
+    "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJXaW5kb3ciIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogICAgPHBhdGggZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIvPgogICAgPHBhdGggZD0iTTcgMTRINXY1aDV2LTJIN3YtM3ptLTItNGgyVjdoM1Y1SDV2NXptMTIgN2gtM3YyaDV2LTVoLTJ2M3pNMTQgNXYyaDN2M2gyVjVoLTV6Ii8+Cjwvc3ZnPgo=",
+    "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPHN2ZyB2ZXJzaW9uPSIxLjEiIGlkPSJMYXllcl8xIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB4PSIwcHgiIHk9IjBweCIKCSB2aWV3Qm94PSIwIDAgMjQgMjQiIHN0eWxlPSJlbmFibGUtYmFja2dyb3VuZDpuZXcgMCAwIDI1NSAyNTU7IiB4bWw6c3BhY2U9InByZXNlcnZlIiBmaWxsPSJXaW5kb3ciPgo8Zz4KCTxjaXJjbGUgY3g9IjEyIiBjeT0iNiIgcj0iMiIvPgoJPGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMiIvPgoJPGNpcmNsZSBjeD0iMTIiIGN5PSIxOCIgcj0iMiIvPgo8L2c+Cjwvc3ZnPgo=",
+    "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPCEtLSBHZW5lcmF0b3I6IEFkb2JlIElsbHVzdHJhdG9yIDE5LjIuMSwgU1ZHIEV4cG9ydCBQbHVnLUluIC4gU1ZHIFZlcnNpb246IDYuMDAgQnVpbGQgMCkgIC0tPgo8c3ZnIGZpbGw9IiNmZmZmZmYiIHZlcnNpb249IjEuMSIgaWQ9IkxheWVyXzEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHg9IjBweCIgeT0iMHB4IgoJIHZpZXdCb3g9IjAgMCAxOTYgMTk2IiBzdHlsZT0iZW5hYmxlLWJhY2tncm91bmQ6bmV3IDAgMCAxOTYgMTk2OyIgeG1sOnNwYWNlPSJwcmVzZXJ2ZSI+CjxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik05OCw0OXY0Yy0yNC45LDAtNDUsMjAuMS00NSw0NQoJYzAsMTgsMTAuNiwzMy42LDI1LjksNDAuOGwtMS43LDMuNmMwLjEsMCwwLjIsMC4xLDAuMywwLjFjLTAuMSwwLTAuMi0wLjEtMC4zLTAuMWwwLDBDNjAuNSwxMzQuNSw0OSwxMTcuNiw0OSw5OAoJQzQ5LDcwLjksNzAuOSw0OSw5OCw0OXoiLz4KPC9zdmc+Cg==",
+    "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPCEtLSBHZW5lcmF0b3I6IEFkb2JlIElsbHVzdHJhdG9yIDE5LjIuMSwgU1ZHIEV4cG9ydCBQbHVnLUluIC4gU1ZHIFZlcnNpb246IDYuMDAgQnVpbGQgMCkgIC0tPgo8c3ZnIGZpbGw9IiNmZmZmZmYiIHZlcnNpb249IjEuMSIgaWQ9IkxheWVyXzEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHg9IjBweCIgeT0iMHB4IgoJIHZpZXdCb3g9IjAgMCAxOTYgMTk2IiBzdHlsZT0iZW5hYmxlLWJhY2tncm91bmQ6bmV3IDAgMCAxOTYgMTk2OyIgeG1sOnNwYWNlPSJwcmVzZXJ2ZSI+CjxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik0xNDcsOThjMCwxOS42LTExLjUsMzYuNS0yOC4yLDQ0LjRsMCwwYy0wLjEsMC0wLjIsMC4xLTAuMywwLjEKCWMwLjEsMCwwLjItMC4xLDAuMy0wLjFsLTEuNy0zLjZDMTMyLjQsMTMxLjYsMTQzLDExNiwxNDMsOThjMC0yNC45LTIwLjEtNDUtNDUtNDV2LTRDMTI1LjEsNDksMTQ3LDcwLjksMTQ3LDk4eiIvPgo8L3N2Zz4K",
+    "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJXaW5kb3ciIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogICAgPHBhdGggZD0iTTggNXYxNGwxMS03eiIvPgogICAgPHBhdGggZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIvPgo8L3N2Zz4K",
+    "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJXaW5kb3ciIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogICAgPHBhdGggZD0iTTMgOXY2aDRsNSA1VjRMNyA5SDN6bTEzLjUgM2MwLTEuNzctMS4wMi0zLjI5LTIuNS00LjAzdjguMDVjMS40OC0uNzMgMi41LTIuMjUgMi41LTQuMDJ6TTE0IDMuMjN2Mi4wNmMyLjg5Ljg2IDUgMy41NCA1IDYuNzFzLTIuMTEgNS44NS01IDYuNzF2Mi4wNmM0LjAxLS45MSA3LTQuNDkgNy04Ljc3cy0yLjk5LTcuODYtNy04Ljc3eiIvPgogICAgPHBhdGggZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIvPgo8L3N2Zz4K",
+    "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJXaW5kb3ciIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogICAgPHBhdGggZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIvPgogICAgPHBhdGggZD0iTTcgMTRINXY1aDV2LTJIN3YtM3ptLTItNGgyVjdoM1Y1SDV2NXptMTIgN2gtM3YyaDV2LTVoLTJ2M3pNMTQgNXYyaDN2M2gyVjVoLTV6Ii8+Cjwvc3ZnPgo="
+  ],
+  "demoApiRequests": [],
+  "exceptions": [],
+  "interactions": {
+    "1440x1000": {
+      "matchCount": 2,
+      "currentCount": 1,
+      "dualHighlightCount": 1,
+      "query": "server",
+      "seek": {
+        "currentTime": 11.989,
+        "status": "第 2 / 2 条 · 00:11.989正在跟随当前字幕已定位到媒体"
+      },
+      "keyboard": {
+        "before": {
+          "current": "2",
+          "time": 11.989
+        },
+        "searchFocused": true,
+        "searchBlurred": true
+      },
+      "paused": true,
+      "returned": true,
+      "restored": {
+        "query": "server",
+        "current": "2",
+        "follow": true
+      },
+      "detailSeek": {
+        "preconditionMet": true,
+        "passed": true,
+        "before": {
+          "mediaRect": {
+            "top": 189,
+            "bottom": 550,
+            "width": 644,
+            "height": 361
+          },
+          "mediaVisible": true,
+          "mediaFullyVisible": true,
+          "currentTime": 0,
+          "ownerScrollTop": 98
+        },
+        "after": {
+          "mediaRect": {
+            "top": 189,
+            "bottom": 550,
+            "width": 644,
+            "height": 361
+          },
+          "mediaVisible": true,
+          "mediaFullyVisible": true,
+          "currentTime": 11.989,
+          "ownerScrollTop": 98,
+          "status": "第 2 / 2 条 · 00:11.989正在跟随当前字幕已定位到媒体"
+        },
+        "beforeScreenshot": "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\1440x1000-detail-seek-evidence-before.png",
+        "screenshot": "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\1440x1000-detail-seek-evidence.png"
+      },
+      "demoSeek": {
+        "preconditionMet": true,
+        "passed": true,
+        "before": {
+          "mediaRect": {
+            "top": 152,
+            "bottom": 549,
+            "width": 707,
+            "height": 397
+          },
+          "mediaVisible": true,
+          "mediaFullyVisible": true,
+          "currentTime": 0,
+          "ownerScrollTop": 101
+        },
+        "after": {
+          "mediaRect": {
+            "top": 152,
+            "bottom": 549,
+            "width": 707,
+            "height": 397
+          },
+          "mediaVisible": true,
+          "mediaFullyVisible": true,
+          "currentTime": 11.989,
+          "ownerScrollTop": 101,
+          "status": "第 2 / 2 条 · 00:11.989已暂停跟随已定位到媒体"
+        },
+        "beforeScreenshot": "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\1440x1000-demo-seek-evidence-before.png",
+        "screenshot": "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\1440x1000-demo-seek-evidence.png"
+      }
+    },
+    "390x844": {
+      "matchCount": 2,
+      "currentCount": 1,
+      "dualHighlightCount": 1,
+      "query": "server",
+      "detailSeek": {
+        "preconditionMet": true,
+        "passed": true,
+        "before": {
+          "mediaRect": {
+            "top": -188,
+            "bottom": 16,
+            "width": 364,
+            "height": 204
+          },
+          "mediaVisible": false,
+          "mediaFullyVisible": false,
+          "currentTime": 0,
+          "ownerScrollTop": 630
+        },
+        "after": {
+          "mediaRect": {
+            "top": 152,
+            "bottom": 356,
+            "width": 364,
+            "height": 204
+          },
+          "mediaVisible": true,
+          "mediaFullyVisible": true,
+          "currentTime": 11.989,
+          "ownerScrollTop": 290,
+          "status": "第 2 / 2 条 · 00:11.989正在跟随当前字幕已定位到媒体"
+        },
+        "beforeScreenshot": "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\390x844-detail-mobile-seek-before.png",
+        "screenshot": "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\390x844-detail-mobile-seek.png"
+      },
+      "demoSeek": {
+        "preconditionMet": true,
+        "passed": true,
+        "before": {
+          "mediaRect": {
+            "top": -173,
+            "bottom": 31,
+            "width": 364,
+            "height": 204
+          },
+          "mediaVisible": false,
+          "mediaFullyVisible": false,
+          "currentTime": 0,
+          "ownerScrollTop": 506
+        },
+        "after": {
+          "mediaRect": {
+            "top": 166,
+            "bottom": 370,
+            "width": 364,
+            "height": 204
+          },
+          "mediaVisible": true,
+          "mediaFullyVisible": true,
+          "currentTime": 11.989,
+          "ownerScrollTop": 167,
+          "status": "第 2 / 2 条 · 00:11.989已暂停跟随已定位到媒体"
+        },
+        "beforeScreenshot": "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\390x844-demo-mobile-seek-before.png",
+        "screenshot": "D:\\you-can-do-it\\web\\screenshots\\t020-review-reduced\\390x844-demo-mobile-seek.png"
+      }
+    }
+  },
+  "longSubtitle": {
+    "1440x1000": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "document": {
+        "clientHeight": 1000,
+        "scrollHeight": 1000
+      },
+      "body": {
+        "clientHeight": 1000,
+        "scrollHeight": 1000
+      },
+      "scrollables": [
+        {
+          "className": "view-host",
+          "clientHeight": 1000,
+          "scrollHeight": 1098
+        },
+        {
+          "className": "cue-list",
+          "clientHeight": 478,
+          "scrollHeight": 511405
+        }
+      ],
+      "nav": {
+        "top": 0,
+        "bottom": 1000,
+        "width": 184,
+        "height": 1000
+      },
+      "host": {
+        "top": 0,
+        "bottom": 1000,
+        "width": 1256,
+        "height": 1000
+      },
+      "dropzone": null,
+      "video": {
+        "top": 287,
+        "bottom": 648,
+        "width": 644,
+        "height": 361
+      },
+      "cueList": {
+        "top": 384,
+        "bottom": 864,
+        "width": 430,
+        "height": 480
+      },
+      "subtitles": {
+        "top": 286,
+        "bottom": 888,
+        "width": 430,
+        "height": 602
+      },
+      "downloads": {
+        "top": 912,
+        "bottom": 1050,
+        "width": 1100,
+        "height": 138
+      },
+      "progress": {
+        "summary": "已完成",
+        "visiblePercentCount": 0,
+        "visibleStageSummaryCount": 0,
+        "trackDividerCount": 0,
+        "stageBadgeCount": 0,
+        "stageLabelCount": 6,
+        "trackHeight": 8
+      },
+      "horizontalOverflow": false,
+      "cueCount": 5000
+    },
+    "390x844": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "document": {
+        "clientHeight": 844,
+        "scrollHeight": 844
+      },
+      "body": {
+        "clientHeight": 844,
+        "scrollHeight": 844
+      },
+      "scrollables": [
+        {
+          "className": "view-host",
+          "clientHeight": 780,
+          "scrollHeight": 1639
+        },
+        {
+          "className": "cue-list",
+          "clientHeight": 403,
+          "scrollHeight": 496874
+        }
+      ],
+      "nav": {
+        "top": 0,
+        "bottom": 64,
+        "width": 390,
+        "height": 64
+      },
+      "host": {
+        "top": 64,
+        "bottom": 844,
+        "width": 390,
+        "height": 780
+      },
+      "dropzone": null,
+      "video": {
+        "top": 442,
+        "bottom": 646,
+        "width": 364,
+        "height": 204
+      },
+      "cueList": {
+        "top": 913,
+        "bottom": 1318,
+        "width": 366,
+        "height": 405
+      },
+      "subtitles": {
+        "top": 757,
+        "bottom": 1342,
+        "width": 366,
+        "height": 585
+      },
+      "downloads": {
+        "top": 1366,
+        "bottom": 1671,
+        "width": 366,
+        "height": 306
+      },
+      "progress": {
+        "summary": "已完成",
+        "visiblePercentCount": 0,
+        "visibleStageSummaryCount": 0,
+        "trackDividerCount": 0,
+        "stageBadgeCount": 0,
+        "stageLabelCount": 6,
+        "trackHeight": 8
+      },
+      "horizontalOverflow": false,
+      "cueCount": 5000
+    }
+  }
+}

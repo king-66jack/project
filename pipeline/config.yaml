@@ -41,9 +41,9 @@ stage1_segment:
 
 stage2_dub:
   enabled: true
-  peak_fix_threshold: 0.85     # peak 超此值重合成
+  peak_fix_threshold: 0.95     # T-026：仅 peak > 此值重合成，等于不重试
   peak_target: 0.7             # 归一化目标
-  peak_fix_retries: 2          # 峰值异常句重合成次数上限（I-03）
+  peak_fix_retries: 1          # T-026：每完整单元最多重合成 1 次（初次不计）
   max_stretch_ratio: 1.1       # B 真实拉伸上限，硬夹紧到 SPEC §6 的 1.1
   retimed_gap_seconds: 0.02    # 重定时与下一条字幕的保底间隙（秒），保证不重叠
   # T-008 单元间停顿（Lead 批准 B 方案）：原固定 0.3s 基线改为“按源间隙等比保留”。
@@ -93,6 +93,11 @@ stage3_compress:
   silent_video_preset: medium
   max_filter_segments: 128       # 单次 filtergraph 的片段上限（超出分块后无损拼接）
   unit_pause_baseline_seconds: 0.3  # T-008 主音频已含的单元基线停顿；本阶段不重复添加
+  subtitle_gate:                   # T-025 冻结硬门；只能收紧，缺键/类型错误/放宽即失败
+    en_line_chars: 42               # 每个英文非空文本行，Unicode code points
+    zh_line_chars: 20               # 每个中文非空文本行，Unicode code points
+    max_lines: 2                    # 英文、中文各自最多 2 行
+    min_duration_seconds: 0.8       # 最终 SRT 整数毫秒差 >= 800ms
 
 stage3_analyze:
   enabled: true

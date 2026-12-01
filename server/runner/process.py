@@ -35,6 +35,9 @@ def _child_env(extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUNBUFFERED"] = "1"
     env["PYTHONUTF8"] = "1"
+    # Desktop credentials authenticate the sidecar HTTP boundary only.  Stage
+    # children (and anything they spawn) must not inherit the bearer token.
+    env.pop("STUDYHACK_DESKTOP_TOKEN", None)
     # This is a local single-machine app: Ollama/FFmpeg calls must never be
     # routed through a machine-level proxy, and an inherited proxy bypass list
     # containing "[::1]" crashes httpx URL parsing inside the ASR chain.

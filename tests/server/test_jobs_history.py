@@ -41,7 +41,7 @@ class JobHistoryTests(ApiTestCase):
                     self.runner.status(job_id)
 
     def test_nonterminal_delete_409_preserves_every_file(self):
-        for status in ("queued", "running", "cancelling"):
+        for status in ("queued", "running"):
             with self.subTest(status=status):
                 job_id = "active-{0}".format(status)
                 seed_job(self.runner.store, job_id, status=status, artifacts=True)
@@ -51,6 +51,20 @@ class JobHistoryTests(ApiTestCase):
                 self.assert_error(response, 409, "job_not_deletable")
                 after = {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
                 self.assertEqual(after, before)
+
+    def test_cancelling_delete_200_removes_whole_directory(self):
+        """T-032：无活动执行者的 cancelling 任务删除返回 200，作业目录被清空。"""
+        job_id = "active-cancelling"
+        seed_job(self.runner.store, job_id, status="cancelling", artifacts=True)
+        root = self.runner.store.paths(job_id).root
+        (root / "work" / "nested").mkdir(parents=True, exist_ok=True)
+        (root / "work" / "nested" / "intermediate.bin").write_bytes(b"must disappear")
+        self.assertTrue(root.exists())
+        response = self.client.delete("/api/jobs/{0}".format(job_id))
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), {"id": job_id, "deleted": True})
+        self.assertFalse(root.exists())
+        self.assertNotIn(job_id, [item["id"] for item in self.client.get("/api/jobs").json()["jobs"]])
 
     def test_missing_delete_404(self):
         self.assert_error(self.client.delete("/api/jobs/job-missing"), 404, "job_not_found")

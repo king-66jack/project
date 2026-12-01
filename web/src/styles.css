@@ -1,5 +1,5 @@
 /* ===========================================================================
-   studyHack · 三视图译制控制台
+   DubStudio · 三视图译制控制台
    冻结视觉基线：petrol 地面、gold 主操作、teal 运行、green 成功、red 失败、orange 取消。
    Azeret Mono 承载品牌/数据；系统 CJK 承载正文。仅边框与色阶，不使用软阴影卡片。
    =========================================================================== */
@@ -132,12 +132,15 @@ a { color: var(--teal); text-underline-offset: 3px; }
   font-size: 13.5px;
   font-weight: 600;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
   transition: color 0.18s var(--ease), background 0.18s var(--ease), border-color 0.18s var(--ease);
 }
 .nav-item svg { flex-shrink: 0; }
 .nav-item:hover { color: var(--ink); background: var(--panel-2); }
 .nav-item.active { color: var(--gold); background: var(--gold-tint); border-color: var(--line); }
+/* 数据目录：桌面壳专属设置入口，不是第三个视图，故用分隔线与视图导航区隔。 */
+.rail-settings { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line-soft); }
 
 .app-main { min-width: 0; min-height: 0; height: 100dvh; display: flex; flex-direction: column; }
 .app-topbar {
@@ -424,9 +427,6 @@ input[type='file']::file-selector-button:hover { border-color: var(--gold); back
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- 任务库：可扫描账页行 ---------- */
-.library-readonly { padding: 28px; border: 1px dashed var(--line); border-radius: var(--radius); }
-.library-readonly h2 { margin: 0; font-size: 17px; }
-.library-readonly p { max-width: 62ch; margin: 8px 0 18px; color: var(--muted); font-size: 13px; }
 .view-library { height: 100%; display: flex; flex-direction: column; padding-bottom: 28px; }
 .view-library .view-heading { flex-shrink: 0; }
 .job-history { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; }
@@ -436,8 +436,11 @@ input[type='file']::file-selector-button:hover { border-color: var(--gold); back
 .job-history > .error-state,
 .job-history > .history-empty { flex-shrink: 0; }
 .history-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
-.history-filter { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+.history-filter { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
 .history-filter select { min-height: 40px; padding: 6px 30px 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel-2); color: var(--ink); font-size: 12.5px; }
+.history-search { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 200px; max-width: 320px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.history-search input { min-height: 40px; width: 100%; min-width: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel-2); color: var(--ink); font-size: 12.5px; }
+.history-search input::placeholder { color: var(--faint); }
 .history-count { color: var(--muted); font-size: 12px; }
 .history-toolbar > .btn { margin-left: auto; }
 .history-note { margin: 10px 0 12px; color: var(--muted); font-size: 11.5px; }
@@ -504,7 +507,9 @@ input[type='file']::file-selector-button:hover { border-color: var(--gold); back
 .detail-subtitles { grid-area: subtitles; }
 .pane-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding-bottom: 9px; border-bottom: 1px solid var(--line-soft); }
 .pane-heading h2 { margin: 0; font-size: 15px; line-height: 1.4; }
-.pane-heading > span { color: var(--muted); font-size: 11px; text-align: right; }
+.pane-heading > span, .pane-heading-tools > span { color: var(--muted); font-size: 11px; text-align: right; }
+/* 语义状态与“放大”同处一行：状态靠左、动作靠右，标题仍是面板唯一的 h2。 */
+.pane-heading-tools { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
 .output-pending { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 250px; padding: 24px; border: 1px dashed var(--line); border-radius: var(--radius-sm); color: var(--muted); }
 .output-pending > svg { color: var(--teal); flex-shrink: 0; }
 .output-pending strong { color: var(--ink); font-size: 13px; }
@@ -513,6 +518,10 @@ input[type='file']::file-selector-button:hover { border-color: var(--gold); back
 .video-preview { min-width: 0; }
 .monitor-frame { overflow: hidden; aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #000; }
 .video-preview video { display: block; width: 100%; height: 100%; background: #000; }
+/* 放大：全屏层只有这个容器，取消 16:9 与圆角后成片铺满屏幕；右栏字幕不在全屏层内，不会盖住视频。 */
+.monitor-frame:fullscreen { width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; background: #000; }
+.monitor-frame:fullscreen video { width: 100%; height: 100%; object-fit: contain; }
+.video-preview video:fullscreen { background: #000; }
 .monitor-label { margin-bottom: 8px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
 .preview-note { margin: 9px 0 0; color: var(--muted); font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
 .detail-downloads { grid-area: downloads; align-self: end; min-width: 0; padding-top: 18px; border-top: 1px solid var(--line); }
@@ -575,6 +584,84 @@ input[type='file']::file-selector-button:hover { border-color: var(--gold); back
 .cue-match { padding: 0 2px; border-radius: 2px; background: var(--teal); color: var(--ground); }
 .subtitle-keyboard-help { margin: 8px 0 0; color: var(--muted); font-size: 10.5px; line-height: 1.5; }
 
+/* ---------- 数据目录切换确认：模态层复用既有色阶与按钮，不引入新视觉体系 ---------- */
+.rail-dialog-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(8, 15, 18, 0.74);
+}
+.rail-dialog {
+  width: min(100%, 440px);
+  padding: 20px 22px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.rail-dialog h2 { margin: 0 0 8px; font-size: 17px; font-weight: 700; line-height: 1.35; }
+.rail-dialog-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.rail-dialog-error {
+  margin: 12px 0 0;
+  padding: 9px 11px;
+  border: 1px solid var(--red);
+  border-radius: var(--radius-sm);
+  background: var(--red-tint);
+  color: var(--ink);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.rail-dialog-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+
+/* 环境自检：状态用左侧色条编码，标签保持原文 PASS/WARN/FAIL/UNKNOWN 便于对日志。 */
+.rail-dialog-wide { width: min(100%, 600px); max-height: min(82dvh, 720px); overflow-y: auto; }
+.rail-check-status { margin: 12px 0 0; color: var(--ink); font-size: 13px; line-height: 1.6; }
+.rail-check-list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line-soft);
+}
+.rail-check-list li {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 0 10px 10px;
+  border-bottom: 1px solid var(--line-soft);
+  border-left: 2px solid var(--line);
+}
+.rail-check-list li[data-status='PASS'] { border-left-color: var(--green); }
+.rail-check-list li[data-status='WARN'] { border-left-color: var(--orange); }
+.rail-check-list li[data-status='FAIL'] { border-left-color: var(--red); }
+.rail-check-list li[data-status='UNKNOWN'] { border-left-color: var(--slate); }
+.rail-check-flag {
+  align-self: start;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding-top: 2px;
+  color: var(--muted);
+}
+.rail-check-list li[data-status='PASS'] .rail-check-flag { color: var(--green); }
+.rail-check-list li[data-status='WARN'] .rail-check-flag { color: var(--orange); }
+.rail-check-list li[data-status='FAIL'] .rail-check-flag { color: var(--red); }
+.rail-check-list strong { display: block; font-size: 13px; font-weight: 650; color: var(--ink); }
+.rail-check-optional {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  color: var(--faint);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 500;
+}
+.rail-check-detail { margin: 3px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.rail-check-recovery { margin: 4px 0 0; color: var(--ink); font-size: 12px; line-height: 1.55; }
+
 /* ---------- 响应式：结构重排，不做等比缩放 ---------- */
 @media (max-width: 1100px) {
   .app-shell { grid-template-columns: 164px minmax(0, 1fr); }
@@ -591,6 +678,8 @@ input[type='file']::file-selector-button:hover { border-color: var(--gold); back
   .app-rail { height: 64px; flex-direction: row; align-items: center; gap: 16px; padding: 8px 16px; border-right: 0; border-bottom: 1px solid var(--line-soft); }
   .brand { min-height: 44px; padding: 0; }
   .primary-nav { flex: 1; flex-direction: row; justify-content: flex-end; gap: 6px; }
+  .rail-settings { margin-top: 0; padding-top: 0; padding-left: 12px; border-top: 0; border-left: 1px solid var(--line-soft); }
+  .rail-action { width: auto; }
   .nav-item { width: auto; min-width: 100px; justify-content: center; }
   .app-main { height: calc(100dvh - 64px); }
   .create-grid { grid-template-columns: minmax(0, 1fr); }
@@ -628,6 +717,8 @@ input[type='file']::file-selector-button:hover { border-color: var(--gold); back
   .history-toolbar > .btn { width: 100%; margin-left: 0; }
   .history-filter { justify-content: space-between; width: 100%; }
   .history-filter select { flex: 1; }
+  .history-search { justify-content: space-between; width: 100%; max-width: none; }
+  .history-search input { flex: 1; }
   .history-row { grid-template-columns: minmax(0, 1fr); }
   .history-delete { grid-column: 1; grid-row: auto; justify-self: start; }
   .history-meta { grid-column: 1; grid-row: auto; }
@@ -640,7 +731,7 @@ input[type='file']::file-selector-button:hover { border-color: var(--gold); back
   .subtitle-search { grid-column: 1 / -1; }
   .subtitle-match-tools { justify-self: start; }
   .subtitle-return { justify-self: end; }
-  .btn, .mode-btn, .nav-item, .history-filter select { min-height: 44px; }
+  .btn, .mode-btn, .nav-item, .history-filter select, .history-search input { min-height: 44px; }
   .btn-sm, .btn-link, .back-action { min-height: 44px; }
   .subtitle-icon-button { width: 44px; height: 44px; }
   .subtitle-clear { width: 44px; height: 44px; right: 31px; }
@@ -655,6 +746,10 @@ input[type='file']::file-selector-button:hover { border-color: var(--gold); back
   .wordmark { font-size: 17px; }
   .primary-nav { gap: 4px; }
   .nav-item { flex: 1; min-width: 0; gap: 7px; padding-inline: 8px; font-size: 13px; }
+  /* 窄屏把设置入口收成图标按钮，保证两个视图标签仍可读。 */
+  .rail-settings { padding-left: 8px; }
+  .rail-action { flex: 0 0 auto; min-width: 44px; padding-inline: 13px; }
+  .rail-action span { display: none; }
   .view { padding: 20px 12px 32px; }
   .view-heading { margin-bottom: 18px; }
   .create-source, .create-voice { padding-inline: 0; }
@@ -667,7 +762,7 @@ input[type='file']::file-selector-button:hover { border-color: var(--gold); back
   .detail-progress { margin-bottom: 20px; }
   .stage-stepper { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; }
   .stage-name { font-size: 10.5px; }
-  .pane-heading > span { max-width: 46%; }
+  .pane-heading > span, .pane-heading-tools > span { max-width: 46%; }
   .download-strip { grid-template-columns: minmax(0, 1fr); }
   .cue-list { padding-right: 6px; padding-left: 16px; }
   .cue-list::before { left: 8px; }

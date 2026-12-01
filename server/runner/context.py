@@ -33,6 +33,22 @@ VENV_RELATIVE = {
 
 # Same env override as api.voice_store (tests/verification isolation).
 VOICES_ROOT_ENV = "STUDYHACK_VOICES_ROOT"
+PROJECT_ROOT_ENV = "STUDYHACK_PROJECT_ROOT"
+
+# T-036 frozen contract 1: installed layout is
+# ``<runtime_root>/{asr,tts}/Scripts/python.exe`` where ``<runtime_root>`` is
+# ``STUDYHACK_RUNTIME_ROOT`` or ``%APPDATA%\studyHack\runtime``.  The source
+# tree venvs are only a developer fallback.
+RUNTIME_ROOT_ENV = "STUDYHACK_RUNTIME_ROOT"
+# T-036 frozen contract 2: single authoritative model root for the stages.
+MODELS_DIR_ENV = "STUDYHACK_MODELS_DIR"
+
+# Subdirectories every stage expects under the effective model root (T-036).
+MODEL_SUBDIRS = (
+    ("asr", "Qwen3-ASR-1.7B-hf"),
+    ("aligner", "Qwen3-ForcedAligner-0.6B-hf"),
+    ("tts", "Fun-CosyVoice3-0.5B-2512"),
+)
 
 
 class VoiceResolutionError(RuntimeError):
@@ -44,19 +60,91 @@ class VoiceResolutionError(RuntimeError):
 
 
 def voices_root(repo_root: Path) -> Path:
-    """``resource/voices`` or an isolated root via ``STUDYHACK_VOICES_ROOT``."""
+    """``resource/voices`` or an isolated root via ``STUDYHACK_VOICES_ROOT``.
+
+    ``STUDYHACK_PROJECT_ROOT`` adapts source/venv paths only.  Uploaded voice
+    data therefore stays at the backend project's existing library unless the
+    data-specific override is explicitly supplied.
+    """
     raw = (os.environ.get(VOICES_ROOT_ENV) or "").strip()
-    return Path(raw).expanduser() if raw else Path(repo_root) / "resource" / "voices"
+    if raw:
+        return Path(raw).expanduser()
+    if (os.environ.get(PROJECT_ROOT_ENV) or "").strip():
+        return Path(__file__).resolve().parents[2] / "resource" / "voices"
+    return Path(repo_root) / "resource" / "voices"
 
 
-def venv_python(repo_root: Path, name: str) -> Path:
-    """Resolve ``server/{asr,tts}/.venv`` interpreter (Windows + POSIX layout)."""
-    base = Path(repo_root).joinpath(*VENV_RELATIVE[name])
+def default_runtime_root() -> Path:
+    """``STUDYHACK_RUNTIME_ROOT`` else ``%APPDATA%\\studyHack\\runtime``.
+
+    Same semantics as ``runtime_bootstrap.default_runtime_root()`` (T-035
+    frozen contract 4); kept as an equivalent local implementation so the
+    Runner package never imports the bootstrap module's side effects.
+    """
+    configured = (os.environ.get(RUNTIME_ROOT_ENV) or "").strip()
+    if configured:
+        return Path(configured).expanduser()
+    appdata = (os.environ.get("APPDATA") or "").strip()
+    if appdata:
+        return Path(appdata) / "studyHack" / "runtime"
+    return Path.home() / "studyHack" / "runtime"
+
+
+def _python_in(base: Path) -> Path:
     for candidate in (base / "Scripts" / "python.exe", base / "bin" / "python"):
         if candidate.is_file():
             return candidate
-    # Return the Windows path even when missing so preflight reports it clearly.
+    # Report the install target even when missing so preflight names the path.
     return base / "Scripts" / "python.exe"
+
+
+def runtime_venv_python(runtime_root: Path, name: str) -> Path:
+    """``<runtime_root>/{asr|tts}/Scripts/python.exe`` (``bin/python`` on POSIX)."""
+    return _python_in(Path(runtime_root) / name)
+
+
+def dev_venv_python(repo_root: Path, name: str) -> Path:
+    """Source-tree fallback: ``<repo_root>/server/{asr|tts}/.venv``."""
+    return _python_in(Path(repo_root).joinpath(*VENV_RELATIVE[name]))
+
+
+def resolve_venv_python(
+    repo_root: Path, name: str, runtime_root: Optional[Path] = None
+) -> tuple[Path, str]:
+    """Resolve an interpreter as ``(path, source)`` with source runtime|dev|missing.
+
+    Order is frozen (T-036 contract 1): installed runtime first, developer
+    source tree second, otherwise ``missing`` -- never a builtin/system python.
+    Existence alone decides (no import probe: a 5G venv probe is too slow).
+    """
+    root = Path(runtime_root) if runtime_root is not None else default_runtime_root()
+    candidate = runtime_venv_python(root, name)
+    if candidate.is_file():
+        return candidate, "runtime"
+    candidate = dev_venv_python(repo_root, name)
+    if candidate.is_file():
+        return candidate, "dev"
+    # Nothing installed: keep the installed-layout target, preflight refuses.
+    return runtime_venv_python(root, name), "missing"
+
+
+def resolve_models_dir(repo_root: Path, models_dir: Optional[Path] = None) -> tuple[Path, str]:
+    """Resolve the model root as ``(path, source)`` with source env|dev.
+
+    ``STUDYHACK_MODELS_DIR`` is authoritative when non-empty (frozen contract
+    2); it is never second-guessed back to ``<repo_root>/models``.
+    """
+    if models_dir is not None:
+        return Path(models_dir).expanduser(), "env"
+    raw = (os.environ.get(MODELS_DIR_ENV) or "").strip()
+    if raw:
+        return Path(raw).expanduser(), "env"
+    return Path(repo_root) / "models", "dev"
+
+
+def venv_python(repo_root: Path, name: str, runtime_root: Optional[Path] = None) -> Path:
+    """Resolve ``server/{asr,tts}/.venv`` or the installed runtime interpreter."""
+    return resolve_venv_python(repo_root, name, runtime_root)[0]
 
 
 @dataclass
@@ -68,26 +156,63 @@ class RunnerSettings:
     tts_python: Path
     media_python: Path
     voice_map: Dict[str, str] = field(default_factory=dict)
+    runtime_root: Optional[Path] = None
+    models_dir: Optional[Path] = None
+    # T-036: runtime|dev|missing, reported by preflight and app startup logs.
+    asr_source: str = "missing"
+    tts_source: str = "missing"
+    media_source: str = "missing"
+    models_dir_source: str = "dev"
 
     @classmethod
-    def default(cls, repo_root: Optional[Path] = None) -> "RunnerSettings":
+    def default(
+        cls,
+        repo_root: Optional[Path] = None,
+        *,
+        runtime_root: Optional[Path] = None,
+        models_dir: Optional[Path] = None,
+    ) -> "RunnerSettings":
         root = Path(repo_root) if repo_root else Path(__file__).resolve().parents[2]
+        resolved_runtime = (
+            Path(runtime_root).expanduser()
+            if runtime_root is not None
+            else default_runtime_root()
+        )
+        asr_python, asr_source = resolve_venv_python(root, "asr", resolved_runtime)
+        tts_python, tts_source = resolve_venv_python(root, "tts", resolved_runtime)
+        resolved_models, models_source = resolve_models_dir(root, models_dir)
         return cls(
             repo_root=root,
             jobs_root=root / "resource" / "jobs",
             base_config=root / "pipeline" / "config.yaml",
-            asr_python=venv_python(root, "asr"),
-            tts_python=venv_python(root, "tts"),
+            asr_python=asr_python,
+            tts_python=tts_python,
             # Compress/Render are pure CPU ffmpeg stages (DESIGN §4): the ASR
             # venv provides a Python 3.12 + ffmpeg-capable runtime without CUDA.
-            media_python=venv_python(root, "asr"),
+            media_python=asr_python,
             voice_map={
                 "voice_odette": "odette",
                 "odette": "odette",
                 "voice_default": "default",
                 "default": "default",
             },
+            runtime_root=resolved_runtime,
+            models_dir=resolved_models,
+            asr_source=asr_source,
+            tts_source=tts_source,
+            media_source=asr_source,
+            models_dir_source=models_source,
         )
+
+    def effective_models_dir(self) -> Path:
+        """Model root used by the stages (env override or ``<repo_root>/models``)."""
+        if self.models_dir is not None:
+            return Path(self.models_dir)
+        return Path(self.repo_root) / "models"
+
+    def interpreter_sources(self) -> Dict[str, str]:
+        media = self.media_source or self.asr_source
+        return {"asr": self.asr_source, "tts": self.tts_source, "media": media}
 
     def python_for(self, venv: str) -> Path:
         if venv == "asr":
@@ -270,15 +395,24 @@ def ensure_runner_supported(require_yaml: bool = True) -> List[str]:
 
 __all__ = [
     "JobContext",
+    "MODELS_DIR_ENV",
+    "MODEL_SUBDIRS",
+    "PROJECT_ROOT_ENV",
+    "RUNTIME_ROOT_ENV",
     "RunnerSettings",
     "VoiceResolutionError",
     "VOICES_ROOT_ENV",
     "asr_subtitle_path",
     "build_context",
+    "default_runtime_root",
+    "dev_venv_python",
     "ensure_runner_supported",
     "file_fingerprint",
     "find_input_video",
     "prepare_stage_config",
+    "resolve_models_dir",
+    "resolve_venv_python",
+    "runtime_venv_python",
     "stage_fingerprint",
     "venv_python",
     "voices_root",

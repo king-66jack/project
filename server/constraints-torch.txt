@@ -1,0 +1,11 @@
+# studyHack runtime bootstrap: torch cu124 build pins (torch pass only).
+#
+# These constraints carry a "+cu124" local version, which only resolves against
+# the official index https://download.pytorch.org/whl/cu124.  The bootstrapper
+# therefore passes this file via --constraint to the torch/torchaudio/torchvision
+# pass alone (whose --index-url is that cu124 index) and never to the
+# mirror-only package passes.  They stop pip from resolving a bare "torch"
+# dependency (conformer, x-transformers, ...) to the newest CPU wheel.
+torch==2.6.0+cu124
+torchaudio==2.6.0+cu124
+torchvision==0.21.0+cu124

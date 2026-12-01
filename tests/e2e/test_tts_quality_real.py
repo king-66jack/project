@@ -28,16 +28,34 @@ def _seconds(value: str) -> float:
     return int(hh) * 3600 + int(mm) * 60 + int(ss) + int(ms) / 1000
 
 
-def _cues(path: Path) -> list[dict]:
+def _cues(path: Path, layout: list[dict] | None = None) -> list[dict]:
+    """Parse英上中下 SRT; final layout supplies exact per-language line counts."""
     rows = []
-    for block in path.read_text(encoding="utf-8-sig").strip().split("\n\n"):
+    blocks = path.read_text(encoding="utf-8-sig").strip().split("\n\n")
+    if layout is not None:
+        assert len(blocks) == len(layout)
+    for index, block in enumerate(blocks):
         lines = block.splitlines()
-        if len(lines) >= 4:
-            start, end = lines[1].split(" --> ")
-            text_lines = lines[2:]
-            rows.append({"start": _seconds(start), "end": _seconds(end),
-                         "en": " ".join(text_lines[:-1]),
-                         "zh": text_lines[-1] if text_lines else ""})
+        assert int(lines[0]) == index + 1
+        start, end = lines[1].split(" --> ")
+        text_lines = lines[2:]
+        if layout is not None:
+            expected = layout[index]
+            en_count, zh_count = expected["en_lines"], expected["zh_lines"]
+            assert len(text_lines) == en_count + zh_count
+            assert _seconds(start) == pytest.approx(expected["start"], abs=0.001)
+            assert _seconds(end) == pytest.approx(expected["end"], abs=0.001)
+        else:
+            en_count = next((i for i, line in enumerate(text_lines)
+                             if any("\u3400" <= ch <= "\u9fff" for ch in line)),
+                            max(0, len(text_lines) - 1))
+            zh_count = len(text_lines) - en_count
+        rows.append({
+            "start": _seconds(start), "end": _seconds(end),
+            "en": "\n".join(text_lines[:en_count]),
+            "zh": "\n".join(text_lines[en_count:en_count + zh_count]),
+            **({"unit_id": layout[index]["unit_id"]} if layout is not None else {}),
+        })
     return rows
 
 
@@ -48,9 +66,13 @@ def _aggregate_english(units: list[dict], cues: list[dict]) -> list[str]:
         for cue in cues:
             overlap = min(unit["source_end"], cue["end"]) - max(unit["source_start"], cue["start"])
             if overlap > 1e-9:
-                pieces.append(cue["en"])
+                pieces.extend(cue["en"].splitlines())
         result.append(" ".join(pieces))
     return result
+
+
+def _nonwhite(text: str) -> str:
+    return "".join(ch for ch in text if not ch.isspace())
 
 
 def _wav(path: Path) -> tuple[int, int, int]:
@@ -64,6 +86,18 @@ def _wav(path: Path) -> tuple[int, int, int]:
     num, den = map(int, stream["time_base"].split("/"))
     frames = int(round(int(stream["duration_ts"]) * rate * num / den))
     return rate, channels, frames
+
+
+def _wav_peak(path: Path) -> float:
+    """Measure the decoded artifact rather than trusting the decision audit."""
+    np = pytest.importorskip("numpy")
+    proc = subprocess.run([
+        "ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0",
+        "-f", "f32le", "-acodec", "pcm_f32le", "pipe:1",
+    ], check=True, capture_output=True, timeout=60)
+    pcm = np.frombuffer(proc.stdout, dtype="<f4")
+    assert pcm.size
+    return float(np.max(np.abs(pcm)))
 
 
 def test_real_tts_manifest_vad_peak_no_truncation_and_retimed_srt():
@@ -92,9 +126,21 @@ def test_real_tts_manifest_vad_peak_no_truncation_and_retimed_srt():
                             abs_tol=0.00101)
         assert unit["text_zh"].strip() and unit["text_en"].strip()
     assert decisions["mode"] == "units"
+    assert decisions["config"] == {
+        "peak_fix_threshold": 0.95, "peak_target": 0.7, "peak_fix_retries": 1}
     assert decisions["peaks"]["after_normalize"] == pytest.approx(0.7, abs=1e-6)
     assert len(decisions["units"]) == len(units)
-    assert all(unit["peak_fix_attempts"] <= 2 for unit in decisions["units"])
+    assert set(decisions["peak_trace"]) == {unit["unit_id"] for unit in units}
+    for unit in decisions["units"]:
+        attempts = unit["peak_fix_attempts"]
+        trace = decisions["peak_trace"][unit["unit_id"]]
+        assert attempts in (0, 1)
+        assert len(trace) == attempts + 1 <= 2
+        if trace[0] > 0.95:  # trace is persisted at 4-decimal precision
+            assert attempts == 1
+        assert unit["peak_natural"] == pytest.approx(min(trace), abs=0.00011)
+    assert decisions["summary"]["peak_fix_attempts"] == sum(
+        unit["peak_fix_attempts"] for unit in decisions["units"])
     assert vad["schema_version"] == 1
     assert vad["source"]["method"] == "silero_vad" and vad["source"]["speech"]
     assert vad["natural"]["method"] == "unit_placement"
@@ -105,6 +151,13 @@ def test_real_tts_manifest_vad_peak_no_truncation_and_retimed_srt():
     assert (natural_rate, natural_channels) == (final_rate, final_channels) == (24000, 1)
     assert final_frames >= natural_frames
     assert math.isclose(manifest["natural_duration"], natural_frames / natural_rate, abs_tol=0.01)
+    natural_peak = _wav_peak(tts / "natural.wav")
+    final_peak = _wav_peak(compress / "final.wav")
+    assert natural_peak == pytest.approx(0.7, abs=1e-4)
+    assert final_peak == pytest.approx(0.7, abs=1e-4)
+    assert decisions["peaks"]["gain"] > 0
+    assert math.isclose(decisions["peaks"]["before_normalize"] * decisions["peaks"]["gain"],
+                        natural_peak, abs_tol=0.00011)
     clips = sorted((tts / "clips").glob("*.wav"))
     assert len(clips) == len(units)
     for clip, unit in zip(clips, units):
@@ -113,12 +166,46 @@ def test_real_tts_manifest_vad_peak_no_truncation_and_retimed_srt():
         assert math.isclose(frames / rate, unit["natural_duration"], abs_tol=0.06), (clip, unit)
 
     comp = json.loads((compress / "compress_map.json").read_text(encoding="utf-8"))
-    cues = _cues(compress / "bilingual.srt")
-    assert len(cues) == len(units)
-    assert all(0 <= cue["start"] < cue["end"] <= comp["durations"]["map_end"] + 0.04 for cue in cues)
+    subtitle_audit = comp["checks"]["subtitles"]
+    gate = subtitle_audit["hard_gate"]
+    assert gate["status"] == "passed" and not gate["violations"]
+    assert all(gate[key] for key in (
+        "paired", "order_preserved", "text_preserved", "unit_spans_preserved",
+        "audio_unchanged", "map_unchanged", "total_duration_unchanged"))
+    assert subtitle_audit["count"] == gate["cue_count"] == len(gate["cues"])
+    assert subtitle_audit["unit_count"] == len(units)
+    assert subtitle_audit["sub_cues_added"] == len(gate["cues"]) - len(units)
+    assert subtitle_audit["unit_spans_preserved"] and subtitle_audit["monotonic"]
+    assert subtitle_audit["all_ends_le_next_start"]
+    cues = _cues(compress / "bilingual.srt", gate["cues"])
+    assert len(cues) >= len(units)  # T-025 may split a frozen unit into sub-cues
+    assert all(0 <= cue["start"] < cue["end"] <= comp["durations"]["map_end"] + 0.04
+               for cue in cues)
     assert all(a["end"] <= b["start"] + 1e-6 for a, b in zip(cues, cues[1:]))
     assert all(cue["en"].strip() and cue["zh"].strip() for cue in cues)
+    for cue in cues:
+        assert cue["end"] - cue["start"] >= 0.8 - 1e-6
+        assert len(cue["en"].splitlines()) <= 2 and len(cue["zh"].splitlines()) <= 2
+        assert all(len(line) <= 42 for line in cue["en"].splitlines())
+        assert all(len(line) <= 20 for line in cue["zh"].splitlines())
+    compressed_units = comp["map"]["units"]
+    assert [row["unit_id"] for row in compressed_units] == [unit["unit_id"] for unit in units]
+    for unit, compressed in zip(units, compressed_units):
+        group = [cue for cue in cues if cue["unit_id"] == unit["unit_id"]]
+        assert group
+        assert group[0]["start"] == pytest.approx(compressed["output_start"], abs=0.001)
+        assert group[-1]["end"] == pytest.approx(compressed["output_end"], abs=0.001)
+        assert all(compressed["output_start"] - 0.001 <= cue["start"] < cue["end"]
+                   <= compressed["output_end"] + 0.001 for cue in group)
+        assert _nonwhite("".join(cue["en"] for cue in group)) == _nonwhite(unit["text_en"])
+        assert _nonwhite("".join(cue["zh"] for cue in group)) == _nonwhite(unit["text_zh"])
     assert (compress / "bilingual.srt").read_bytes() == (job / "output" / "bilingual.srt").read_bytes()
-    print(json.dumps({"units": len(units), "clips": len(clips), "natural_s": natural_frames / natural_rate,
-                      "final_s": final_frames / final_rate, "peak": decisions["peaks"]["after_normalize"]},
-                     ensure_ascii=False))
+    print(json.dumps({
+        "units": len(units), "clips": len(clips), "natural_s": natural_frames / natural_rate,
+        "final_s": final_frames / final_rate, "peak": natural_peak, "final_peak": final_peak,
+        "config": decisions["config"], "retries": decisions["summary"]["peak_fix_attempts"],
+        "retry_units": [unit["unit_id"] for unit in decisions["units"]
+                        if unit["peak_fix_attempts"]],
+        "peak_trace": decisions["peak_trace"], "subtitle_cues": len(cues),
+        "subtitle_units_preserved": gate["unit_spans_preserved"],
+    }, ensure_ascii=False))

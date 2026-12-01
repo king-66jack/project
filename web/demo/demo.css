@@ -1,0 +1,33 @@
+/* ===========================================================================
+   DubStudio 静态演示专属增量样式。
+   基础令牌、布局骨架与全部视图样式来自 web/src/styles.css（与真实应用同一套）。
+   这里只补充演示标识与窄屏适配，不新增配色、不覆盖既有层级。
+   =========================================================================== */
+
+/* 侧栏底部：说明本页是只读静态演示，与桌面壳的设置入口位置一致但更次要。 */
+.demo-shell .rail-demo-note {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+.demo-shell .rail-demo-note p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+/* 演示横幅无图标时保持与真实端 demo 横幅相同的呼吸。 */
+.demo-shell .demo-banner {
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 899px) {
+  .demo-shell .rail-demo-note { display: none; }
+  .demo-shell .demo-banner { margin-inline: 16px; }
+}

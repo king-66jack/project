@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -170,6 +171,122 @@ def _srt_rows(path: Path) -> list[dict]:
     return rows
 
 
+def _verify_t027_translation(job_dir: Path) -> dict:
+    """Revalidate this new job's complete-unit cache and smoke30 cues 6-8."""
+    from pipeline.config import load_config
+    from pipeline.nlp_a import resolve_glossary
+    from pipeline.schema import Cue
+    from pipeline.semantic_units import (
+        SEMANTIC_SCHEMA_VERSION,
+        build_semantic_units,
+        build_source_tokens,
+        contract_fingerprint,
+        semantic_coverage,
+    )
+    from pipeline.translate_validate import validate_semantic_response
+
+    refine = job_dir / "work" / "asr" / "refine" / "smoke30"
+    translate_dir = refine / "translate"
+    cues = [Cue.from_dict(item) for item in json.loads(
+        (refine / "cues.json").read_text(encoding="utf-8"))]
+    annotations_path = refine / "annotations.json"
+    annotations = json.loads(annotations_path.read_text(encoding="utf-8")) \
+        if annotations_path.is_file() else None
+    # The ASR stage loads pipeline/asr/config.yaml directly (its launcher has no
+    # --config); revalidate against the same contract rather than the later
+    # stage-derived work/config.yaml.
+    cfg = load_config()
+    glossary = resolve_glossary("smoke30", strict=True)
+    tokens, source_coverage = build_source_tokens(cues, annotations)
+    units = build_semantic_units(
+        cues, glossary, cfg, annotations=annotations,
+        courses_path=ROOT / "pipeline" / "asr" / "courses.yaml")
+    coverage = semantic_coverage(units, tokens, cues)
+
+    manifest = json.loads((translate_dir / "units.json").read_text(encoding="utf-8"))
+    assert manifest["schema_version"] == SEMANTIC_SCHEMA_VERSION
+    assert manifest["word_span_convention"] == "half_open"
+    assert manifest["source_coverage"] == coverage
+    for key in ("source_token_count", "covered_token_indices", "continuous",
+                "non_overlapping", "complete"):
+        assert source_coverage[key] == coverage[key]
+    assert manifest["contract_fingerprint"] == contract_fingerprint(units, cfg)
+    assert [item["unit_id"] for item in manifest["units"]] == [unit.unit_id for unit in units]
+    for persisted, unit in zip(manifest["units"], units):
+        assert {"unit_id", "word_span", "source_cue_ids", "en_text"} <= set(persisted)
+        assert persisted["word_span"] == list(unit.word_span)
+        assert persisted["source_cue_ids"] == unit.source_cue_ids
+        assert persisted["en_text"] == unit.en_text
+
+    cache_path = translate_dir / "translation.json"
+    cache = json.loads(cache_path.read_text(encoding="utf-8"))
+    assert cache["schema_version"] == SEMANTIC_SCHEMA_VERSION
+    assert cache["word_span_convention"] == "half_open"
+    assert cache["contract_fingerprint"] == manifest["contract_fingerprint"]
+    assert [item["unit_id"] for item in cache["units"]] == [unit.unit_id for unit in units]
+    assert not (translate_dir / "failure.json").exists()
+    retry_audit = []
+    for unit, record in zip(units, cache["units"]):
+        assert record["status"] == "ok" and record["zh_text"].strip()
+        response = {"translations": [{"unit_id": unit.unit_id, "zh_text": record["zh_text"]}]}
+        ok, violations, mapping = validate_semantic_response(unit, response, cfg)
+        assert ok, (unit.unit_id, violations)
+        assert mapping["target_spans"] == record["mapping"]["target_spans"]
+        assert mapping["fragments"] == record["mapping"]["fragments"]
+        assert mapping["source_token_coverage_complete"]
+        assert mapping["target_coverage_complete"] and mapping["monotonic"]
+        assert mapping["non_overlapping"]
+        audit = json.loads((translate_dir / "units" / f"{unit.unit_id}.json").read_text(
+            encoding="utf-8"))
+        assert audit["status"] == "ok" and audit["violations"] == []
+        assert audit["retries"] <= cfg["translate"]["compress_max_retries"]
+        assert len(audit["raw_output"]) == audit["retries"] + 1
+        retry_audit.append({"unit_id": unit.unit_id, "retries": audit["retries"]})
+
+    smoke_unit = next(unit for unit in units if {5, 6, 7} <= set(unit.source_cue_ids))
+    assert smoke_unit.source_cue_ids == [5, 6, 7]
+    assert [cues[cid].sentence_id for cid in smoke_unit.source_cue_ids] == [2, 2, 2]
+    expected_en = ("Now, here what I've done is we've made the YouTube server as one "
+                   "single host, and it's not possible.")
+    assert smoke_unit.en_text == expected_en
+    smoke_record = next(item for item in cache["units"] if item["unit_id"] == smoke_unit.unit_id)
+    applied = smoke_record["mapping"]["applied"]
+    assert set(applied) == {"5", "6", "7"}
+    assert all(re.search(r"[\u4e00-\u9fff]", applied[cid]) for cid in ("5", "6", "7"))
+    assert "YouTube" in applied["6"]
+    assert re.search(r"[一1]\s*[个台座]", applied["6"])
+    assert "不可能" in applied["7"] and "不可能" not in applied["6"]
+    number_anchors = [item for item in smoke_record["mapping"]["anchors"]
+                      if item["kind"] == "number"]
+    assert [(item["value"], item["cue_id"]) for item in number_anchors] == [("1", 6)]
+    combined = "".join(applied[cid] for cid in ("5", "6", "7"))
+    assert re.sub(r"\s+", "", combined) == re.sub(
+        r"\s+", "", smoke_record["mapping"]["target_text"])
+
+    return {
+        "status": "passed",
+        "cache_path": str(cache_path),
+        "units_path": str(translate_dir / "units.json"),
+        "units_total": len(units),
+        "source_tokens": len(tokens),
+        "source_coverage": coverage,
+        "term_units": sum(bool(unit.terms) for unit in units),
+        "numeric_units": sum(bool(unit.numeric_occurrences) for unit in units),
+        "retries": retry_audit,
+        "smoke30_cues_6_8": {
+            "unit_id": smoke_unit.unit_id,
+            "word_span": list(smoke_unit.word_span),
+            "source_cue_ids": smoke_unit.source_cue_ids,
+            "en_text": smoke_unit.en_text,
+            "zh_text": smoke_record["zh_text"],
+            "applied": applied,
+            "number_anchors": number_anchors,
+        },
+        "hard_gates": ["response_unit_id", "source_coverage", "deterministic_mapping",
+                       "number_sequence", "glossary_terms", "subtitle_budget"],
+    }
+
+
 def test_real_runner_api_smoke_and_media_contract():
     assert SOURCE.is_file(), SOURCE
     assert SERVER_PYTHON.is_file(), SERVER_PYTHON
@@ -290,6 +407,27 @@ def test_real_runner_api_smoke_and_media_contract():
             stages = list(dict.fromkeys(x["payload"]["stage"] for x in events
                                         if x["payload"].get("stage")))
             evidence["sse_stages"] = stages
+            if final_get["status"] == "failed":
+                error = final_get.get("error") or {}
+                audit_path = job_dir / "work" / "asr" / "refine" / "smoke30" / "translate" / "failure.json"
+                stderr_path = job_dir / "work" / ".runner" / "logs" / "asr.stderr.log"
+                evidence["failure_classification"] = {
+                    "stage": final_get.get("stage"), "error": error,
+                    "audit_path": str(audit_path),
+                    "stderr_tail": stderr_path.read_text(
+                        encoding="utf-8", errors="replace")[-2000:]
+                    if stderr_path.is_file() else None,
+                }
+                if error.get("code") == "translation_failed":
+                    assert final_get.get("stage") == "stage1"
+                    assert final_get.get("artifacts") == []
+                    assert audit_path.is_file(), evidence["failure_classification"]
+                    audit = json.loads(audit_path.read_text(encoding="utf-8"))
+                    assert audit["error"]["code"] == "translation_failed"
+                    assert audit["source_coverage"]["complete"]
+                    assert audit["bilingual_published"] is False
+                    for downstream in ("tts", "compress", "render"):
+                        assert not (job_dir / "work" / downstream).exists()
             assert stages == ["asr", "survey", "stage1", "tts", "compress", "render"]
             assert final_get["status"] == "succeeded", final_get
             assert final_get["percent"] == 100
@@ -320,6 +458,7 @@ def test_real_runner_api_smoke_and_media_contract():
         uploaded = next((job_dir / "input").glob("*.mp4"))
         evidence["uploaded_sha256"] = _sha256(uploaded)
         assert evidence["uploaded_sha256"] == evidence["source_sha256"]
+        evidence["t027_translation"] = _verify_t027_translation(job_dir)
 
         output = job_dir / "output"
         video = output / "dubbed.mp4"
@@ -329,6 +468,28 @@ def test_real_runner_api_smoke_and_media_contract():
         render_audit_path = job_dir / "work" / "render" / "render.audit.json"
         comp = json.loads(comp_path.read_text(encoding="utf-8"))
         render_audit = json.loads(render_audit_path.read_text(encoding="utf-8"))
+        decisions = json.loads((job_dir / "work" / "tts" / "tts_decisions.json").read_text(
+            encoding="utf-8"))
+        assert decisions["config"] == {
+            "peak_fix_threshold": 0.95, "peak_target": 0.7, "peak_fix_retries": 1}
+        assert decisions["peaks"]["after_normalize"] == pytest.approx(0.7, abs=1e-6)
+        assert set(decisions["peak_trace"]) == {unit["unit_id"] for unit in decisions["units"]}
+        for unit in decisions["units"]:
+            attempts = unit["peak_fix_attempts"]
+            trace = decisions["peak_trace"][unit["unit_id"]]
+            assert attempts in (0, 1)
+            assert len(trace) == attempts + 1 <= 2
+            if trace[0] > 0.95:  # persisted trace has 4-decimal precision
+                assert attempts == 1
+        assert decisions["summary"]["peak_fix_attempts"] == sum(
+            unit["peak_fix_attempts"] for unit in decisions["units"])
+        evidence["tts_peak"] = {
+            "config": decisions["config"], "peaks": decisions["peaks"],
+            "retries": decisions["summary"]["peak_fix_attempts"],
+            "retry_units": [unit["unit_id"] for unit in decisions["units"]
+                            if unit["peak_fix_attempts"]],
+            "peak_trace": decisions["peak_trace"],
+        }
         evidence["compress_map"] = comp
         evidence["render_audit"] = render_audit
         probes = {name: _probe(path) for name, path in {
@@ -392,8 +553,20 @@ def test_real_runner_api_smoke_and_media_contract():
         evidence["quality"]["wav"] = _wav_stats(wav)
         evidence["quality"]["natural_wav"] = _wav_stats(job_dir / "work" / "tts" / "natural.wav")
         assert evidence["quality"]["wav"]["peak"] <= 0.7001
+        assert evidence["quality"]["natural_wav"]["peak"] == pytest.approx(0.7, abs=1e-4)
         assert evidence["quality"]["wav"]["rms"] > 0.001
         assert evidence["quality"]["wav"]["frames"] >= evidence["quality"]["natural_wav"]["frames"]
+
+        tts_log = (job_dir / "work" / ".runner" / "logs" / "tts.log").read_text(
+            encoding="utf-8", errors="replace")
+        unload_lines = [line for line in tts_log.splitlines() if "TTS 模型已卸载" in line]
+        assert len(unload_lines) == 1, unload_lines
+        evidence["tts_unload_log"] = unload_lines[0]
+        asr_log = (job_dir / "work" / ".runner" / "logs" / "asr.log").read_text(
+            encoding="utf-8", errors="replace")
+        evidence["vad_unload_log"] = next(
+            (line for line in asr_log.splitlines() if "VAD 已卸载" in line), None)
+        assert evidence["vad_unload_log"]
 
         frame_times = [durations["container"] / 2,
                        float(render_audit["frame_check"]["timestamp"]),
@@ -434,6 +607,9 @@ def test_real_runner_api_smoke_and_media_contract():
             "run_dir": str(run), "job_id": job_id, "durations": durations,
             "stage_durations_s": evidence["stage_durations_s"], "quality": evidence["quality"],
             "frames": frame_rows, "final_gpu": final_gpu,
+            "tts_peak": evidence["tts_peak"], "tts_unload_log": evidence["tts_unload_log"],
+            "vad_unload_log": evidence["vad_unload_log"],
+            "t027_translation": evidence["t027_translation"],
         }, ensure_ascii=False))
     except Exception as exc:
         evidence["status"] = "failed"

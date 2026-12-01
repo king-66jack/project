@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title>DubStudio 首次使用向导</title>
+    <link rel="stylesheet" href="setup.css" />
+    <script src="setup.js" defer></script>
+  </head>
+  <body>
+    <div class="setup-shell">
+      <header class="brand">
+        <img src="assets/icon.ico" alt="" width="36" height="36" />
+        <div>
+          <div class="wordmark">DubStudio</div>
+          <div class="brand-caption">桌面版</div>
+        </div>
+      </header>
+
+      <main class="wizard">
+        <nav class="wizard-index" aria-label="首次使用向导步骤">
+          <ol id="wizard-steps">
+            <li data-step="data" data-state="active">
+              <span class="wizard-number" aria-hidden="true">01</span>
+              <span class="wizard-label">数据目录</span>
+              <span class="wizard-note">任务、音色与模型的位置</span>
+            </li>
+            <li data-step="checks" data-state="pending">
+              <span class="wizard-number" aria-hidden="true">02</span>
+              <span class="wizard-label">环境自检</span>
+              <span class="wizard-note">运行时、显卡、模型与磁盘</span>
+            </li>
+            <li data-step="install" data-state="pending">
+              <span class="wizard-number" aria-hidden="true">03</span>
+              <span class="wizard-label">安装与下载</span>
+              <span class="wizard-note">同意后按计划执行</span>
+            </li>
+            <li data-step="complete" data-state="pending">
+              <span class="wizard-number" aria-hidden="true">04</span>
+              <span class="wizard-label">进入工作台</span>
+              <span class="wizard-note">每次启动都会先自检</span>
+            </li>
+          </ol>
+          <p id="dev-note" class="wizard-dev" hidden>
+            开发者模式：本次使用源码树与现有 venv，允许跳过自检进入工作台。此入口只出现在开发环境。
+          </p>
+        </nav>
+
+        <div class="wizard-body">
+          <!-- ① 数据目录 -->
+          <section class="panel" data-panel="data" aria-labelledby="data-title">
+            <h1 id="data-title">选择数据目录</h1>
+            <p class="lede">任务与上传音色保存在这里。运行时与模型固定在安装目录，安装目录里只有 runtime 与 models 可写。</p>
+
+            <form id="data-form" novalidate>
+              <label for="data-directory">数据目录</label>
+              <div class="path-control">
+                <input id="data-directory" name="data-directory" type="text" autocomplete="off" spellcheck="false" />
+                <button id="choose-directory" class="button secondary" type="button">选择目录…</button>
+              </div>
+              <p class="field-help">应用会创建不存在的目录，并通过实际写入测试验证权限。支持空格与中文路径。</p>
+              <div class="inline-actions">
+                <button id="use-default" class="text-button" type="button">恢复默认目录</button>
+                <button id="use-legacy" class="text-button" type="button" hidden>使用现有项目数据</button>
+              </div>
+
+              <dl class="path-ledger">
+                <div>
+                  <dt>数据目录</dt>
+                  <dd id="data-path">—</dd>
+                </div>
+                <div>
+                  <dt>运行时目录</dt>
+                  <dd id="runtime-path">—</dd>
+                </div>
+                <div>
+                  <dt>模型目录</dt>
+                  <dd id="models-path">—</dd>
+                </div>
+              </dl>
+              <p id="runtime-help" class="field-help">固定在安装目录，仅 runtime 与 models 可写。</p>
+              <p id="runtime-source-note" class="field-help" hidden></p>
+              <p id="runtime-usage" class="field-note">正在统计运行时目录占用与所在盘剩余…</p>
+
+              <div id="legacy-data-note" class="notice" hidden>
+                <strong>旧版本数据不会被迁移或沿用</strong>
+                <div id="legacy-data-paths"></div>
+                <p>新版本只使用上列目录。这些旧目录不会自动删除、迁移或接管；如不需要，可在文件资源管理器中手动删除。</p>
+              </div>
+
+              <div id="switch-warning" class="notice" hidden>
+                <strong>此操作会切换数据目录</strong>
+                <p id="switch-explanation"></p>
+                <label class="check-control">
+                  <input id="acknowledge-switch" type="checkbox" />
+                  <span>我确认继续；不自动迁移或删除原目录中的任务与音色。</span>
+                </label>
+              </div>
+
+              <div class="panel-actions">
+                <button id="start-service" class="button primary" type="button">继续 · 环境自检</button>
+                <button id="dev-bypass" class="button secondary" type="button" hidden>开发者模式：直接进入工作台</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- ② 环境自检 -->
+          <section class="panel" data-panel="checks" aria-labelledby="checks-title">
+            <h1 id="checks-title">环境与资源自检</h1>
+            <p class="lede">逐项检查运行时、ffmpeg/ffprobe、显卡与显存、模型与磁盘。“警告”不阻断；可在第③步安装修复的项不阻断，其余未通过或无法判定的项必须先处理后重新检测。</p>
+
+            <div class="check-summary">
+              <p id="check-summary-text">尚未检测。</p>
+              <p id="check-summary-time" class="check-time"></p>
+            </div>
+
+            <div id="check-error" class="issue" role="alert" hidden>
+              <strong>自检未能完成</strong>
+              <p id="check-error-message"></p>
+              <p id="check-error-recovery"></p>
+            </div>
+
+            <div id="runtime-hint" class="notice" role="status" hidden>
+              <strong>运行时环境尚未安装</strong>
+              <p id="runtime-hint-text"></p>
+            </div>
+
+            <ol id="check-list" class="check-list" aria-live="polite"></ol>
+
+            <div class="panel-actions">
+              <button id="checks-back" class="button secondary" type="button">上一步</button>
+              <button id="recheck" class="button secondary" type="button">重新检测</button>
+              <button id="checks-next" class="button primary" type="button">下一步 · 安装计划</button>
+            </div>
+            <p id="checks-blocker" class="panel-hint" hidden></p>
+          </section>
+
+          <!-- ③ 安装与下载 -->
+          <section class="panel" data-panel="install" aria-labelledby="install-title">
+            <h1 id="install-title">安装与下载</h1>
+            <p class="lede">下面是只读计划：不会因为打开本页而下载任何内容。勾选同意后才会开始安装依赖与模型；已完成的步骤会跳过。安装失败时，该步骤需要修复安装环境或安装包才能继续，失败原因会显示在下方错误信息与安装日志里。</p>
+
+            <div id="plan-region">
+              <div id="plan-error" class="issue" role="alert" hidden>
+                <strong>计划未能生成</strong>
+                <p id="plan-error-message"></p>
+                <p id="plan-error-recovery"></p>
+              </div>
+
+              <div id="plan-loading" class="plan-loading" hidden>
+                <p>正在读取安装计划…</p>
+              </div>
+
+              <div id="plan-content" hidden>
+                <div class="plan-head">
+                  <p id="plan-total" class="plan-total"></p>
+                  <p id="plan-sources" class="plan-sources"></p>
+                </div>
+                <ul id="plan-disk" class="disk-ledger"></ul>
+                <ol id="plan-steps" class="plan-steps"></ol>
+
+                <label class="check-control consent">
+                  <input id="install-consent" type="checkbox" />
+                  <span>我已阅读上述计划，同意按该计划在本机安装运行时依赖并下载模型（只写入上列目录）。</span>
+                </label>
+
+                <div class="panel-actions">
+                  <button id="plan-reload" class="button secondary" type="button">重新读取计划</button>
+                  <button id="install-start" class="button primary" type="button" disabled>开始安装</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="install-run" hidden>
+              <p id="install-notice" class="panel-hint" hidden></p>
+              <div class="progress-block">
+                <div class="progress-head">
+                  <span id="install-phase">准备中</span>
+                  <span id="install-percent" class="mono">0%</span>
+                </div>
+                <div class="progress-track" role="progressbar" id="install-overall" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="安装总进度">
+                  <div class="progress-fill" id="install-fill"></div>
+                </div>
+                <p id="install-message" class="panel-hint"></p>
+              </div>
+
+              <ol id="install-steps" class="install-steps" aria-live="polite"></ol>
+
+              <div class="log-block">
+                <p class="log-title">安装日志（末尾行）</p>
+                <pre id="install-log" class="log-tail"></pre>
+              </div>
+
+              <div id="install-error" class="issue" role="alert" hidden>
+                <strong id="install-error-title"></strong>
+                <p id="install-error-message"></p>
+                <p id="install-error-recovery"></p>
+                <p class="panel-hint">该步骤需要修复安装环境/安装包后才能继续；修复后点“重试安装”会跳过已完成步骤，未修复就直接重试不会改变结果。</p>
+              </div>
+
+              <div class="panel-actions">
+                <button id="install-cancel" class="button secondary" type="button">取消安装</button>
+                <button id="install-retry" class="button primary" type="button" hidden>重试安装</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- ④ 完成 -->
+          <section class="panel" data-panel="complete" aria-labelledby="complete-title">
+            <h1 id="complete-title">准备完成</h1>
+            <p class="lede">自检与安装都已完成。进入工作台前会再跑一次同一份自检；失败时会被拦回第②步，并列出需要处理的项。</p>
+
+            <dl class="path-ledger">
+              <div>
+                <dt>数据目录</dt>
+                <dd id="complete-data">—</dd>
+              </div>
+              <div>
+                <dt>模型目录</dt>
+                <dd id="complete-models">—</dd>
+              </div>
+              <div>
+                <dt>完成标记</dt>
+                <dd id="complete-marker">—</dd>
+              </div>
+            </dl>
+
+            <div id="complete-issue" class="issue" role="alert" hidden>
+              <strong>还不能进入工作台</strong>
+              <p id="complete-issue-message"></p>
+              <p id="complete-issue-recovery"></p>
+            </div>
+
+            <div class="panel-actions">
+              <button id="complete-rerun" class="button secondary" type="button">重新检测</button>
+              <button id="enter-workbench" class="button primary" type="button">启动本地服务并进入工作台</button>
+            </div>
+          </section>
+
+          <div id="global-issue" class="issue" role="alert" hidden>
+            <strong id="global-issue-title">需要处理</strong>
+            <p id="global-issue-message"></p>
+            <p id="global-issue-recovery"></p>
+          </div>
+        </div>
+      </main>
+
+      <footer>
+        <span>仅 runtime 与 models 可写 · 数据目录由你选择</span>
+        <div>
+          <button id="open-data" class="text-button" type="button">打开数据目录</button>
+          <button id="quit-app" class="text-button" type="button">退出</button>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

@@ -117,7 +117,7 @@ export function CreateTaskView({
           <label>
             <input type="radio" name="demo-scenario" checked={demoScenario === 'failure'}
               disabled={uploading} onChange={() => onDemoScenario('failure')} />
-            配音阶段失败
+            翻译阶段失败（translation_failed）
           </label>
         </div>
       ) : null}

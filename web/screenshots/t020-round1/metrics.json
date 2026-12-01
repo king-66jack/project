@@ -1,0 +1,565 @@
+{
+  "round": "round1",
+  "origin": "http://127.0.0.1:5173",
+  "viewports": {
+    "1440x1000": {
+      "workbench": {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "document": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "body": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "scrollables": [],
+        "nav": {
+          "top": 0,
+          "bottom": 1000,
+          "width": 184,
+          "height": 1000
+        },
+        "host": {
+          "top": 52,
+          "bottom": 1000,
+          "width": 1256,
+          "height": 948
+        },
+        "dropzone": {
+          "top": 204,
+          "bottom": 504,
+          "width": 608,
+          "height": 300
+        },
+        "video": null,
+        "cueList": null,
+        "subtitles": null,
+        "horizontalOverflow": false
+      },
+      "workbenchSelected": {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "document": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "body": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "scrollables": [],
+        "nav": {
+          "top": 0,
+          "bottom": 1000,
+          "width": 184,
+          "height": 1000
+        },
+        "host": {
+          "top": 52,
+          "bottom": 1000,
+          "width": 1256,
+          "height": 948
+        },
+        "dropzone": {
+          "top": 204,
+          "bottom": 423,
+          "width": 608,
+          "height": 219
+        },
+        "video": null,
+        "cueList": null,
+        "subtitles": null,
+        "horizontalOverflow": false
+      },
+      "library": {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "document": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "body": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "scrollables": [],
+        "nav": {
+          "top": 0,
+          "bottom": 1000,
+          "width": 184,
+          "height": 1000
+        },
+        "host": {
+          "top": 52,
+          "bottom": 1000,
+          "width": 1256,
+          "height": 948
+        },
+        "dropzone": null,
+        "video": null,
+        "cueList": null,
+        "subtitles": null,
+        "horizontalOverflow": false
+      },
+      "detail": {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "document": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "body": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "scrollables": [
+          {
+            "className": "view-host",
+            "clientHeight": 948,
+            "scrollHeight": 1176
+          }
+        ],
+        "nav": {
+          "top": 0,
+          "bottom": 1000,
+          "width": 184,
+          "height": 1000
+        },
+        "host": {
+          "top": 52,
+          "bottom": 1000,
+          "width": 1256,
+          "height": 948
+        },
+        "dropzone": null,
+        "video": {
+          "top": 416,
+          "bottom": 777,
+          "width": 644,
+          "height": 361
+        },
+        "cueList": {
+          "top": 514,
+          "bottom": 994,
+          "width": 430,
+          "height": 480
+        },
+        "subtitles": {
+          "top": 388,
+          "bottom": 1018,
+          "width": 430,
+          "height": 629
+        },
+        "horizontalOverflow": false
+      },
+      "demo": {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "document": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "body": {
+          "clientHeight": 1000,
+          "scrollHeight": 1000
+        },
+        "scrollables": [
+          {
+            "className": "demo-main",
+            "clientHeight": 886,
+            "scrollHeight": 1152
+          }
+        ],
+        "nav": null,
+        "host": null,
+        "dropzone": null,
+        "video": {
+          "top": 253,
+          "bottom": 650,
+          "width": 707,
+          "height": 397
+        },
+        "cueList": {
+          "top": 377,
+          "bottom": 857,
+          "width": 473,
+          "height": 480
+        },
+        "subtitles": {
+          "top": 252,
+          "bottom": 882,
+          "width": 473,
+          "height": 630
+        },
+        "horizontalOverflow": false
+      }
+    },
+    "390x844": {
+      "workbench": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "view-host",
+            "clientHeight": 727,
+            "scrollHeight": 1194
+          }
+        ],
+        "nav": {
+          "top": 0,
+          "bottom": 64,
+          "width": 390,
+          "height": 64
+        },
+        "host": {
+          "top": 117,
+          "bottom": 844,
+          "width": 390,
+          "height": 727
+        },
+        "dropzone": {
+          "top": 253,
+          "bottom": 463,
+          "width": 366,
+          "height": 210
+        },
+        "video": null,
+        "cueList": null,
+        "subtitles": null,
+        "horizontalOverflow": false
+      },
+      "workbenchSelected": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "view-host",
+            "clientHeight": 727,
+            "scrollHeight": 1199
+          }
+        ],
+        "nav": {
+          "top": 0,
+          "bottom": 64,
+          "width": 390,
+          "height": 64
+        },
+        "host": {
+          "top": 117,
+          "bottom": 844,
+          "width": 390,
+          "height": 727
+        },
+        "dropzone": {
+          "top": 253,
+          "bottom": 418,
+          "width": 366,
+          "height": 165
+        },
+        "video": null,
+        "cueList": null,
+        "subtitles": null,
+        "horizontalOverflow": false
+      },
+      "library": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "view-host",
+            "clientHeight": 727,
+            "scrollHeight": 918
+          },
+          {
+            "className": "history-list",
+            "clientHeight": 522,
+            "scrollHeight": 1248
+          }
+        ],
+        "nav": {
+          "top": 0,
+          "bottom": 64,
+          "width": 390,
+          "height": 64
+        },
+        "host": {
+          "top": 117,
+          "bottom": 844,
+          "width": 390,
+          "height": 727
+        },
+        "dropzone": null,
+        "video": null,
+        "cueList": null,
+        "subtitles": null,
+        "horizontalOverflow": false
+      },
+      "detail": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "view-host",
+            "clientHeight": 727,
+            "scrollHeight": 1734
+          }
+        ],
+        "nav": {
+          "top": 0,
+          "bottom": 64,
+          "width": 390,
+          "height": 64
+        },
+        "host": {
+          "top": 117,
+          "bottom": 844,
+          "width": 390,
+          "height": 727
+        },
+        "dropzone": null,
+        "video": {
+          "top": 562,
+          "bottom": 765,
+          "width": 364,
+          "height": 204
+        },
+        "cueList": {
+          "top": 1060,
+          "bottom": 1465,
+          "width": 366,
+          "height": 405
+        },
+        "subtitles": {
+          "top": 877,
+          "bottom": 1489,
+          "width": 366,
+          "height": 612
+        },
+        "horizontalOverflow": false
+      },
+      "detailAfterSeek": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "view-host",
+            "clientHeight": 727,
+            "scrollHeight": 1734
+          }
+        ],
+        "nav": {
+          "top": 0,
+          "bottom": 64,
+          "width": 390,
+          "height": 64
+        },
+        "host": {
+          "top": 117,
+          "bottom": 844,
+          "width": 390,
+          "height": 727
+        },
+        "dropzone": null,
+        "video": {
+          "top": 562,
+          "bottom": 765,
+          "width": 364,
+          "height": 204
+        },
+        "cueList": {
+          "top": 1060,
+          "bottom": 1465,
+          "width": 366,
+          "height": 405
+        },
+        "subtitles": {
+          "top": 877,
+          "bottom": 1489,
+          "width": 366,
+          "height": 612
+        },
+        "horizontalOverflow": false
+      },
+      "demo": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "demo-main",
+            "clientHeight": 728,
+            "scrollHeight": 1841
+          }
+        ],
+        "nav": null,
+        "host": null,
+        "dropzone": null,
+        "video": {
+          "top": 333,
+          "bottom": 537,
+          "width": 364,
+          "height": 204
+        },
+        "cueList": {
+          "top": 834,
+          "bottom": 1239,
+          "width": 366,
+          "height": 405
+        },
+        "subtitles": {
+          "top": 651,
+          "bottom": 1264,
+          "width": 366,
+          "height": 614
+        },
+        "horizontalOverflow": false
+      },
+      "demoAfterSeek": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "body": {
+          "clientHeight": 844,
+          "scrollHeight": 844
+        },
+        "scrollables": [
+          {
+            "className": "demo-main",
+            "clientHeight": 728,
+            "scrollHeight": 1841
+          }
+        ],
+        "nav": null,
+        "host": null,
+        "dropzone": null,
+        "video": {
+          "top": 333,
+          "bottom": 537,
+          "width": 364,
+          "height": 204
+        },
+        "cueList": {
+          "top": 834,
+          "bottom": 1239,
+          "width": 366,
+          "height": 405
+        },
+        "subtitles": {
+          "top": 651,
+          "bottom": 1264,
+          "width": 366,
+          "height": 614
+        },
+        "horizontalOverflow": false
+      }
+    }
+  },
+  "files": [
+    "D:\\you-can-do-it\\web\\screenshots\\t020-round1\\1440x1000-workbench.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-round1\\1440x1000-workbench-selected.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-round1\\1440x1000-library.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-round1\\1440x1000-detail.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-round1\\1440x1000-detail-search.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-round1\\1440x1000-demo.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-round1\\390x844-workbench.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-round1\\390x844-workbench-selected.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-round1\\390x844-library.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-round1\\390x844-detail.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-round1\\390x844-detail-search.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-round1\\390x844-detail-mobile-seek.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-round1\\390x844-demo.png",
+    "D:\\you-can-do-it\\web\\screenshots\\t020-round1\\390x844-demo-mobile-seek.png"
+  ],
+  "demoRequests": [
+    "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPHN2ZyB2ZXJzaW9uPSIxLjEiIGlkPSJMYXllcl8xIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB4PSIwcHgiIHk9IjBweCIKCSB2aWV3Qm94PSIwIDAgMjQgMjQiIHN0eWxlPSJlbmFibGUtYmFja2dyb3VuZDpuZXcgMCAwIDI1NSAyNTU7IiB4bWw6c3BhY2U9InByZXNlcnZlIiBmaWxsPSJXaW5kb3ciPgo8Zz4KCTxjaXJjbGUgY3g9IjEyIiBjeT0iNiIgcj0iMiIvPgoJPGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMiIvPgoJPGNpcmNsZSBjeD0iMTIiIGN5PSIxOCIgcj0iMiIvPgo8L2c+Cjwvc3ZnPgo=",
+    "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPCEtLSBHZW5lcmF0b3I6IEFkb2JlIElsbHVzdHJhdG9yIDE5LjIuMSwgU1ZHIEV4cG9ydCBQbHVnLUluIC4gU1ZHIFZlcnNpb246IDYuMDAgQnVpbGQgMCkgIC0tPgo8c3ZnIGZpbGw9IiNmZmZmZmYiIHZlcnNpb249IjEuMSIgaWQ9IkxheWVyXzEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHg9IjBweCIgeT0iMHB4IgoJIHZpZXdCb3g9IjAgMCAxOTYgMTk2IiBzdHlsZT0iZW5hYmxlLWJhY2tncm91bmQ6bmV3IDAgMCAxOTYgMTk2OyIgeG1sOnNwYWNlPSJwcmVzZXJ2ZSI+CjxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik05OCw0OXY0Yy0yNC45LDAtNDUsMjAuMS00NSw0NQoJYzAsMTgsMTAuNiwzMy42LDI1LjksNDAuOGwtMS43LDMuNmMwLjEsMCwwLjIsMC4xLDAuMywwLjFjLTAuMSwwLTAuMi0wLjEtMC4zLTAuMWwwLDBDNjAuNSwxMzQuNSw0OSwxMTcuNiw0OSw5OAoJQzQ5LDcwLjksNzAuOSw0OSw5OCw0OXoiLz4KPC9zdmc+Cg==",
+    "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPCEtLSBHZW5lcmF0b3I6IEFkb2JlIElsbHVzdHJhdG9yIDE5LjIuMSwgU1ZHIEV4cG9ydCBQbHVnLUluIC4gU1ZHIFZlcnNpb246IDYuMDAgQnVpbGQgMCkgIC0tPgo8c3ZnIGZpbGw9IiNmZmZmZmYiIHZlcnNpb249IjEuMSIgaWQ9IkxheWVyXzEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHg9IjBweCIgeT0iMHB4IgoJIHZpZXdCb3g9IjAgMCAxOTYgMTk2IiBzdHlsZT0iZW5hYmxlLWJhY2tncm91bmQ6bmV3IDAgMCAxOTYgMTk2OyIgeG1sOnNwYWNlPSJwcmVzZXJ2ZSI+CjxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik0xNDcsOThjMCwxOS42LTExLjUsMzYuNS0yOC4yLDQ0LjRsMCwwYy0wLjEsMC0wLjIsMC4xLTAuMywwLjEKCWMwLjEsMCwwLjItMC4xLDAuMy0wLjFsLTEuNy0zLjZDMTMyLjQsMTMxLjYsMTQzLDExNiwxNDMsOThjMC0yNC45LTIwLjEtNDUtNDUtNDV2LTRDMTI1LjEsNDksMTQ3LDcwLjksMTQ3LDk4eiIvPgo8L3N2Zz4K",
+    "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJXaW5kb3ciIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogICAgPHBhdGggZD0iTTggNXYxNGwxMS03eiIvPgogICAgPHBhdGggZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIvPgo8L3N2Zz4K",
+    "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJXaW5kb3ciIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogICAgPHBhdGggZD0iTTMgOXY2aDRsNSA1VjRMNyA5SDN6bTEzLjUgM2MwLTEuNzctMS4wMi0zLjI5LTIuNS00LjAzdjguMDVjMS40OC0uNzMgMi41LTIuMjUgMi41LTQuMDJ6TTE0IDMuMjN2Mi4wNmMyLjg5Ljg2IDUgMy41NCA1IDYuNzFzLTIuMTEgNS44NS01IDYuNzF2Mi4wNmM0LjAxLS45MSA3LTQuNDkgNy04Ljc3cy0yLjk5LTcuODYtNy04Ljc3eiIvPgogICAgPHBhdGggZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIvPgo8L3N2Zz4K",
+    "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJXaW5kb3ciIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogICAgPHBhdGggZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIvPgogICAgPHBhdGggZD0iTTcgMTRINXY1aDV2LTJIN3YtM3ptLTItNGgyVjdoM1Y1SDV2NXptMTIgN2gtM3YyaDV2LTVoLTJ2M3pNMTQgNXYyaDN2M2gyVjVoLTV6Ii8+Cjwvc3ZnPgo=",
+    "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPHN2ZyB2ZXJzaW9uPSIxLjEiIGlkPSJMYXllcl8xIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB4PSIwcHgiIHk9IjBweCIKCSB2aWV3Qm94PSIwIDAgMjQgMjQiIHN0eWxlPSJlbmFibGUtYmFja2dyb3VuZDpuZXcgMCAwIDI1NSAyNTU7IiB4bWw6c3BhY2U9InByZXNlcnZlIiBmaWxsPSJXaW5kb3ciPgo8Zz4KCTxjaXJjbGUgY3g9IjEyIiBjeT0iNiIgcj0iMiIvPgoJPGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMiIvPgoJPGNpcmNsZSBjeD0iMTIiIGN5PSIxOCIgcj0iMiIvPgo8L2c+Cjwvc3ZnPgo=",
+    "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPCEtLSBHZW5lcmF0b3I6IEFkb2JlIElsbHVzdHJhdG9yIDE5LjIuMSwgU1ZHIEV4cG9ydCBQbHVnLUluIC4gU1ZHIFZlcnNpb246IDYuMDAgQnVpbGQgMCkgIC0tPgo8c3ZnIGZpbGw9IiNmZmZmZmYiIHZlcnNpb249IjEuMSIgaWQ9IkxheWVyXzEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHg9IjBweCIgeT0iMHB4IgoJIHZpZXdCb3g9IjAgMCAxOTYgMTk2IiBzdHlsZT0iZW5hYmxlLWJhY2tncm91bmQ6bmV3IDAgMCAxOTYgMTk2OyIgeG1sOnNwYWNlPSJwcmVzZXJ2ZSI+CjxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik05OCw0OXY0Yy0yNC45LDAtNDUsMjAuMS00NSw0NQoJYzAsMTgsMTAuNiwzMy42LDI1LjksNDAuOGwtMS43LDMuNmMwLjEsMCwwLjIsMC4xLDAuMywwLjFjLTAuMSwwLTAuMi0wLjEtMC4zLTAuMWwwLDBDNjAuNSwxMzQuNSw0OSwxMTcuNiw0OSw5OAoJQzQ5LDcwLjksNzAuOSw0OSw5OCw0OXoiLz4KPC9zdmc+Cg==",
+    "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPCEtLSBHZW5lcmF0b3I6IEFkb2JlIElsbHVzdHJhdG9yIDE5LjIuMSwgU1ZHIEV4cG9ydCBQbHVnLUluIC4gU1ZHIFZlcnNpb246IDYuMDAgQnVpbGQgMCkgIC0tPgo8c3ZnIGZpbGw9IiNmZmZmZmYiIHZlcnNpb249IjEuMSIgaWQ9IkxheWVyXzEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHg9IjBweCIgeT0iMHB4IgoJIHZpZXdCb3g9IjAgMCAxOTYgMTk2IiBzdHlsZT0iZW5hYmxlLWJhY2tncm91bmQ6bmV3IDAgMCAxOTYgMTk2OyIgeG1sOnNwYWNlPSJwcmVzZXJ2ZSI+CjxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik0xNDcsOThjMCwxOS42LTExLjUsMzYuNS0yOC4yLDQ0LjRsMCwwYy0wLjEsMC0wLjIsMC4xLTAuMywwLjEKCWMwLjEsMCwwLjItMC4xLDAuMy0wLjFsLTEuNy0zLjZDMTMyLjQsMTMxLjYsMTQzLDExNiwxNDMsOThjMC0yNC45LTIwLjEtNDUtNDUtNDV2LTRDMTI1LjEsNDksMTQ3LDcwLjksMTQ3LDk4eiIvPgo8L3N2Zz4K",
+    "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJXaW5kb3ciIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogICAgPHBhdGggZD0iTTggNXYxNGwxMS03eiIvPgogICAgPHBhdGggZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIvPgo8L3N2Zz4K",
+    "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJXaW5kb3ciIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogICAgPHBhdGggZD0iTTMgOXY2aDRsNSA1VjRMNyA5SDN6bTEzLjUgM2MwLTEuNzctMS4wMi0zLjI5LTIuNS00LjAzdjguMDVjMS40OC0uNzMgMi41LTIuMjUgMi41LTQuMDJ6TTE0IDMuMjN2Mi4wNmMyLjg5Ljg2IDUgMy41NCA1IDYuNzFzLTIuMTEgNS44NS01IDYuNzF2Mi4wNmM0LjAxLS45MSA3LTQuNDkgNy04Ljc3cy0yLjk5LTcuODYtNy04Ljc3eiIvPgogICAgPHBhdGggZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIvPgo8L3N2Zz4K",
+    "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJXaW5kb3ciIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogICAgPHBhdGggZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIvPgogICAgPHBhdGggZD0iTTcgMTRINXY1aDV2LTJIN3YtM3ptLTItNGgyVjdoM1Y1SDV2NXptMTIgN2gtM3YyaDV2LTVoLTJ2M3pNMTQgNXYyaDN2M2gyVjVoLTV6Ii8+Cjwvc3ZnPgo="
+  ],
+  "exceptions": [],
+  "demoApiRequests": []
+}

@@ -91,7 +91,7 @@ export function demoSuccessTimeline(): DemoStep[] {
   ];
 }
 
-/** 失败演示：TTS 阶段失败，error 为 {code,message}，无半成品产物登记。 */
+/** 失败演示：stage1 完整语义单元翻译失败（translation_failed），无半成品产物登记。 */
 export function demoFailureTimeline(): DemoStep[] {
   return [
     { delay: 600, payload: running('asr', 4) },
@@ -99,19 +99,17 @@ export function demoFailureTimeline(): DemoStep[] {
     { delay: 700, payload: running('asr', 18) },
     { delay: 800, payload: running('survey', 30) },
     { delay: 700, payload: running('stage1', 46) },
-    { delay: 800, payload: running('tts', 62) },
-    { delay: 800, payload: running('tts', 70) },
     {
       delay: 900,
       payload: {
         ...queued(),
         status: 'failed',
-        stage: 'tts',
-        percent: 70,
+        stage: 'stage1',
+        percent: 46,
         error: {
-          code: 'demo_tts_failure',
+          code: 'translation_failed',
           message:
-            'Demo 模拟失败：TTS 阶段子进程异常退出（演示数据，非真实错误）。用于展示失败状态、错误详情与重试入口。',
+            '完整语义单元翻译失败：unit_0017 未返回可用译文（缺译），已按硬门停止，双语字幕未生成，后续 TTS / Compress / Render 未执行。修正术语表或换用更长的上下文后重试。（本机 Demo 模拟错误。）',
         },
         artifacts: [],
       },

@@ -1,0 +1,9 @@
+1
+00:00:00,000 --> 00:00:11,689
+Is as follows: You have your own personal computer that exchanges packets with a with a different server in the network. So, take the simple diagram where you send data from your computer, which goes through your home router, and travels across the internet to reach the YouTube server.
+如下：你有自己的个人电脑交换数据包，与网络中的另一台服务器通信，我们来看一个简单示意图，数据从你的电脑经家庭路由器，穿越互联网到达YouTube服务器
+
+2
+00:00:11,989 --> 00:00:15,712
+Now, here what I've done is we've made the YouTube server as one single host, and it's not possible.
+现在我将YouTube服务器设为一个主机，这是不可能的

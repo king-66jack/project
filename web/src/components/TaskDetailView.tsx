@@ -9,7 +9,8 @@ import { ErrorState } from './ErrorState.tsx';
 import { JobProgress } from './JobProgress.tsx';
 import { SubtitlePreview } from './SubtitlePreview.tsx';
 import { VideoPreview } from './VideoPreview.tsx';
-import { IconArrowLeft, IconTrash, IconVideo } from './icons.tsx';
+import { IconArrowLeft, IconExpand, IconTrash, IconVideo } from './icons.tsx';
+import { enterFullscreen } from '../lib/fullscreen.ts';
 
 interface TaskDetailViewProps {
   job: JobPayload | null;
@@ -44,6 +45,7 @@ export function TaskDetailView({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [mediaCueIndex, setMediaCueIndex] = useState<number | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const monitorFrameRef = useRef<HTMLDivElement>(null);
   const mediaPaneRef = useRef<HTMLElement>(null);
   const pendingSeekRef = useRef<number | null>(null);
   const videoUrl = job?.artifacts.find((artifact) => artifact.kind === 'video')?.url ?? null;
@@ -92,6 +94,11 @@ export function TaskDetailView({
     revealMediaOnNarrow();
     return true;
   }, [applyPendingSeek, revealMediaOnNarrow]);
+
+  /** 放大成片：全屏结果由浏览器决定，失败时保持页面原样（见 lib/fullscreen.ts）。 */
+  const zoomMedia = useCallback(() => {
+    enterFullscreen(monitorFrameRef.current);
+  }, []);
 
   const pendingCopy = job?.status === 'failed'
     ? ['任务失败，暂无预览', '当前任务没有可预览的成片或双语字幕；错误详情显示在进度区。']
@@ -170,7 +177,14 @@ export function TaskDetailView({
             <section ref={mediaPaneRef} className="detail-media" aria-labelledby="media-title">
               <div className="pane-heading">
                 <h2 id="media-title">成片预览</h2>
-                <span>{videoUrl ? '英上中下双语烧录' : '等待成片落盘'}</span>
+                <div className="pane-heading-tools">
+                  <span>{videoUrl ? '英上中下双语烧录' : '等待成片落盘'}</span>
+                  {videoUrl ? (
+                    <button type="button" className="btn btn-quiet btn-sm" onClick={zoomMedia}>
+                      <IconExpand size={15} />放大
+                    </button>
+                  ) : null}
+                </div>
               </div>
               {videoUrl ? (
                 <VideoPreview
@@ -178,6 +192,7 @@ export function TaskDetailView({
                   src={videoUrl}
                   demoMode={demoMode}
                   videoRef={videoRef}
+                  frameRef={monitorFrameRef}
                   onTimeUpdate={syncMediaCue}
                   onLoadedMetadata={applyPendingSeek}
                 />

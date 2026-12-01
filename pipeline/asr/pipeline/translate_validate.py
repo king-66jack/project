@@ -249,8 +249,8 @@ def _term_zh_hit(term_zh: str, zh_flat: str) -> bool:
 
 def _cue_check_violations(block, by_id: dict[int, str], cfg) -> list[dict]:
     """门 2-6：对两方共有的 cue 逐条校验（zh 为 str 才参与）。"""
-    total_max_lines = int(_cfg_value(cfg, "split", "total_max_lines"))
-    zh_max_chars = int(_cfg_value(cfg, "split", "zh_max_chars_per_line"))
+    from pipeline.semantic_units import cue_line_budget
+
     zh_cps_max = float(_cfg_value(cfg, "split", "zh_cps_max"))
     cue_by_id = {cue.cue_id: cue for cue in block.cues}
 
@@ -282,23 +282,18 @@ def _cue_check_violations(block, by_id: dict[int, str], cfg) -> list[dict]:
             continue
 
         # 门 2：行数预算（en1 -> <=2 行；en2 -> 恰 1 行；与总行数上限取小）
-        en_lines = len(cue.en_lines)
-        if en_lines == 1:
-            allowed = 2
-        elif en_lines == 2:
-            allowed = 1
-        else:
-            allowed = 0
-        allowed = min(allowed, total_max_lines - en_lines)
+        budget = cue_line_budget(cue, cfg)
+        allowed = budget["lines"]
         if len(lines) > allowed:
             bad.append({"cue_id": cue_id, "check": "line_budget",
-                        "reason": f"en {en_lines} 行 -> zh {len(lines)} 行"
+                        "reason": f"en {len(cue.en_lines)} 行 -> zh {len(lines)} 行"
                                   f" > 允许 {allowed}", "level": "error"})
         for li, line in enumerate(lines, start=1):
-            if _visible(line) > zh_max_chars:
+            if _visible(line) > budget["zh_max_chars_per_line"]:
                 bad.append({"cue_id": cue_id, "check": "zh_line_chars",
                             "reason": f"zh 第 {li} 行 "
-                                      f"{_visible(line)} 字 > {zh_max_chars}",
+                                      f"{_visible(line)} 字 > "
+                                      f"{budget['zh_max_chars_per_line']}",
                             "level": "error"})
 
         # 门 3：中文语速（字数 / 时长 <= zh_cps_max）
@@ -385,3 +380,123 @@ def validate_response(block, resp, cfg=None) -> tuple[bool, list[dict]]:
     violations += _cue_check_violations(block, by_id, cfg)
     ok = not any(v["level"] == "error" for v in violations)
     return ok, violations
+
+
+# ---------------------------------------------------------------------------
+# T-027 完整语义单元硬门（与旧 cue 响应协议并存，旧函数不静默放宽）
+# ---------------------------------------------------------------------------
+
+def _semantic_shape_violations(unit, resp) -> list[dict]:
+    bad: list[dict] = []
+    if not isinstance(resp, dict) or set(resp) != {"translations"}:
+        return [{"unit_id": unit.unit_id, "check": "response_shape",
+                 "reason": "顶层应为且仅为 translations 对象", "level": "error"}]
+    items = resp.get("translations")
+    if not isinstance(items, list):
+        return [{"unit_id": unit.unit_id, "check": "response_shape",
+                 "reason": "translations 应为数组", "level": "error"}]
+    if len(items) != 1:
+        bad.append({"unit_id": unit.unit_id, "check": "unit_id_set",
+                    "reason": f"每单元应恰好一项，实际 {len(items)} 项",
+                    "level": "error"})
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {"unit_id", "zh_text"}:
+            bad.append({"unit_id": unit.unit_id, "check": "response_shape",
+                        "reason": f"条目键应为 unit_id/zh_text: {item!r}",
+                        "level": "error"})
+            continue
+        if item.get("unit_id") != unit.unit_id:
+            bad.append({"unit_id": unit.unit_id, "check": "unit_id_set",
+                        "reason": f"unit_id 不精确匹配: {item.get('unit_id')!r}",
+                        "level": "error"})
+        if not isinstance(item.get("zh_text"), str):
+            bad.append({"unit_id": unit.unit_id, "check": "response_shape",
+                        "reason": "zh_text 应为字符串", "level": "error"})
+        elif not item["zh_text"].strip():
+            bad.append({"unit_id": unit.unit_id, "check": "zh_empty",
+                        "reason": "zh_text 为空", "level": "error"})
+    return bad
+
+
+_FOLD_PUNCT = "，。；：！？、,.!?;:"
+
+
+def _fold_fragment(zh: str, cue, cfg: dict) -> str:
+    """只做确定性换行，不删字、不截断、不改变锚映射审计。"""
+    from pipeline.semantic_units import _splits_ascii_word, cue_line_budget
+
+    text = " ".join(str(zh).split())
+    if not text:
+        return text
+    budget = cue_line_budget(cue, cfg)  # T-033：可用行数/行宽只认这一份口径
+    max_chars = budget["zh_max_chars_per_line"]
+    if _visible(text) <= max_chars or budget["lines"] < 2:
+        return text
+    mid = (len(text) + 1) // 2
+    best: tuple[tuple, int] | None = None
+    for cut in range(1, len(text)):
+        left, right = text[:cut].strip(), text[cut:].strip()
+        if not left or not right:
+            continue
+        # T-033：折叠后每行仍须 ≤ 每行字数上限，放不下才留给 zh_line_chars 兜底。
+        if _visible(left) > max_chars or _visible(right) > max_chars:
+            continue
+        key = (1 if _splits_ascii_word(text, cut) else 0,
+               0 if (text[cut - 1] in _FOLD_PUNCT
+                     or text[cut] in _FOLD_PUNCT) else 1,
+               abs(cut - mid), cut)
+        if best is None or key < best[0]:
+            best = (key, cut)
+    cut = best[1] if best is not None else min(max(mid, 1), len(text) - 1)
+    return text[:cut].strip() + "\n" + text[cut:].strip()
+
+
+def validate_semantic_response(unit, resp, cfg=None, *,
+                               warnings_path=None, attempt: int = 1
+                               ) -> tuple[bool, list[dict], dict]:
+    """校验整单元响应并确定性回映射；返回 (ok, violations, applied/mapping)。
+
+    ``warnings_path``（可选）指向 ``translate/warnings.json``：给出时把本
+    attempt 的数字覆盖告警落审计；数字告警永不阻断（T-033）。
+    """
+    from pipeline.semantic_units import (
+        TranslationError,
+        map_unit_to_cues,
+        write_number_warnings,
+    )
+
+    cfg = cfg if cfg is not None else load_config()
+    violations = _semantic_shape_violations(unit, resp)
+    if violations:
+        return False, violations, {}
+    item = resp["translations"][0]
+    zh_text = item["zh_text"]
+    invalid = _content_valid_reason(zh_text, unit.terms)
+    if invalid:
+        violations.append({"unit_id": unit.unit_id, "check": "content_valid",
+                           "reason": invalid, "level": "error"})
+        return False, violations, {}
+    try:
+        # T-033：行宽预算口径由 semantic_units.unit_line_budget 单点提供。
+        mapping = map_unit_to_cues(unit, zh_text, cfg=cfg)
+    except TranslationError as exc:
+        return False, exc.violations, {"mapping_error": exc.diagnostics}
+    applied = {fragment["cue_id"]: _fold_fragment(fragment["zh_text"], cue, cfg)
+               for fragment, cue in zip(mapping["fragments"], unit.cues)}
+    # 旧校验器只复用其字幕行数/字数/CPS 门；数字/术语已由单元层硬门处理。
+    from types import SimpleNamespace
+    block = SimpleNamespace(cue_ids=unit.source_cue_ids, cues=unit.cues,
+                            terms_by_cue=unit.terms_by_cue)
+    cue_resp = {"translations": [{"cue_id": cid, "zh": zh}
+                                 for cid, zh in applied.items()]}
+    ok, cue_violations = validate_response(block, cue_resp, cfg)
+    for violation in cue_violations:
+        violation["unit_id"] = unit.unit_id
+        if violation.get("check") == "term_policy":
+            violation["level"] = "error"  # T-027 未知策略绝不降级 warning
+    violations.extend(cue_violations)
+    mapping["applied"] = applied
+    number_warnings = list(mapping.get("number_warnings") or [])
+    if number_warnings and warnings_path is not None:
+        write_number_warnings(warnings_path, unit.unit_id, attempt, number_warnings)
+    return ok and not any(v["level"] == "error" for v in violations), violations, mapping

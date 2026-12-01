@@ -1,0 +1,592 @@
+{
+  "source_job": "20261130021529-ab9640a6 (failure.json diagnostics.raw_output); unit/cues copied from 20261130025604-36e30e10 (identical unit_0003)",
+  "cues": [
+    {
+      "cue_id": 4,
+      "sentence_id": 2,
+      "word_span": [
+        31,
+        41
+      ],
+      "start": 9.44,
+      "end": 13.18,
+      "en_lines": [
+        "One is a CDA talk",
+        "that I've actually given once before,"
+      ],
+      "zh_lines": []
+    },
+    {
+      "cue_id": 5,
+      "sentence_id": 2,
+      "word_span": [
+        42,
+        55
+      ],
+      "start": 13.28,
+      "end": 17.68,
+      "en_lines": [
+        "and then the other is a SIGLAB talk",
+        "that a few colleagues and I,"
+      ],
+      "zh_lines": []
+    },
+    {
+      "cue_id": 6,
+      "sentence_id": 2,
+      "word_span": [
+        56,
+        62
+      ],
+      "start": 17.68,
+      "end": 21.66,
+      "en_lines": [
+        "including folks from Nesis over in Soda,"
+      ],
+      "zh_lines": []
+    },
+    {
+      "cue_id": 7,
+      "sentence_id": 2,
+      "word_span": [
+        63,
+        75
+      ],
+      "start": 21.84,
+      "end": 26.779999999999998,
+      "en_lines": [
+        "gave at SIGCOM last year on some work",
+        "to do with decentralizing CDA."
+      ],
+      "zh_lines": []
+    }
+  ],
+  "unit": {
+    "unit_id": "unit_0003",
+    "word_span": [
+      31,
+      76
+    ],
+    "source_cue_ids": [
+      4,
+      5,
+      6,
+      7
+    ],
+    "en_text": "One is a CDA talk that I've actually given once before, and then the other is a SIGLAB talk that a few colleagues and I, including folks from Nesis over in Soda, gave at SIGCOM last year on some work to do with decentralizing CDA.",
+    "terms": [],
+    "term_occurrences": [],
+    "numeric_occurrences": [
+      {
+        "value": "1",
+        "raw": "one",
+        "start": 0,
+        "end": 3,
+        "token_start": 0,
+        "token_end": 1,
+        "cue_id": 4,
+        "kind": "word"
+      },
+      {
+        "value": "1",
+        "raw": "once",
+        "start": 43,
+        "end": 47,
+        "token_start": 9,
+        "token_end": 10,
+        "cue_id": 4,
+        "kind": "word"
+      }
+    ],
+    "source_tokens": [
+      {
+        "index": 31,
+        "text": "One",
+        "cue_id": 4,
+        "char_start": 0,
+        "char_end": 3,
+        "punct_after": "",
+        "annotation_text": "One",
+        "annotation_match": true
+      },
+      {
+        "index": 32,
+        "text": "is",
+        "cue_id": 4,
+        "char_start": 4,
+        "char_end": 6,
+        "punct_after": "",
+        "annotation_text": "is",
+        "annotation_match": true
+      },
+      {
+        "index": 33,
+        "text": "a",
+        "cue_id": 4,
+        "char_start": 7,
+        "char_end": 8,
+        "punct_after": "",
+        "annotation_text": "a",
+        "annotation_match": true
+      },
+      {
+        "index": 34,
+        "text": "CDA",
+        "cue_id": 4,
+        "char_start": 9,
+        "char_end": 12,
+        "punct_after": "",
+        "annotation_text": "CDA",
+        "annotation_match": true
+      },
+      {
+        "index": 35,
+        "text": "talk",
+        "cue_id": 4,
+        "char_start": 13,
+        "char_end": 17,
+        "punct_after": "",
+        "annotation_text": "talk",
+        "annotation_match": true
+      },
+      {
+        "index": 36,
+        "text": "that",
+        "cue_id": 4,
+        "char_start": 18,
+        "char_end": 22,
+        "punct_after": "",
+        "annotation_text": "that",
+        "annotation_match": true
+      },
+      {
+        "index": 37,
+        "text": "I've",
+        "cue_id": 4,
+        "char_start": 23,
+        "char_end": 27,
+        "punct_after": "",
+        "annotation_text": "I've",
+        "annotation_match": true
+      },
+      {
+        "index": 38,
+        "text": "actually",
+        "cue_id": 4,
+        "char_start": 28,
+        "char_end": 36,
+        "punct_after": "",
+        "annotation_text": "actually",
+        "annotation_match": true
+      },
+      {
+        "index": 39,
+        "text": "given",
+        "cue_id": 4,
+        "char_start": 37,
+        "char_end": 42,
+        "punct_after": "",
+        "annotation_text": "given",
+        "annotation_match": true
+      },
+      {
+        "index": 40,
+        "text": "once",
+        "cue_id": 4,
+        "char_start": 43,
+        "char_end": 47,
+        "punct_after": "",
+        "annotation_text": "once",
+        "annotation_match": true
+      },
+      {
+        "index": 41,
+        "text": "before,",
+        "cue_id": 4,
+        "char_start": 48,
+        "char_end": 55,
+        "punct_after": ",",
+        "annotation_text": "before",
+        "annotation_match": true
+      },
+      {
+        "index": 42,
+        "text": "and",
+        "cue_id": 5,
+        "char_start": 56,
+        "char_end": 59,
+        "punct_after": "",
+        "annotation_text": "and",
+        "annotation_match": true
+      },
+      {
+        "index": 43,
+        "text": "then",
+        "cue_id": 5,
+        "char_start": 60,
+        "char_end": 64,
+        "punct_after": "",
+        "annotation_text": "then",
+        "annotation_match": true
+      },
+      {
+        "index": 44,
+        "text": "the",
+        "cue_id": 5,
+        "char_start": 65,
+        "char_end": 68,
+        "punct_after": "",
+        "annotation_text": "the",
+        "annotation_match": true
+      },
+      {
+        "index": 45,
+        "text": "other",
+        "cue_id": 5,
+        "char_start": 69,
+        "char_end": 74,
+        "punct_after": "",
+        "annotation_text": "other",
+        "annotation_match": true
+      },
+      {
+        "index": 46,
+        "text": "is",
+        "cue_id": 5,
+        "char_start": 75,
+        "char_end": 77,
+        "punct_after": "",
+        "annotation_text": "is",
+        "annotation_match": true
+      },
+      {
+        "index": 47,
+        "text": "a",
+        "cue_id": 5,
+        "char_start": 78,
+        "char_end": 79,
+        "punct_after": "",
+        "annotation_text": "a",
+        "annotation_match": true
+      },
+      {
+        "index": 48,
+        "text": "SIGLAB",
+        "cue_id": 5,
+        "char_start": 80,
+        "char_end": 86,
+        "punct_after": "",
+        "annotation_text": "SIGLAB",
+        "annotation_match": true
+      },
+      {
+        "index": 49,
+        "text": "talk",
+        "cue_id": 5,
+        "char_start": 87,
+        "char_end": 91,
+        "punct_after": "",
+        "annotation_text": "talk",
+        "annotation_match": true
+      },
+      {
+        "index": 50,
+        "text": "that",
+        "cue_id": 5,
+        "char_start": 92,
+        "char_end": 96,
+        "punct_after": "",
+        "annotation_text": "that",
+        "annotation_match": true
+      },
+      {
+        "index": 51,
+        "text": "a",
+        "cue_id": 5,
+        "char_start": 97,
+        "char_end": 98,
+        "punct_after": "",
+        "annotation_text": "a",
+        "annotation_match": true
+      },
+      {
+        "index": 52,
+        "text": "few",
+        "cue_id": 5,
+        "char_start": 99,
+        "char_end": 102,
+        "punct_after": "",
+        "annotation_text": "few",
+        "annotation_match": true
+      },
+      {
+        "index": 53,
+        "text": "colleagues",
+        "cue_id": 5,
+        "char_start": 103,
+        "char_end": 113,
+        "punct_after": "",
+        "annotation_text": "colleagues",
+        "annotation_match": true
+      },
+      {
+        "index": 54,
+        "text": "and",
+        "cue_id": 5,
+        "char_start": 114,
+        "char_end": 117,
+        "punct_after": "",
+        "annotation_text": "and",
+        "annotation_match": true
+      },
+      {
+        "index": 55,
+        "text": "I,",
+        "cue_id": 5,
+        "char_start": 118,
+        "char_end": 120,
+        "punct_after": ",",
+        "annotation_text": "I",
+        "annotation_match": true
+      },
+      {
+        "index": 56,
+        "text": "including",
+        "cue_id": 6,
+        "char_start": 121,
+        "char_end": 130,
+        "punct_after": "",
+        "annotation_text": "including",
+        "annotation_match": true
+      },
+      {
+        "index": 57,
+        "text": "folks",
+        "cue_id": 6,
+        "char_start": 131,
+        "char_end": 136,
+        "punct_after": "",
+        "annotation_text": "folks",
+        "annotation_match": true
+      },
+      {
+        "index": 58,
+        "text": "from",
+        "cue_id": 6,
+        "char_start": 137,
+        "char_end": 141,
+        "punct_after": "",
+        "annotation_text": "from",
+        "annotation_match": true
+      },
+      {
+        "index": 59,
+        "text": "Nesis",
+        "cue_id": 6,
+        "char_start": 142,
+        "char_end": 147,
+        "punct_after": "",
+        "annotation_text": "Nesis",
+        "annotation_match": true
+      },
+      {
+        "index": 60,
+        "text": "over",
+        "cue_id": 6,
+        "char_start": 148,
+        "char_end": 152,
+        "punct_after": "",
+        "annotation_text": "over",
+        "annotation_match": true
+      },
+      {
+        "index": 61,
+        "text": "in",
+        "cue_id": 6,
+        "char_start": 153,
+        "char_end": 155,
+        "punct_after": "",
+        "annotation_text": "in",
+        "annotation_match": true
+      },
+      {
+        "index": 62,
+        "text": "Soda,",
+        "cue_id": 6,
+        "char_start": 156,
+        "char_end": 161,
+        "punct_after": ",",
+        "annotation_text": "Soda",
+        "annotation_match": true
+      },
+      {
+        "index": 63,
+        "text": "gave",
+        "cue_id": 7,
+        "char_start": 162,
+        "char_end": 166,
+        "punct_after": "",
+        "annotation_text": "gave",
+        "annotation_match": true
+      },
+      {
+        "index": 64,
+        "text": "at",
+        "cue_id": 7,
+        "char_start": 167,
+        "char_end": 169,
+        "punct_after": "",
+        "annotation_text": "at",
+        "annotation_match": true
+      },
+      {
+        "index": 65,
+        "text": "SIGCOM",
+        "cue_id": 7,
+        "char_start": 170,
+        "char_end": 176,
+        "punct_after": "",
+        "annotation_text": "SIGCOM",
+        "annotation_match": true
+      },
+      {
+        "index": 66,
+        "text": "last",
+        "cue_id": 7,
+        "char_start": 177,
+        "char_end": 181,
+        "punct_after": "",
+        "annotation_text": "last",
+        "annotation_match": true
+      },
+      {
+        "index": 67,
+        "text": "year",
+        "cue_id": 7,
+        "char_start": 182,
+        "char_end": 186,
+        "punct_after": "",
+        "annotation_text": "year",
+        "annotation_match": true
+      },
+      {
+        "index": 68,
+        "text": "on",
+        "cue_id": 7,
+        "char_start": 187,
+        "char_end": 189,
+        "punct_after": "",
+        "annotation_text": "on",
+        "annotation_match": true
+      },
+      {
+        "index": 69,
+        "text": "some",
+        "cue_id": 7,
+        "char_start": 190,
+        "char_end": 194,
+        "punct_after": "",
+        "annotation_text": "some",
+        "annotation_match": true
+      },
+      {
+        "index": 70,
+        "text": "work",
+        "cue_id": 7,
+        "char_start": 195,
+        "char_end": 199,
+        "punct_after": "",
+        "annotation_text": "work",
+        "annotation_match": true
+      },
+      {
+        "index": 71,
+        "text": "to",
+        "cue_id": 7,
+        "char_start": 200,
+        "char_end": 202,
+        "punct_after": "",
+        "annotation_text": "to",
+        "annotation_match": true
+      },
+      {
+        "index": 72,
+        "text": "do",
+        "cue_id": 7,
+        "char_start": 203,
+        "char_end": 205,
+        "punct_after": "",
+        "annotation_text": "do",
+        "annotation_match": true
+      },
+      {
+        "index": 73,
+        "text": "with",
+        "cue_id": 7,
+        "char_start": 206,
+        "char_end": 210,
+        "punct_after": "",
+        "annotation_text": "with",
+        "annotation_match": true
+      },
+      {
+        "index": 74,
+        "text": "decentralizing",
+        "cue_id": 7,
+        "char_start": 211,
+        "char_end": 225,
+        "punct_after": "",
+        "annotation_text": "decentralizing",
+        "annotation_match": true
+      },
+      {
+        "index": 75,
+        "text": "CDA.",
+        "cue_id": 7,
+        "char_start": 226,
+        "char_end": 230,
+        "punct_after": ".",
+        "annotation_text": "CDA",
+        "annotation_match": true
+      }
+    ],
+    "payload": {
+      "unit_id": "unit_0003",
+      "word_span": [
+        31,
+        76
+      ],
+      "source_cue_ids": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "en_text": "One is a CDA talk that I've actually given once before, and then the other is a SIGLAB talk that a few colleagues and I, including folks from Nesis over in Soda, gave at SIGCOM last year on some work to do with decentralizing CDA.",
+      "terms": [],
+      "cues": [
+        {
+          "cue_id": 4,
+          "sec": 3.74
+        },
+        {
+          "cue_id": 5,
+          "sec": 4.4
+        },
+        {
+          "cue_id": 6,
+          "sec": 3.98
+        },
+        {
+          "cue_id": 7,
+          "sec": 4.94
+        }
+      ]
+    }
+  },
+  "attempts": [
+    "一个是我在之前实际讲过一次的CDA主题演讲，另一个是去年在SIGCOM会议上，我和几位同事，包括来自Soda校区Nesis的同事，共同做过的关于推动CDA去中心化的研究工作汇报。",
+    "一个是我在之前实际讲过的一场CDA讲座，另一个是去年在SIGCOM上，我和几位同事，包括来自Soda的Nesis团队，一起做的一场SIGLAB讲座，内容是关于去中心化CDA的工作。",
+    "一个是我在之前实际讲过一次的CDA讲座，另一个是去年在SIGCOM上，我和几位同事，包括来自Soda的Nesis团队，一起做过的关于去中心化CDA工作的SIGLAB讲座。"
+  ]
+}

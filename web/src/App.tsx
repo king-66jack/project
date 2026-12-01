@@ -17,7 +17,10 @@ import { CreateTaskView } from './components/CreateTaskView.tsx';
 import type { JobDeleteErrorInfo } from './components/JobHistory.tsx';
 import { TaskDetailView } from './components/TaskDetailView.tsx';
 import { TaskLibraryView } from './components/TaskLibraryView.tsx';
-import { IconDoc, IconFilmUpload, IconWarning } from './components/icons.tsx';
+import { IconDoc, IconFilmUpload, IconFolder, IconWarning } from './components/icons.tsx';
+import { IconRefresh } from './components/icons.tsx';
+import type { DeskCheckReport } from './lib/desktop.ts';
+import { readDesktopBridge } from './lib/desktop.ts';
 
 type Mode = 'api' | 'demo';
 type ViewName = 'workbench' | 'library' | 'detail';
@@ -58,6 +61,26 @@ export default function App() {
     [mode, demoScenario],
   );
   const previousClientRef = useRef(client);
+
+  /**
+   * 数据目录入口只属于桌面壳：桥存在说明运行在 Electron 内，否则（浏览器/demo）整体隐藏。
+   * 入口只把窗口退回 setup 页，数据目录本身由 setup 页确认后再改。
+   */
+  const [desktopBridge] = useState(() => readDesktopBridge());
+  const [dataDirConfirming, setDataDirConfirming] = useState(false);
+  const [dataDirSwitching, setDataDirSwitching] = useState(false);
+  const [dataDirError, setDataDirError] = useState<string | null>(null);
+  const dataDirConfirmRef = useRef<HTMLButtonElement | null>(null);
+
+  /**
+   * 环境自检入口：与安装向导第②步共用主进程的只读自检，报告结构一致。
+   * 仅在桌面壳内出现；浏览器/demo 模式没有桥，入口整体隐藏。
+   */
+  const [checkOpen, setCheckOpen] = useState(false);
+  const [checkState, setCheckState] = useState<'idle' | 'running' | 'ready' | 'error'>('idle');
+  const [checkReport, setCheckReport] = useState<DeskCheckReport | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const checkCloseRef = useRef<HTMLButtonElement | null>(null);
 
   const navigate = useCallback((view: ViewName, jobId: string | null = null, replace = false) => {
     const next = { view, jobId };
@@ -502,6 +525,78 @@ export default function App() {
     navigate('workbench');
   }
 
+  /** 二次确认：切换只改本应用的数据目录，不迁移、不删除，且会重启本地服务。 */
+  function openDataDirConfirm(): void {
+    if (!desktopBridge || dataDirSwitching) return;
+    setDataDirError(null);
+    setDataDirConfirming(true);
+  }
+
+  function closeDataDirConfirm(): void {
+    if (dataDirSwitching) return;
+    setDataDirConfirming(false);
+  }
+
+  /** 成功后主进程会替换整个页面为 setup 页，这里保持“处理中”直到跳转发生。 */
+  async function handleConfirmReopenSetup(): Promise<void> {
+    if (!desktopBridge || dataDirSwitching) return;
+    setDataDirSwitching(true);
+    setDataDirError(null);
+    try {
+      await desktopBridge.reopenSetup();
+    } catch (error) {
+      setDataDirSwitching(false);
+      setDataDirError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function runEnvironmentCheck(): Promise<void> {
+    if (!desktopBridge?.runEnvironmentCheck) return;
+    setCheckState('running');
+    setCheckError(null);
+    try {
+      const report = await desktopBridge.runEnvironmentCheck();
+      setCheckReport(report);
+      setCheckState('ready');
+    } catch (error) {
+      setCheckState('error');
+      setCheckError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  function openEnvironmentCheck(): void {
+    setCheckOpen(true);
+    void runEnvironmentCheck();
+  }
+
+  function closeEnvironmentCheck(): void {
+    if (checkState === 'running') return;
+    setCheckOpen(false);
+  }
+
+  useEffect(() => {
+    if (!checkOpen) return;
+    checkCloseRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || checkState === 'running') return;
+      setCheckOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [checkOpen, checkState]);
+
+  useEffect(() => {
+    if (!dataDirConfirming) return;
+    dataDirConfirmRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      if (!dataDirSwitching) setDataDirConfirming(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [dataDirConfirming, dataDirSwitching]);
+
   const selectedVoice = voices?.find((voice) => voice.id === selectedVoiceId) ?? null;
   const selectedVoiceName = selectedVoice?.name ?? (voicesLoading ? '读取音色中…' : '默认音色');
 
@@ -513,11 +608,11 @@ export default function App() {
           className="brand"
           href="#/workbench"
           onClick={(event) => { event.preventDefault(); navigate('workbench'); }}
-          aria-label="studyHack 工作台首页"
+          aria-label="DubStudio 工作台首页"
         >
           <span className="tally" data-state={job?.status ?? 'idle'} aria-hidden="true" />
           <span className="brand-text">
-            <span className="wordmark">study<span className="hack">Hack</span></span>
+            <span className="wordmark">Dub<span className="hack">Studio</span></span>
           </span>
         </a>
 
@@ -541,6 +636,33 @@ export default function App() {
             <span>任务库</span>
           </button>
         </nav>
+
+        {desktopBridge ? (
+          <div className="rail-settings">
+            {desktopBridge.runEnvironmentCheck ? (
+              <button
+                type="button"
+                className="nav-item rail-action"
+                aria-label="环境自检"
+                title="环境自检"
+                onClick={openEnvironmentCheck}
+              >
+                <IconRefresh size={18} />
+                <span>环境自检</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="nav-item rail-action"
+              aria-label="数据目录"
+              title="数据目录"
+              onClick={openDataDirConfirm}
+            >
+              <IconFolder size={18} />
+              <span>数据目录</span>
+            </button>
+          </div>
+        ) : null}
 
       </aside>
 
@@ -608,7 +730,6 @@ export default function App() {
 
           {route.view === 'library' ? (
             <TaskLibraryView
-              mode={mode}
               jobs={historyJobs}
               loading={historyLoading}
               error={historyError}
@@ -650,6 +771,123 @@ export default function App() {
           ) : null}
         </main>
       </div>
+
+      {desktopBridge && checkOpen ? (
+        <div
+          className="rail-dialog-scrim"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeEnvironmentCheck();
+          }}
+        >
+          <div
+            className="rail-dialog rail-dialog-wide"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="env-check-title"
+            aria-describedby="env-check-note"
+          >
+            <h2 id="env-check-title">环境自检</h2>
+            <p id="env-check-note" className="rail-dialog-note">
+              逐项检查运行 Python、FFmpeg、显卡与模型文件。只读检测，不改动任何文件；警告不阻断使用，未通过或无法判定的项目会阻止开始新任务。
+            </p>
+            {checkState === 'running' ? (
+              <p className="rail-check-status">正在检测（显卡与磁盘探测需要几秒）…</p>
+            ) : null}
+            {checkError ? (
+              <p className="rail-dialog-error" role="alert">{checkError}</p>
+            ) : null}
+            {checkReport ? (
+              <>
+                <p className="rail-check-status" role="status">
+                  {checkReport.ok
+                    ? '必需项全部通过，可以继续使用。'
+                    : '仍有必需项未通过，请按提示处理后重新检测。'}
+                </p>
+                <ul className="rail-check-list">
+                  {checkReport.items.map((item) => (
+                    <li key={item.id} data-status={item.status}>
+                      <span className="rail-check-flag">{item.status}</span>
+                      <div>
+                        <strong>
+                          {item.label}
+                          {item.required ? null : <em className="rail-check-optional">可选</em>}
+                        </strong>
+                        {item.detail ? <p className="rail-check-detail">{item.detail}</p> : null}
+                        {item.recovery && item.status !== 'PASS'
+                          ? <p className="rail-check-recovery">处理：{item.recovery}</p>
+                          : null}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            <div className="rail-dialog-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => { void runEnvironmentCheck(); }}
+                disabled={checkState === 'running'}
+              >
+                {checkState === 'running' ? '正在检测…' : '重新检测'}
+              </button>
+              <button
+                ref={checkCloseRef}
+                type="button"
+                className="btn btn-secondary"
+                onClick={closeEnvironmentCheck}
+                disabled={checkState === 'running'}
+              >
+                关闭
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {desktopBridge && dataDirConfirming ? (
+        <div
+          className="rail-dialog-scrim"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeDataDirConfirm();
+          }}
+        >
+          <div
+            className="rail-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="data-dir-dialog-title"
+            aria-describedby="data-dir-dialog-note"
+          >
+            <h2 id="data-dir-dialog-title">切换数据目录</h2>
+            <p id="data-dir-dialog-note" className="rail-dialog-note">
+              只切换本应用使用的数据目录，不迁移、不删除原目录中的任务与音色。切换会重启本地服务，正在运行的任务会中断。
+            </p>
+            {dataDirError ? (
+              <p className="rail-dialog-error" role="alert">{dataDirError}</p>
+            ) : null}
+            <div className="rail-dialog-actions">
+              <button
+                ref={dataDirConfirmRef}
+                type="button"
+                className="btn btn-primary"
+                onClick={() => { void handleConfirmReopenSetup(); }}
+                disabled={dataDirSwitching}
+              >
+                {dataDirSwitching ? '正在停止本地服务…' : '返回设置页'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={closeDataDirConfirm}
+                disabled={dataDirSwitching}
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -13,23 +13,33 @@ Contract (docs/DESIGN.md §1/§3/§4/§7.5, docs/tasks/T-004-pipeline-runner.md)
 
 from __future__ import annotations
 
+import json
+import logging
 import os
 import queue
 import shutil
+import subprocess
 import sys
 import threading
 import time
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from .context import (
+    MODELS_DIR_ENV,
+    MODEL_SUBDIRS,
+    RUNTIME_ROOT_ENV,
     JobContext,
     RunnerSettings,
     build_context,
+    default_runtime_root,
+    dev_venv_python,
     ensure_runner_supported,
     find_input_video,
+    runtime_venv_python,
     stage_fingerprint,
 )
 from .models import (
@@ -47,6 +57,13 @@ from .stages import STAGE_PLANS, StagePlan
 from .store import JobStore, atomic_write_bytes
 
 STAGE_ORDER = tuple(plan.stage.value for plan in STAGE_PLANS)
+
+# T-036 frozen contract 3: incomplete runtime/models fail the job *before* any
+# child process exists.  Code and wording are asserted by verify.
+ENVIRONMENT_ERROR_CODE = "environment_not_installed"
+ENVIRONMENT_ERROR_HINT = "环境未安装，请运行环境自检"
+
+LOGGER = logging.getLogger("studyhack.runner")
 
 
 class RunnerError(Exception):
@@ -69,6 +86,265 @@ def _utc_now() -> str:
     )
 
 
+# T-032 (DESIGN §7.3/§7.7/§9): startup reconciliation of stale ``cancelling``
+# jobs.  A job is only considered to have a live executor when *all three*
+# facts hold -- the PID exists, its command line carries a per-job marker and
+# its start time sits between the job creation and now.  A bare PID is never
+# evidence (PID reuse) and a failing process query is never taken as "dead".
+PROCESS_QUERY_TIMEOUT = 30.0
+# Only clock granularity / same-machine jitter is forgiven; a process that
+# started before the job existed is not an executor of this job.
+START_TIME_SKEW_SECONDS = 2.0
+# Recorded executor pid of the last run, inside the runner scratch directory.
+EXECUTOR_PID_NAME = "executor.pid"
+
+
+@dataclass(frozen=True)
+class ProcessInfo:
+    """One process fact sampled for the liveness judgement (read-only)."""
+
+    pid: int
+    command_line: str
+    started_at: Optional[float] = None  # UTC epoch seconds, None when unknown
+
+
+def _normalise_command_line(text: Any) -> str:
+    return str(text or "").lower().replace("\\", "/")
+
+
+def _powershell_path() -> str:
+    return shutil.which("powershell") or os.path.join(
+        os.environ.get("SystemRoot", r"C:\Windows"),
+        "System32",
+        "WindowsPowerShell",
+        "v1.0",
+        "powershell.exe",
+    )
+
+
+# Command line + creation time of every process, as compact JSON.  Asked of CIM
+# because ``tasklist`` cannot report command lines and a command line is the
+# only safe identity check (DESIGN §9: never trust a bare PID).
+_WINDOWS_SNAPSHOT_SCRIPT = (
+    "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+    "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine } | "
+    "ForEach-Object { "
+    "try { $t = [int64]([datetimeoffset]$_.CreationDate).ToUnixTimeSeconds() } "
+    "catch { $t = 0 }; "
+    "[pscustomobject]@{ p=[int]$_.ProcessId; c=[string]$_.CommandLine; t=$t } } | "
+    "ConvertTo-Json -Compress"
+)
+
+
+def _windows_snapshot() -> Optional[List[ProcessInfo]]:
+    try:
+        completed = subprocess.run(
+            [
+                _powershell_path(),
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                _WINDOWS_SNAPSHOT_SCRIPT,
+            ],
+            capture_output=True,
+            timeout=PROCESS_QUERY_TIMEOUT,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if completed.returncode != 0:
+        return None
+    text = (completed.stdout or b"").decode("utf-8", "replace").strip()
+    if not text:
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    if isinstance(data, dict):
+        data = [data]
+    if not isinstance(data, list):
+        return None
+    processes: List[ProcessInfo] = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        try:
+            pid = int(item.get("p"))
+        except (TypeError, ValueError):
+            continue
+        started: Optional[float]
+        try:
+            started = float(item.get("t")) or None
+        except (TypeError, ValueError):
+            started = None
+        processes.append(
+            ProcessInfo(
+                pid=pid,
+                command_line=str(item.get("c") or ""),
+                started_at=started,
+            )
+        )
+    return processes
+
+
+def _posix_snapshot() -> Optional[List[ProcessInfo]]:
+    """/proc fallback so the judgement is testable off Windows as well."""
+    try:
+        boot_time = None
+        for line in Path("/proc/stat").read_text(encoding="utf-8").splitlines():
+            if line.startswith("btime "):
+                boot_time = float(line.split()[1])
+                break
+        ticks = float(os.sysconf("SC_CLK_TCK")) if hasattr(os, "sysconf") else 100.0
+        processes: List[ProcessInfo] = []
+        for entry in Path("/proc").iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                raw = (entry / "cmdline").read_bytes()
+            except OSError:
+                continue
+            command_line = raw.replace(b"\x00", b" ").decode("utf-8", "replace").strip()
+            if not command_line:
+                continue
+            started_at: Optional[float] = None
+            if boot_time is not None:
+                try:
+                    fields = (entry / "stat").read_text(
+                        encoding="utf-8", errors="replace"
+                    ).rsplit(")", 1)[1].split()
+                    started_at = boot_time + int(fields[19]) / ticks
+                except (OSError, IndexError, ValueError):
+                    started_at = None
+            processes.append(
+                ProcessInfo(
+                    pid=int(entry.name),
+                    command_line=command_line,
+                    started_at=started_at,
+                )
+            )
+        return processes
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def process_snapshot() -> Optional[List[ProcessInfo]]:
+    """Sample every process, or ``None`` when the query itself failed.
+
+    ``None`` is the caller's signal to stay conservative (DESIGN §9): an
+    unanswerable process query must never be read as "no executor".
+    """
+    if sys.platform == "win32":
+        return _windows_snapshot()
+    return _posix_snapshot()
+
+
+class ProcessInspector:
+    """Indirection seam so tests can inject a deterministic process table."""
+
+    def snapshot(self) -> Optional[List[ProcessInfo]]:
+        return process_snapshot()
+
+
+@dataclass(frozen=True)
+class ExecutorVerdict:
+    """Outcome of the T-032 "is anything still running this job?" question."""
+
+    active: bool
+    reason: str
+    uncertain: bool = False  # evidence was unanswerable -> keep the job as is
+
+    @property
+    def deletable(self) -> bool:
+        return not self.active
+
+
+def _parse_utc_timestamp(text: Any) -> Optional[float]:
+    raw = str(text or "").strip()
+    if not raw:
+        return None
+    for parser in (
+        lambda value: datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ"),
+        lambda value: datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ"),
+        lambda value: datetime.fromisoformat(value.replace("Z", "+00:00")),
+    ):
+        try:
+            moment = parser(raw)
+        except ValueError:
+            continue
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return moment.timestamp()
+    return None
+
+
+def _job_markers(job_id: str, root: Path) -> Tuple[str, ...]:
+    """Command-line markers that identify work done for exactly this job."""
+    markers = {str(job_id).strip().lower(), _normalise_command_line(root)}
+    markers.discard("")
+    return tuple(sorted(markers, key=len, reverse=True))
+
+
+def _command_line_mentions(command_line: str, markers: Sequence[str]) -> bool:
+    haystack = _normalise_command_line(command_line)
+    if not haystack:
+        return False
+    return any(marker in haystack for marker in markers)
+
+
+def _start_time_matches(process: ProcessInfo, created_at: Optional[float]) -> bool:
+    """Late enough for the job, not in the future -- else it is not our process."""
+    if process.started_at is None or created_at is None:
+        # Unanswerable on this platform: the marker already matched, so keep the
+        # conservative "possibly active" reading instead of declaring it dead.
+        return True
+    now = time.time()
+    if process.started_at > now + START_TIME_SKEW_SECONDS:
+        return False
+    return created_at - START_TIME_SKEW_SECONDS <= process.started_at <= now + START_TIME_SKEW_SECONDS
+
+
+def _first_event_timestamp(path: Path) -> Optional[float]:
+    try:
+        with open(path, "rb") as handle:
+            line = handle.readline()
+    except OSError:
+        return None
+    text = line.strip()
+    if not text:
+        return None
+    try:
+        event = json.loads(text.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return _parse_utc_timestamp(event.get("ts")) if isinstance(event, dict) else None
+
+
+def _job_created_at(job_id: str, paths: JobPaths) -> Optional[float]:
+    """Creation time of a job: first event, then id stamp, then job.json mtime.
+
+    The first ``events.jsonl`` line is written by ``JobStore.create`` in UTC, so
+    it is the most reliable "the job exists since" record; the job id carries the
+    same instant in local time (second precision) and is only a fallback.
+    """
+    first_event = _first_event_timestamp(paths.events_jsonl)
+    if first_event is not None:
+        return first_event
+    stamp = str(job_id).split("-", 1)[0]
+    if len(stamp) == 14 and stamp.isdigit():
+        try:
+            return datetime.strptime(stamp, "%Y%m%d%H%M%S").timestamp()
+        except (OSError, ValueError):
+            pass
+    try:
+        return paths.job_json.stat().st_mtime
+    except OSError:
+        return None
+
+
 def new_job_id() -> str:
     return "{0}-{1}".format(time.strftime("%Y%m%d%H%M%S"), uuid.uuid4().hex[:8])
 
@@ -84,6 +360,41 @@ def _tail(path: Path, limit: int = 600) -> str:
     return text
 
 
+def _translation_failure_marker(path: Path) -> Optional[str]:
+    """Return the complete T-027 stderr marker, including its audit path."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in reversed(text.splitlines()):
+        if line.startswith("translation_failed:"):
+            marker = line
+        else:
+            exception_prefix, separator, marker = line.partition(
+                "TranslationError: "
+            )
+            if not separator:
+                continue
+            if exception_prefix:
+                if not exception_prefix.endswith("."):
+                    continue
+                if not all(
+                    part.isidentifier()
+                    for part in exception_prefix[:-1].split(".")
+                ):
+                    continue
+            if not marker.startswith("translation_failed:"):
+                continue
+        prefix, separator, audit_path = marker.rpartition("audit=")
+        if (
+            separator
+            and prefix[-1:].isspace()
+            and audit_path.strip()
+        ):
+            return line
+    return None
+
+
 class Runner:
     """Single worker thread; queue order is submission order (FIFO)."""
 
@@ -93,6 +404,8 @@ class Runner:
         settings: Optional[RunnerSettings] = None,
         plans: Optional[Sequence[StagePlan]] = None,
         process_factory: Optional[Any] = None,
+        process_inspector: Optional[Any] = None,
+        reconcile_on_start: bool = True,
     ):
         self.store = store
         self.settings = settings or RunnerSettings.default()
@@ -106,7 +419,11 @@ class Runner:
         self._state_lock = threading.RLock()
         self._current: Optional[Tuple[str, ProcessManager]] = None
         self._active_job_id: Optional[str] = None
+        self._inspector = process_inspector or ProcessInspector()
+        self._reconcile_on_start = bool(reconcile_on_start)
         self.last_error: Optional[BaseException] = None
+        self.last_reconcile: List[str] = []
+        self._models_dir_logged = False
 
     # ------------------------------------------------------------- lifecycle ---
 
@@ -115,6 +432,14 @@ class Runner:
             if self._thread is not None and self._thread.is_alive():
                 return self
             self._stop.clear()
+            if self._reconcile_on_start:
+                # T-032/DESIGN §7.3: converge stale ``cancelling`` jobs *before*
+                # this thread can accept work, so the worker never picks up a job
+                # whose executor vanished with the previous process.
+                try:
+                    self.reconcile()
+                except Exception:  # never let reconciliation block the app
+                    LOGGER.exception("startup reconcile failed; job states are unchanged")
             self._thread = threading.Thread(
                 target=self._loop, name="pipeline-runner", daemon=True
             )
@@ -154,17 +479,280 @@ class Runner:
         return self._queue.qsize()
 
     def preflight(self) -> List[str]:
+        """Pure path checks for the frozen T-036 environment contracts.
+
+        No child process, no model load, no network: every problem is a path
+        that preflight can name.  An empty list means the job may start.
+        """
         problems = list(ensure_runner_supported())
-        for name, python in (
-            ("asr", self.settings.asr_python),
-            ("tts", self.settings.tts_python),
-            ("media", self.settings.media_python),
-        ):
-            if not Path(python).is_file():
-                problems.append("{0} venv python missing: {1}".format(name, python))
-        if not Path(self.settings.base_config).is_file():
-            problems.append("pipeline config missing: {0}".format(self.settings.base_config))
+        self._log_models_dir_once()
+
+        settings = self.settings
+        sources = settings.interpreter_sources()
+        runtime_root = settings.runtime_root or default_runtime_root()
+        details: List[str] = []
+        for name in ("asr", "tts"):
+            python = Path(getattr(settings, "{0}_python".format(name)))
+            source = sources.get(name, "missing")
+            if source == "missing" or not python.is_file():
+                details.append(
+                    "{0} 解释器缺失（source={1}；runtime: {2}；dev: {3}）".format(
+                        name,
+                        source,
+                        runtime_venv_python(runtime_root, name),
+                        dev_venv_python(settings.repo_root, name),
+                    )
+                )
+        models_dir = settings.effective_models_dir()
+        missing_models = [
+            subdir
+            for _key, subdir in MODEL_SUBDIRS
+            if not (models_dir / subdir).is_dir()
+        ]
+        if missing_models:
+            details.append(
+                "模型目录 {0} 缺少 {1}".format(models_dir, "、".join(missing_models))
+            )
+        if details:
+            problems.append(
+                "{0}：{1}".format(ENVIRONMENT_ERROR_HINT, "；".join(details))
+            )
+        if not Path(settings.base_config).is_file():
+            problems.append("pipeline config missing: {0}".format(settings.base_config))
         return problems
+
+    def environment_report(self) -> str:
+        """One Chinese line naming every resolved interpreter and model root."""
+        settings = self.settings
+        sources = settings.interpreter_sources()
+        return (
+            "asr 解释器={0}（来源 {1}）；tts 解释器={2}（来源 {3}）；"
+            "media 解释器={4}（来源 {5}）；models_dir={6}（来源 {7}）".format(
+                settings.asr_python,
+                sources.get("asr", "missing"),
+                settings.tts_python,
+                sources.get("tts", "missing"),
+                settings.media_python,
+                sources.get("media", "missing"),
+                settings.effective_models_dir(),
+                settings.models_dir_source,
+            )
+        )
+
+    def _log_models_dir_once(self) -> None:
+        """One INFO line per Runner explaining which model root wins (T-036)."""
+        if self._models_dir_logged:
+            return
+        self._models_dir_logged = True
+        settings = self.settings
+        effective = settings.effective_models_dir()
+        repo_default = Path(settings.repo_root) / "models"
+        if settings.models_dir_source == "env":
+            if repo_default != effective and repo_default.is_dir():
+                LOGGER.info(
+                    "models dir=%s (%s 覆盖 repo 默认 %s)",
+                    effective,
+                    MODELS_DIR_ENV,
+                    repo_default,
+                )
+            else:
+                LOGGER.info("models dir=%s (%s)", effective, MODELS_DIR_ENV)
+        else:
+            LOGGER.debug("models dir=%s (repo default)", effective)
+
+    def stage_env(self) -> Dict[str, str]:
+        """Env injected into every stage child (T-036 contract 2)."""
+        return {MODELS_DIR_ENV: str(self.settings.effective_models_dir())}
+
+    # ------------------------------------------------------ T-032 reconcile ---
+
+    def reconcile(self, snapshot: Optional[Sequence[ProcessInfo]] = None) -> List[str]:
+        """Converge stale ``cancelling`` jobs whose executor is gone (DESIGN §7.3).
+
+        Returns the ids moved to ``cancelled``.  Only ``job.json`` and
+        ``events.jsonl`` are written: no directory is removed/moved, no artifact
+        or ``work/`` product is touched and nothing is restarted.  ``queued``/
+        ``running`` orphans are deliberately *not* rewritten by this card.
+        """
+        converged: List[str] = []
+        try:
+            job_ids = self.store.list_job_ids()
+        except OSError as exc:
+            LOGGER.warning("reconcile cannot scan jobs_root %s: %s", self.store.jobs_root, exc)
+            return converged
+
+        pending: List[Tuple[str, JobState]] = []
+        for job_id in job_ids:
+            try:
+                state = self.store.load(job_id)
+            except (KeyError, ValueError, OSError) as exc:
+                # §9: unreadable job.json is skipped and reported, never rewritten.
+                LOGGER.warning("reconcile skips unreadable job %s: %s", job_id, exc)
+                continue
+            if state.status != Status.CANCELLING.value:
+                continue
+            pending.append((job_id, state))
+        if not pending:
+            return converged
+
+        if snapshot is None:
+            snapshot = self._sample_processes()
+        for job_id, state in pending:
+            verdict = self._executor_verdict(job_id, snapshot)
+            if verdict.active:
+                LOGGER.warning(
+                    "reconcile keeps job %s in cancelling: %s", job_id, verdict.reason
+                )
+                continue
+            try:
+                self._converge_cancelled(job_id, state, verdict.reason)
+            except (KeyError, ValueError, OSError) as exc:
+                LOGGER.error("reconcile could not finalise job %s: %s", job_id, exc)
+                continue
+            converged.append(job_id)
+        self.last_reconcile = list(converged)
+        return converged
+
+    def executor_verdict(self, job_id: str) -> ExecutorVerdict:
+        """Live-executor judgement used by startup reconcile and DELETE (§7.7)."""
+        return self._executor_verdict(job_id, self._sample_processes())
+
+    def _sample_processes(self) -> Optional[List[ProcessInfo]]:
+        try:
+            snapshot = self._inspector.snapshot()
+        except Exception as exc:  # a broken probe is "unknown", never "dead"
+            LOGGER.warning("process query raised, treating runtimes as unknown: %s", exc)
+            return None
+        if snapshot is None:
+            LOGGER.warning("process query unavailable; treating jobs as possibly active")
+            return None
+        return list(snapshot)
+
+    def _executor_verdict(
+        self, job_id: str, snapshot: Optional[Sequence[ProcessInfo]]
+    ) -> ExecutorVerdict:
+        """DESIGN §7.3 item 3: PID + command-line marker + plausible start time.
+
+        Never a PID alone, and never "PID absent" as a skip of the other checks.
+        """
+        with self._state_lock:
+            owned = self._active_job_id == job_id
+            current = self._current
+        if owned or (current is not None and current[0] == job_id):
+            return ExecutorVerdict(True, "this runner is executing the job now")
+
+        paths = self.store.paths(job_id)
+        markers = _job_markers(job_id, paths.root)
+        created_at = _job_created_at(job_id, paths)
+        if snapshot is None:
+            # §9: an unanswerable query is conservatively "possibly active".
+            return ExecutorVerdict(True, "process query failed; state kept", uncertain=True)
+
+        own_pid = os.getpid()
+        for process in snapshot:
+            if process.pid == own_pid:
+                continue  # this process is covered by the in-process check above
+            if not _command_line_mentions(process.command_line, markers):
+                continue
+            if not _start_time_matches(process, created_at):
+                LOGGER.warning(
+                    "reconcile: pid %s mentions job %s but its start time is outside [%s, now]",
+                    process.pid,
+                    job_id,
+                    created_at,
+                )
+                continue
+            return ExecutorVerdict(
+                True,
+                "pid {0} runs with the job marker on its command line".format(process.pid),
+            )
+
+        # A recorded executor pid that now belongs to another command line is the
+        # textbook PID-reuse case: it is *not* an executor of this job any more.
+        for pid, recorded_job in self._recorded_executors(paths):
+            if recorded_job is not None and recorded_job != job_id:
+                continue
+            process = next((item for item in snapshot if item.pid == pid), None)
+            if process is None:
+                LOGGER.info(
+                    "reconcile: recorded executor pid %s for job %s no longer exists",
+                    pid,
+                    job_id,
+                )
+                continue
+            if not _command_line_mentions(process.command_line, markers):
+                LOGGER.warning(
+                    "reconcile: recorded pid %s for job %s was reused by an unrelated "
+                    "process (command line has no job marker)",
+                    pid,
+                    job_id,
+                )
+                continue
+            if not _start_time_matches(process, created_at):
+                LOGGER.warning(
+                    "reconcile: recorded pid %s for job %s has an implausible start time",
+                    pid,
+                    job_id,
+                )
+                continue
+            return ExecutorVerdict(
+                True, "recorded pid {0} still carries the job marker".format(pid)
+            )
+
+        return ExecutorVerdict(False, "no process carries this job's marker any more")
+
+    def _converge_cancelled(
+        self, job_id: str, state: Optional[JobState], reason: str
+    ) -> JobState:
+        """Land ``cancelled`` + one terminal event; nothing else is written."""
+        if state is None:
+            state = self.store.load(job_id)
+        if state.status != Status.CANCELLING.value:
+            return state
+        state.status = Status.CANCELLED.value
+        # ``error`` is kept as-is (cancel never sets one) and ``percent`` keeps
+        # its last value, so progress can never move backwards.
+        self.store.emit(state)
+        LOGGER.warning("job %s moved from cancelling to cancelled: %s", job_id, reason)
+        return state
+
+    # ------------------------------------------------ recorded executor pid ---
+
+    def _executor_pid_path(self, paths: JobPaths) -> Path:
+        return paths.runner_state_dir / EXECUTOR_PID_NAME
+
+    def _record_executor(self, job_id: str, paths: JobPaths) -> None:
+        """Remember which process owns this run (audit only; never blocks a job)."""
+        payload = {
+            "job_id": str(job_id),
+            "pid": int(os.getpid()),
+            "written_at": _utc_now(),
+        }
+        try:
+            atomic_write_bytes(
+                self._executor_pid_path(paths),
+                (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"),
+            )
+        except OSError as exc:  # pragma: no cover - scratch dir problems
+            LOGGER.warning("cannot record executor pid for job %s: %s", job_id, exc)
+
+    def _recorded_executors(
+        self, paths: JobPaths
+    ) -> List[Tuple[int, Optional[str]]]:
+        try:
+            data = json.loads(
+                self._executor_pid_path(paths).read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError):
+            return []
+        if not isinstance(data, dict):
+            return []
+        try:
+            pid = int(data.get("pid"))
+        except (TypeError, ValueError):
+            return []
+        recorded_job = data.get("job_id")
+        return [(pid, None if recorded_job is None else str(recorded_job))]
 
     # ------------------------------------------------------------------ API ---
 
@@ -238,18 +826,29 @@ class Runner:
     def delete(self, job_id: str) -> JobState:
         """DESIGN §7.7: user-initiated removal of one terminal job's directory.
 
-        ``queued/running/cancelling`` are refused with ``JobConflict`` (T-003
-        maps that to HTTP 409 ``job_not_deletable``); deleting never cascades
-        into other jobs or voice assets.  Terminal jobs can never sit in the
-        in-memory FIFO (``submit`` rejects them), so no queue surgery is needed.
+        ``queued/running`` are always refused with ``JobConflict`` (T-003 maps
+        that to HTTP 409 ``job_not_deletable``).  ``cancelling`` has exactly one
+        exception (T-032): when the §7.3 liveness judgement proves that no
+        runner/child process executes the job any more, the job is first landed
+        ``cancelled`` and then removed like any other terminal job.  A live or
+        unverifiable executor still yields 409, and no process is ever killed
+        here.  Deleting never cascades into other jobs or voice assets.
         """
         state = self.status(job_id)
         if not state.is_terminal:
-            raise JobConflict(
-                "job {0} is {1}; only succeeded/failed/cancelled jobs can be deleted".format(
-                    job_id, state.status
+            if state.status != Status.CANCELLING.value:
+                raise JobConflict(
+                    "job {0} is {1}; only succeeded/failed/cancelled jobs can be "
+                    "deleted".format(job_id, state.status)
                 )
-            )
+            verdict = self.executor_verdict(job_id)
+            if verdict.active:
+                raise JobConflict(
+                    "job {0} is cancelling and still has a live executor ({1}); "
+                    "wait for the cancel to finish".format(job_id, verdict.reason)
+                )
+            # Land the terminal state first, then reuse the terminal delete path.
+            state = self._converge_cancelled(job_id, state, verdict.reason)
         self.store.discard(job_id)
         return state
 
@@ -283,12 +882,22 @@ class Runner:
         if state.is_terminal:
             return
         paths = self.store.paths(job_id).ensure()
+        # T-032 audit trail: which process owned this run (used to recognise a
+        # reused PID after a crash; never used as the sole liveness evidence).
+        self._record_executor(job_id, paths)
         ctx = build_context(self.settings, paths, state)
         with self._state_lock:
             self._active_job_id = job_id
         try:
             if paths.cancel_flag.exists() or state.status == Status.CANCELLING.value:
                 self._finish_cancelled(ctx, paths.cancel_flag.exists())
+                return
+            # T-036 contract 3: an incomplete runtime/models fails the job here,
+            # before argv construction / ProcessManager.run, so no child is ever
+            # spawned and percent never enters RUNNING.
+            problems = self.preflight()
+            if problems:
+                self._fail(ctx, ENVIRONMENT_ERROR_CODE, "；".join(problems))
                 return
             if ctx.video is None:
                 self._fail(ctx, "input_missing", "job input video is missing")
@@ -359,6 +968,7 @@ class Runner:
                 stdout_path=paths.log_path(plan.log_name()),
                 stderr_path=paths.stage_err_log_path(plan.log_name()),
                 timeout=plan.timeout,
+                env_extra=self.stage_env(),
             )
         finally:
             with self._state_lock:
@@ -371,6 +981,19 @@ class Runner:
             self._fail(ctx, "{0}_timeout".format(plan.stage.value), result.kill_note)
             return False
         if result.returncode != 0:
+            if plan.stage == Stage.ASR:
+                translation_marker = _translation_failure_marker(
+                    paths.stage_err_log_path(plan.log_name())
+                )
+                if translation_marker is not None:
+                    state.stage = Stage.STAGE1.value
+                    state.artifacts = []
+                    self._fail(
+                        ctx,
+                        "translation_failed",
+                        "exit code {0}: {1}".format(result.returncode, translation_marker),
+                    )
+                    return False
             detail = _tail(paths.stage_err_log_path(plan.log_name())) or _tail(
                 paths.log_path(plan.log_name())
             )
@@ -521,12 +1144,19 @@ def imported_model_modules() -> List[str]:
 
 
 __all__ = [
+    "ENVIRONMENT_ERROR_CODE",
+    "ENVIRONMENT_ERROR_HINT",
+    "EXECUTOR_PID_NAME",
+    "ExecutorVerdict",
     "JobConflict",
     "JobNotFound",
+    "ProcessInfo",
+    "ProcessInspector",
     "Runner",
     "RunnerError",
     "STAGE_ORDER",
     "Status",
     "imported_model_modules",
     "new_job_id",
+    "process_snapshot",
 ]

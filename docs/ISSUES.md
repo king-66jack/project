@@ -133,3 +133,10 @@ F-08 证实 ASR/Aligner 释放声明以及 TTS 卸载、峰值、双 CLI 未编�
 - 新增 I-08～I-13；既有 I-01～I-07 与 2026-11-27 迁移记录保留。
 - Web、Runner、Render、质量红线及写边界以冻结 SPEC/DESIGN/TASKS 为准。
 - 2026-11-28 修订冻结：新增 I-14 并映射 T-012；I-02/I-13 改按自然 TTS、压缩时间轴及新时长不变量处理，历史证据保留。
+
+## 2026-11-30 任务永久 cancelling 与删除 409（关联 T-032）
+
+- 任务 `20261130001528-f293baa8`：2026-11-30 机器死机时有任务处于取消流程，重启后 `job.json` 状态停留在 `cancelling`，没有启动恢复，导致该任务永久 409 `job_not_deletable`，用户无法删除整个作业目录。
+- 根因：`cancelling` 只在进程内由 cancel 流程推进到 `cancelled`；进程异常退出后无启动 reconcile，`DELETE` 又对所有 `cancelling` 一律拒绝，形成不可恢复状态。
+- 修复归属：**T-032 启动 reconcile 与孤儿 cancelling 删除**（见 `docs/tasks/T-032-startup-reconcile-cancelling.md`、DESIGN §7.3/§7.7/§9 增补）。启动时对 `cancelling` 判定是否仍有活跃 runner/子进程：真活跃（命令行含任务/runner 标记且启动时间合理，不看 PID 单值）保持 `cancelling` 并 409、不杀进程；不活跃（含 PID 被复用）落 `cancelled`，随后可按终态删除。状态枚举仍为 6 值，不新增 `interrupted`。
+- 现状：本条目仅补记录，不改写历史行；修复验收由 verify 在 `tests/` 完成后回填证据。

@@ -1,0 +1,9 @@
+# studyHack runtime bootstrap: pip build constraints (passed as --constraint).
+#
+# openai-whisper==20231117 is the only sdist-only requirement of the TTS venv.
+# Its setup.py imports pkg_resources, which setuptools>=81 no longer ships, so
+# pip's isolated build env (which always installs the newest setuptools) failed
+# at "Getting requirements to build wheel".  Pinning the *build* env below 81
+# lets the sdist build; pre-installing this pin into the venv does not help,
+# because the isolated build env does not inherit venv packages.
+setuptools<81

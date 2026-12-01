@@ -44,9 +44,21 @@ export function JobHistory({
   jobs, loading, error, activeJobId, deletingId, deleteError, onRefresh, onOpen, onDelete,
 }: JobHistoryProps) {
   const [filter, setFilter] = useState<HistoryFilter>('all');
+  const [query, setQuery] = useState('');
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [guideId, setGuideId] = useState<string | null>(null);
-  const filteredJobs = useMemo(() => jobs?.filter((job) => matchesFilter(job, filter)) ?? null, [jobs, filter]);
+  const trimmedQuery = query.trim().toLowerCase();
+  const filteredJobs = useMemo(() => jobs?.filter((job) => {
+    if (!matchesFilter(job, filter)) return false;
+    if (!trimmedQuery) return true;
+    const haystack = [
+      job.id,
+      STATUS_LABELS[job.status],
+      job.stage ? STAGE_LABELS[job.stage] : '未开始',
+      job.error?.code ?? '',
+    ].join(' ').toLowerCase();
+    return haystack.includes(trimmedQuery);
+  }) ?? null, [jobs, filter, trimmedQuery]);
 
   return (
     <section className="job-history" aria-label="历史任务">
@@ -58,6 +70,16 @@ export function JobHistory({
               <option key={value} value={value}>{FILTER_LABELS[value]}</option>
             ))}
           </select>
+        </label>
+        <label className="history-search">
+          <span>搜索</span>
+          <input
+            type="search"
+            value={query}
+            placeholder="任务 ID / 状态 / 阶段"
+            autoComplete="off"
+            onChange={(event) => { setQuery(event.target.value); setConfirmId(null); setGuideId(null); }}
+          />
         </label>
         <span className="history-count">{filteredJobs ? `${filteredJobs.length} 个任务` : '读取任务中'}</span>
         <button type="button" className="btn btn-quiet btn-sm" onClick={onRefresh} disabled={loading}>
@@ -79,7 +101,9 @@ export function JobHistory({
         <p className="history-empty">暂无历史任务。创建第一个配音任务后，它会出现在这里。</p>
       ) : null}
       {!loading && !error && jobs && jobs.length > 0 && filteredJobs?.length === 0 ? (
-        <p className="history-empty">没有符合当前筛选条件的任务。</p>
+        <p className="history-empty">
+          {trimmedQuery ? `没有匹配「${query.trim()}」的任务，换个关键词或清除搜索。` : '没有符合当前筛选条件的任务。'}
+        </p>
       ) : null}
 
       {filteredJobs && filteredJobs.length > 0 ? (

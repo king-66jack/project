@@ -166,11 +166,12 @@ def resolve_glossary(
     *,
     courses_path: Path | None = None,
     glossary_dir: Path | None = None,
+    strict: bool = False,
 ) -> dict | None:
     """courses.yaml 找 video 所属 course -> GLOSSARY_DIR/<course>/glossary.json。
 
-    未映射 / 文件缺失 / courses.yaml 为空或缺失 -> 警告 + 返回 None，
-    禁止抛异常（M8 起由术语匹配消费；本步仅预留接口）。
+    未映射 / courses.yaml 缺失或为空 -> 警告 + 返回 None；strict=True
+    时，已声明课程却缺术语表、配置损坏或策略非法必须显式失败（T-027）。
     """
     courses_path = (
         courses_path if courses_path is not None else SCRIPT_DIR / "courses.yaml")
@@ -178,7 +179,12 @@ def resolve_glossary(
 
     try:
         data = load_config(courses_path)
-    except (FileNotFoundError, ValueError) as exc:
+    except FileNotFoundError as exc:
+        print(f"警告: 读取 {courses_path} 失败，跳过术语匹配: {exc}")
+        return None
+    except ValueError as exc:
+        if strict:
+            raise
         print(f"警告: 读取 {courses_path} 失败，跳过术语匹配: {exc}")
         return None
 
@@ -199,17 +205,23 @@ def resolve_glossary(
 
     glossary_path = glossary_dir / course_name / "glossary.json"
     if not glossary_path.exists():
+        if strict:
+            raise FileNotFoundError(f"T-027 术语表缺失: {glossary_path}")
         print(f"警告: 术语表缺失，跳过术语匹配: {glossary_path}")
         return None
     try:
         with glossary_path.open("r", encoding="utf-8") as f:
             glossary = json.load(f)
     except json.JSONDecodeError as exc:
+        if strict:
+            raise
         print(f"警告: 术语表解析失败，跳过术语匹配: {glossary_path} ({exc})")
         return None
     try:
         validate_glossary(glossary)
     except ValueError as exc:
+        if strict:
+            raise
         print(f"警告: 术语表校验失败，跳过术语匹配: {glossary_path} ({exc})")
         return None
     return glossary

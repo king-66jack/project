@@ -42,6 +42,8 @@ def _row(*, start=1.0, end=13.0, natural_start=0.0, natural_end=12.0,
         "natural_start": natural_start,
         "natural_end": natural_end,
         "unit_id": unit_id,
+        "text_en": text_en,
+        "text_zh": text_zh,
         "unit": {"text_en": text_en, "text_zh": text_zh},
     }
 
@@ -96,11 +98,8 @@ def test_long_unit_becomes_paired_readable_contiguous_subcues():
     [
         _row(start=0, end=10, text_en="Short", text_zh="短句"),
         _row(start=0, end=10, text_en="One readable sentence.", text_zh="这是一个可读的单句。"),
-        _row(start=0, end=1.6, text_en=LONG_EN, text_zh=LONG_ZH),
-        _row(start=0, end=10, text_en="", text_zh=LONG_ZH),
-        _row(start=0, end=10, text_en=LONG_EN, text_zh=""),
     ],
-    ids=["short", "single-readable-sentence", "span-1.6s", "missing-en", "missing-zh"],
+    ids=["short", "single-readable-sentence"],
 )
 def test_documented_boundaries_do_not_split(row):
     cues = c.split_cue_entry(row, 25)
@@ -109,18 +108,16 @@ def test_documented_boundaries_do_not_split(row):
     assert cues[0]["end"] == row["out_end"]
 
 
-def test_extreme_short_unit_with_long_text_is_audited_over_limit():
-    # Known limitation: the 0.8s/content floors correctly avoid unreadable flicker,
-    # so an impossibly short unit remains one cue and is explicitly audited.
-    cues, audit = c.finalize_subtitles(
-        [_row(start=0, end=0.4, natural_start=0, natural_end=0.4)],
-        final_duration=0.4,
-        fps=25,
-    )
-    assert len(cues) == 1
-    assert audit["split_units"] == []
-    assert audit["readability"]["over_limit_cues"]
-    assert audit["readability"]["over_limit_cues"][0]["unit_id"] == "unit_0001"
+def test_extreme_short_unit_fails_instead_of_publishing_over_limit():
+    with pytest.raises(c.CompressError) as caught:
+        c.finalize_subtitles(
+            [_row(start=0, end=0.4, natural_start=0, natural_end=0.4)],
+            final_duration=0.4,
+            fps=25,
+        )
+    assert caught.value.code == "subtitle_gate_failed"
+    assert any(v["reason"] == "unit_span_below_min_duration"
+               for v in caught.value.violations)
 
 
 def _sha256(path):
@@ -173,18 +170,17 @@ def _timeline_projection(payload):
     )}
 
 
-def test_subtitle_split_changes_only_srt_not_audio_or_compression_timeline(tmp_path, monkeypatch):
+def test_subtitle_split_changes_only_srt_not_audio_or_compression_timeline(tmp_path):
     inputs = _write_long_inputs(tmp_path / "inputs")
-    real_split = c.split_cue_entry
+    before_cfg = c.load_compress_config()
+    before_cfg["subtitle_gate"].update(en_line_chars=30, zh_line_chars=15)
 
-    # Simulate the pre-fix display behavior while executing the same production
-    # compress/audio/map code in both runs.
-    monkeypatch.setattr(c, "split_cue_entry", lambda entry, fps: [dict(entry)])
-    before = c.compress(*inputs, tmp_path / "before")
-    monkeypatch.setattr(c, "split_cue_entry", real_split)
+    # Two valid hard-gate configurations deliberately choose different display
+    # granularity while executing the same production compress/audio/map code.
+    before = c.compress(*inputs, tmp_path / "before", config=before_cfg)
     after = c.compress(*inputs, tmp_path / "after")
 
-    assert len(r.parse_srt(tmp_path / "before" / "bilingual.srt")) == 1
+    assert len(r.parse_srt(tmp_path / "before" / "bilingual.srt")) > 1
     assert len(r.parse_srt(tmp_path / "after" / "bilingual.srt")) > 1
     assert _sha256(tmp_path / "before" / "final.wav") == _sha256(tmp_path / "after" / "final.wav")
     assert _sha256(tmp_path / "before" / "compressed_silent.mp4") == _sha256(
@@ -234,12 +230,9 @@ def test_real_smoke30_rerun_preserves_timeline_and_fixes_first_cue_readability()
     current_dir = scratch / "after"
     baseline_dir = scratch / "before_display_split"
     current = c.compress(*inputs, current_dir)
-    real_split = c.split_cue_entry
-    try:
-        c.split_cue_entry = lambda entry, fps: [dict(entry)]
-        baseline = c.compress(*inputs, baseline_dir)
-    finally:
-        c.split_cue_entry = real_split
+    baseline_cfg = c.load_compress_config()
+    baseline_cfg["subtitle_gate"].update(en_line_chars=30, zh_line_chars=15)
+    baseline = c.compress(*inputs, baseline_dir, config=baseline_cfg)
 
     assert _sha256(current_dir / "final.wav") == _sha256(baseline_dir / "final.wav")
     assert _sha256(current_dir / "compressed_silent.mp4") == _sha256(

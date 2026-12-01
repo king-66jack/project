@@ -205,6 +205,75 @@ def _morph_index(surfaces: dict) -> dict[str, list[dict]]:
     return index
 
 
+def _scan_term_occurrences(text: str, owner: list[int], surfaces: dict,
+                           meta: dict, morph_map: dict | None = None
+                           ) -> list[dict]:
+    """返回术语每次命中的源 token 半开区间与确定性 cue 归属。
+
+    T-027 需要按出现次数校验 translate/keep；旧块级汇总不能区分重复、
+    冲突或跨 cue 命中，因此这里保留原匹配规则并输出未汇总记录。
+    """
+    tokens = text.split()
+    win_words = [normalize_text(t) for t in tokens]
+    n = len(tokens)
+    if morph_map is None:
+        morph_map = _morph_index(surfaces)
+    segments: list[tuple[int, int]] = []
+    seg_start = None
+    for i, word in enumerate(win_words):
+        if word:
+            if seg_start is None:
+                seg_start = i
+        elif seg_start is not None:
+            segments.append((seg_start, i))
+            seg_start = None
+    if seg_start is not None:
+        segments.append((seg_start, n))
+    max_exact = max(surfaces) if surfaces else 0
+    max_compact = max((s["compact_len"] for g in surfaces.values()
+                       for s in g), default=0)
+    records: list[dict] = []
+    for lo, hi in segments:
+        for width in range(1, hi - lo + 1):
+            if width > max_exact and width > max_compact:
+                break
+            for start in range(lo, hi - width + 1):
+                window = win_words[start:start + width]
+                joined = " ".join(window)
+                win_morph = _morph_key(joined)
+                candidates = list(surfaces.get(width, ()))
+                for surface in morph_map.get(win_morph, ()):
+                    if all(surface is not c for c in candidates):
+                        candidates.append(surface)
+                candidates = literal_priority(
+                    candidates, " ".join(tokens[start:start + width]))
+                for surface in candidates:
+                    exact = joined == surface["joined"]
+                    morph_hit = (not surface["short_acro"]
+                                 and win_morph == surface["morph"])
+                    if not (exact or morph_hit):
+                        continue
+                    if surface["short_acro"]:
+                        if not exact:
+                            continue
+                        raw = " ".join(_raw_norm(t)
+                                       for t in tokens[start:start + width])
+                        if raw != surface["string"]:
+                            continue
+                    end = start + width
+                    records.append({
+                        **meta[surface["term"]],
+                        "start": start,
+                        "end": end,
+                        "token_start": start,
+                        "token_end": end,
+                        "cue_id": owner[start],
+                        "cue_ids": list(dict.fromkeys(owner[start:end])),
+                        "source_text": " ".join(tokens[start:end]),
+                    })
+    return records
+
+
 def _scan_block_terms(text: str, owner: list[int], surfaces: dict,
                       meta: dict, morph_map: dict | None = None
                       ) -> tuple[list[dict], dict[int, list[dict]]]:
@@ -227,69 +296,16 @@ def _scan_block_terms(text: str, owner: list[int], surfaces: dict,
     cue 内的非对称设计）。terms 按扫描序（宽度升、起点升，同 nlp_a
     命中序），terms_by_cue[cid] 按同序去重。
     """
-    tokens = text.split()
-    win_words = [normalize_text(t) for t in tokens]
-    n = len(tokens)
-    if morph_map is None:
-        morph_map = _morph_index(surfaces)
-    # 纯标点 token（归一为空）切段：窗口不跨段（同 nlp_a all() 语义）
-    segments: list[tuple[int, int]] = []
-    seg_start = None
-    for i, word in enumerate(win_words):
-        if word:
-            if seg_start is None:
-                seg_start = i
-        elif seg_start is not None:
-            segments.append((seg_start, i))
-            seg_start = None
-    if seg_start is not None:
-        segments.append((seg_start, n))
-    max_exact = max(surfaces) if surfaces else 0
-    max_compact = max((s["compact_len"] for g in surfaces.values()
-                       for s in g), default=0)
-    hits: dict[str, dict] = {}  # term 名 -> 归因信息 + meta（插入序=扫描序）
-    for lo, hi in segments:
-        for width in range(1, hi - lo + 1):
-            if width > max_exact and width > max_compact:
-                break  # 再宽的窗口不可能命中任何 surface
-            for start in range(lo, hi - width + 1):
-                window = win_words[start:start + width]
-                joined = " ".join(window)
-                win_morph = _morph_key(joined)
-                # 候选 = 同宽 surfaces（精确）+ 跨宽度 morph 索引（变体）
-                candidates = list(surfaces.get(width, ()))
-                for surface in morph_map.get(win_morph, ()):
-                    if all(surface is not c for c in candidates):
-                        candidates.append(surface)
-                # literal 优先：normalize_text 会抹掉连字符，DCTCP 与
-                # DC-TCP 均归一为 dctcp；与 nlp_a 纠错通道共用
-                # pipeline.edits.literal_priority，禁止互相替换。
-                candidates = literal_priority(
-                    candidates,
-                    " ".join(tokens[start:start + width]))
-                for surface in candidates:
-                    exact = joined == surface["joined"]
-                    morph_hit = (not surface["short_acro"]
-                                 and win_morph == surface["morph"])
-                    if not (exact or morph_hit):
-                        continue
-                    if surface["short_acro"]:
-                        if not exact:
-                            continue  # 防御：短缩写只走精确分支
-                        raw = " ".join(_raw_norm(t)
-                                       for t in tokens[start:start + width])
-                        if raw != surface["string"]:
-                            continue  # 大小写敏感：AS ≠ as、bgp ≠ BGP
-                    name = surface["term"]
-                    cue_id = owner[start]
-                    intra = all(owner[start + k] == cue_id
-                                for k in range(width))
-                    entry = hits.get(name)
-                    if entry is None:
-                        entry = {"meta": meta[name], "cues": []}
-                        hits[name] = entry
-                    if intra and cue_id not in entry["cues"]:
-                        entry["cues"].append(cue_id)  # 全部 cue 内命中都归因
+    hits: dict[str, dict] = {}
+    for record in _scan_term_occurrences(text, owner, surfaces, meta, morph_map):
+        entry = hits.setdefault(record["term"], {
+            "meta": {key: record[key] for key in ("term", "zh", "policy")},
+            "cues": [],
+        })
+        if len(record["cue_ids"]) == 1:
+            cid = record["cue_id"]
+            if cid not in entry["cues"]:
+                entry["cues"].append(cid)
     terms = [dict(entry["meta"]) for entry in hits.values()]
     terms_by_cue: dict[int, list[dict]] = {}
     for entry in hits.values():

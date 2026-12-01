@@ -48,8 +48,8 @@ function productionIsolationProjection(): Plugin {
         );
         source = replaceRequired(
           source,
-          "import { IconDoc, IconFilmUpload, IconWarning } from './components/icons.tsx';",
-          "import { IconDoc, IconFilmUpload } from './components/icons.tsx';",
+          "import { IconDoc, IconFilmUpload, IconFolder, IconWarning } from './components/icons.tsx';",
+          "import { IconDoc, IconFilmUpload, IconFolder } from './components/icons.tsx';",
           'App demo icon import',
         );
         source = replaceRequired(source, "type Mode = 'api' | 'demo';\n", '', 'App mode type');
@@ -195,7 +195,7 @@ function productionIsolationProjection(): Plugin {
           <label>
             <input type="radio" name="demo-scenario" checked={demoScenario === 'failure'}
               disabled={uploading} onChange={() => onDemoScenario('failure')} />
-            配音阶段失败
+            翻译阶段失败（translation_failed）
           </label>
         </div>
       ) : null}
@@ -254,6 +254,7 @@ export default defineConfig({
   base: '/',
   plugins: [react(), productionIsolationProjection(), demoStaticBuild()],
   server: {
+    host: '127.0.0.1',
     port: 5173,
     proxy: {
       '/api': {

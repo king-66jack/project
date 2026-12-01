@@ -3,18 +3,21 @@
   "properties": {
     "translations": {
       "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
       "items": {
         "type": "object",
         "properties": {
-          "cue_id": {
-            "type": "integer",
-            "minimum": 0
+          "unit_id": {
+            "type": "string",
+            "pattern": "^unit_[0-9]{4,}$"
           },
-          "zh": {
-            "type": "string"
+          "zh_text": {
+            "type": "string",
+            "minLength": 1
           }
         },
-        "required": ["cue_id", "zh"],
+        "required": ["unit_id", "zh_text"],
         "additionalProperties": false
       }
     }

@@ -33,6 +33,8 @@ Usage:
 """
 
 import argparse
+import copy
+import hashlib
 import json
 import math
 import os
@@ -41,6 +43,7 @@ import shutil
 import subprocess
 import sys
 import wave
+from functools import lru_cache
 
 import numpy as np
 
@@ -102,6 +105,24 @@ FROZEN = "frozen"
 class CompressError(RuntimeError):
     """Compress 阶段的受控失败（保留审计信息与原始 stderr）。"""
 
+    def __init__(self, message, *, code=None, audit_path=None, violations=None):
+        super().__init__(message)
+        self.code = code
+        self.audit_path = audit_path
+        self.violations = list(violations or [])
+
+
+class _SubtitleGateFailure(CompressError):
+    """尚未落盘的硬门失败；compress 边界补齐输入指纹与失败审计。"""
+
+    def __init__(self, message, *, violations, rules, frozen_units=None,
+                 candidate_cues=None, invariants=None):
+        super().__init__(message, code="subtitle_gate_failed", violations=violations)
+        self.rules = rules
+        self.frozen_units = frozen_units or []
+        self.candidate_cues = candidate_cues or []
+        self.invariants = invariants or {}
+
 
 # ---------------------------------------------------------------------------
 # 配置
@@ -121,12 +142,60 @@ def load_compress_config(path=None) -> dict:
     return validate_compress_config(section)
 
 
+SUBTITLE_GATE_DEFAULTS = {
+    "en_line_chars": 42,
+    "zh_line_chars": 20,
+    "max_lines": 2,
+    "min_duration_seconds": 0.8,
+}
+
+
+def validate_subtitle_gate_config(section) -> dict:
+    """T-025：阈值只能收紧，不能缺键、隐式转型或回退软门槛。"""
+    expected = SUBTITLE_GATE_DEFAULTS
+    if not isinstance(section, dict):
+        raise _SubtitleGateFailure(
+            "stage3_compress.subtitle_gate 必须是对象",
+            violations=[{"language": "config", "actual": type(section).__name__,
+                         "limit": "object", "reason": "invalid_type"}],
+            rules=section,
+        )
+    violations = []
+    for key, frozen in expected.items():
+        if key not in section:
+            violations.append({"language": "config", "actual": None,
+                               "limit": frozen, "reason": "missing_key", "key": key})
+            continue
+        value = section[key]
+        if key == "min_duration_seconds":
+            valid_type = isinstance(value, (int, float)) and not isinstance(value, bool)
+        else:
+            valid_type = isinstance(value, int) and not isinstance(value, bool)
+        if not valid_type:
+            violations.append({"language": "config", "actual": value,
+                               "limit": frozen, "reason": "invalid_type", "key": key})
+        elif key == "min_duration_seconds":
+            if not math.isfinite(value) or value < frozen:
+                violations.append({"language": "config", "actual": value,
+                                   "limit": frozen, "reason": "relaxed_rule", "key": key})
+        elif value < 1 or value > frozen:
+            violations.append({"language": "config", "actual": value,
+                               "limit": frozen, "reason": "relaxed_rule", "key": key})
+    if violations:
+        raise _SubtitleGateFailure(
+            "stage3_compress.subtitle_gate 配置非法（不得放宽冻结硬门）",
+            violations=violations, rules=copy.deepcopy(section),
+        )
+    return {key: section[key] for key in expected}
+
+
 def validate_compress_config(section: dict) -> dict:
     missing = [k for k in COMPRESS_KEYS if k not in section]
     if missing:
         raise CompressError(
             "stage3_compress 缺键 {}（F-05：pipeline/config.yaml 是数值唯一来源）".format(missing))
     cfg = dict(section)
+    cfg["subtitle_gate"] = validate_subtitle_gate_config(section.get("subtitle_gate"))
     cfg["frame_sample_fps"] = float(section["frame_sample_fps"])
     cfg["static_ydif_threshold"] = float(section["static_ydif_threshold"])
     cfg["static_min_seconds"] = float(section["static_min_seconds"])
@@ -1329,54 +1398,69 @@ def write_srt(path, entries, bilingual=False) -> None:
 # 显示级字幕再切分（只改烧录 SRT 的 cue 粒度，不改音频/时间轴）
 # ---------------------------------------------------------------------------
 
-# 可读性目标（Lead 批准目标，可微调）：英文在上 ≤2 行 × ~42 字符，
-# 中文在下 ≤2 行 × ~20 字符。只影响最终/烧录 SRT 的 cue 划分与显式换行，
-# 不改文本内容（不删词、不改写）、不改音频、不改 compress_map 时间轴与总时长。
-SUB_EN_LINE_CHARS = 42
-SUB_ZH_LINE_CHARS = 20
-SUB_MAX_LINES = 2
-SUB_MIN_CUE_SECONDS = 0.8   # 再切分后每条 sub-cue 的最短显示时间
-SUB_MIN_EN_CHARS = 12       # 每条 sub-cue 至少承载的英文字符（避免碎片化）
-SUB_MIN_ZH_CHARS = 6        # 每条 sub-cue 至少承载的中文字符（避免碎片化）
+# 兼容旧调用方的常量别名；生产硬门只读取 stage3_compress.subtitle_gate。
+SUB_EN_LINE_CHARS = SUBTITLE_GATE_DEFAULTS["en_line_chars"]
+SUB_ZH_LINE_CHARS = SUBTITLE_GATE_DEFAULTS["zh_line_chars"]
+SUB_MAX_LINES = SUBTITLE_GATE_DEFAULTS["max_lines"]
+SUB_MIN_CUE_SECONDS = SUBTITLE_GATE_DEFAULTS["min_duration_seconds"]
 
 _EN_WORD_RE = re.compile(r"\S+")
-# 中文行里的连续 ASCII 词（YouTube、Wi-Fi、3.5 等）作为一个整体，切点不得落在其中
+# 中文行里的连续 ASCII 词（YouTube、Wi-Fi、3.5 等）作为一个整体，切点不得落在其中。
 _ZH_ASCII_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9'’._+\-]*")
 _EN_ABBREV = {"e.g.", "i.e.", "etc.", "vs.", "mr.", "dr.", "ms.", "u.s.", "fig.", "no.", "st."}
 _ZH_SENT_END = "。！？!?…"
 _ZH_CLAUSE_END = "，、；：,;:"
 _ZH_CLOSERS = "”’」』）)】}>"
 _ZH_OPENERS = "（(「『“‘【<{"
-# 这些字作行首/条首读起来是断词（“的Wi-Fi…”），切点尽量避开
 _ZH_WEAK_LEAD = "的了着过吗呢吧啊呀嘛"
 _EN_WEAK_TAIL = {"the", "a", "an", "of", "to", "and", "in", "on", "at", "for",
                  "with", "that", "is", "are", "was", "were", "as", "by"}
 
 
-def _text_units(text, lang) -> list:
-    """把文本切成可切分单元：英文按词，中文按字（ASCII 词整体不拆）。"""
+def _normalize_text(text) -> str:
+    """只统一换行；不 trim、不折叠空白、不做 Unicode 归一化。"""
+    return str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _text_tokens(text, lang) -> list:
+    """返回不可拆词元及其原始空白边界；词元本身绝不被切开。"""
+    text = _normalize_text(text)
+    tokens = []
     if lang == "en":
-        return _EN_WORD_RE.findall(text)
-    units, i = [], 0
-    while i < len(text):
-        m = _ZH_ASCII_RE.match(text, i)
-        if m and m.end() > i:
-            units.append(m.group(0))
-            i = m.end()
-        else:
-            units.append(text[i])
-            i += 1
-    return units
+        for match in _EN_WORD_RE.finditer(text):
+            tokens.append({"value": match.group(0), "start": match.start(),
+                           "end": match.end(), "gap": text[match.start():match.start()]})
+    else:
+        i = 0
+        while i < len(text):
+            if text[i].isspace():
+                i += 1
+                continue
+            match = _ZH_ASCII_RE.match(text, i)
+            end = match.end() if match else i + 1
+            tokens.append({"value": text[i:end], "start": i, "end": end,
+                           "gap": text[:i]})
+            i = end
+    previous = 0
+    for token in tokens:
+        token["gap"] = text[previous:token["start"]]
+        previous = token["end"]
+    return tokens
+
+
+def _text_units(text, lang) -> list:
+    """兼容接口：英文按非空白词，中文按字（连续 ASCII 词整体）。"""
+    return [token["value"] for token in _text_tokens(text, lang)]
 
 
 def _unit_join(units, lang) -> str:
     return " ".join(units) if lang == "en" else "".join(units)
 
 
-def _break_penalty(units, i, lang) -> float:
-    """在 units[i] 之后切开的代价（越小越像自然语言边界）。"""
-    cur = units[i]
+def _break_penalty(tokens, i, lang) -> float:
+    """在 tokens[i] 之后切开的代价（越小越像自然语言边界）。"""
     if lang == "en":
+        cur = tokens[i]["value"]
         if cur.lower() in _EN_ABBREV:
             return 40.0
         if cur[-1:] in "!?….":
@@ -1386,9 +1470,10 @@ def _break_penalty(units, i, lang) -> float:
         if cur[-1:] in "—–-":
             return 8.0
         if cur.lower() in _EN_WEAK_TAIL:
-            return 42.0   # 不把 the/of/and 这类功能词留在行尾/条尾
+            return 42.0
         return 30.0
-    nxt = units[i + 1] if i + 1 < len(units) else ""
+    cur = tokens[i]["value"]
+    nxt = tokens[i + 1]["value"] if i + 1 < len(tokens) else ""
     if nxt and nxt in _ZH_CLOSERS:
         return 30.0
     if cur in _ZH_OPENERS:
@@ -1404,271 +1489,603 @@ def _break_penalty(units, i, lang) -> float:
     return 22.0
 
 
-def _partition_detail(text, n, limit, lang) -> tuple:
-    """把文本切成 n 段，返回 (parts, 切点代价和, 超限字符数)。
+def _render_token_range(text, tokens, a, b, breaks=()) -> str:
+    """渲染 [a,b) 词元；仅在词元边界插换行，边界空白可随切分移动。"""
+    if a >= b:
+        return ""
+    out = tokens[a]["gap"] if a == 0 else ""
+    for i in range(a, b):
+        if i > a:
+            out += "\n" if i in breaks else tokens[i]["gap"]
+        out += tokens[i]["value"]
+    if b == len(tokens):
+        out += text[tokens[-1]["end"]:]
+    return out
 
-    代价 = 长度偏离目标的平方 + 超限惩罚 + 切点边界代价；动态规划求全局最优。
-    切点代价单独回报，供选条数时判断切点是否落在句读边界。
-    """
-    if n <= 1:
-        return [text], 0.0, 0
-    units = _text_units(text, lang)
-    total_units = len(units)
-    if total_units <= 1:
-        return [text], 0.0, 0
-    n = min(n, total_units)
-    sep = 1 if lang == "en" else 0
+
+def _line_metrics(text) -> tuple:
+    lines = text.split("\n")
+    lengths = [len(line) for line in lines]
+    return lines, lengths
+
+
+def _wrap_token_range(text, tokens, a, b, limit, max_lines, lang) -> tuple:
+    """在固定词元区间内找 ≤max_lines 的合法折行；不成功返回 None。"""
+    if a >= b:
+        return None
+
+    @lru_cache(maxsize=None)
+    def solve(start, lines_left):
+        if start >= b:
+            return (0, 0.0, ())
+        best = None
+        for end in range(start + 1, b + 1):
+            segment = _render_token_range(text, tokens, start, end)
+            lines, lengths = _line_metrics(segment)
+            if any(not line.strip() for line in lines) or len(lines) > lines_left:
+                continue
+            if any(length > limit for length in lengths):
+                continue
+            rest = solve(end, lines_left - len(lines))
+            if rest is None:
+                continue
+            # 平衡行长优先，其次偏好句读；不增加/删除任何非空白字符。
+            balance = sum((length - limit) ** 2 for length in lengths)
+            penalty = _break_penalty(tokens, end - 1, lang) if end < b else 0.0
+            candidate = (len(lines) + rest[0], balance + penalty + rest[1],
+                         (end,) + rest[2])
+            if best is None or candidate[:2] < best[:2]:
+                best = candidate
+        return best
+
+    result = solve(a, max_lines)
+    if result is None:
+        return None
+    breaks = set(result[2])
+    wrapped = _render_token_range(text, tokens, a, b, breaks)
+    lines, lengths = _line_metrics(wrapped)
+    if len(lines) > max_lines or any(length > limit for length in lengths):
+        return None
+    if any(not line.strip() for line in lines):
+        return None
+    return wrapped, result[1], lengths
+
+
+def _partition_tokens(text, n, limit, max_lines, lang) -> tuple:
+    """把文本恰好分成 n 个可折行片段，返回 (文本, 切点代价, 词元边界)。"""
+    tokens = _text_tokens(text, lang)
+    total = len(tokens)
+    if n < 1 or n > total:
+        return None
+    capacity = limit * max_lines
     prefix = [0]
-    for u in units:
-        prefix.append(prefix[-1] + len(u))
-    total_len = len(text)
-    target = total_len / float(n)
-    bp = [_break_penalty(units, i, lang) for i in range(total_units - 1)]
+    for token in tokens:
+        prefix.append(prefix[-1] + len(token["value"]))
+    wraps = {}
 
-    def piece_len(j, i):
-        return prefix[i + 1] - prefix[j] + sep * (i - j)
-
-    def piece_cost(j, i):
-        length = piece_len(j, i)
-        cost = ((length - target) / max(target, 1.0)) ** 2 * 4.0
-        if length > limit:
-            cost += 25.0 * (length - limit)
-        return cost
+    def wrap(a, b):
+        key = (a, b)
+        if key not in wraps:
+            wraps[key] = _wrap_token_range(text, tokens, a, b, limit, max_lines, lang)
+        return wraps[key]
 
     inf = float("inf")
-    dp = [[inf] * (total_units + 1) for _ in range(n + 1)]
-    back = [[-1] * (total_units + 1) for _ in range(n + 1)]
+    dp = [[inf] * (total + 1) for _ in range(n + 1)]
+    back = [[-1] * (total + 1) for _ in range(n + 1)]
     dp[0][0] = 0.0
     for k in range(1, n + 1):
-        for i in range(k, total_units + 1):
-            best, arg = inf, -1
-            for j in range(k - 1, i):
-                if dp[k - 1][j] == inf:
+        for end in range(k, total + 1):
+            for start in range(k - 1, end):
+                if dp[k - 1][start] == inf:
                     continue
-                cost = dp[k - 1][j] + piece_cost(j, i - 1)
-                if i < total_units:
-                    cost += bp[i - 1]
-                if cost < best:
-                    best, arg = cost, j
-            dp[k][i] = best
-            back[k][i] = arg
-    cuts, i = [total_units], total_units
+                # 非空白字符是行长下界；超出总行容量立即停止扩大片段。
+                if prefix[end] - prefix[start] > capacity:
+                    continue
+                result = wrap(start, end)
+                if result is None:
+                    continue
+                penalty = _break_penalty(tokens, start - 1, lang) if start else 0.0
+                cost = dp[k - 1][start] + result[1] + penalty
+                if cost < dp[k][end]:
+                    dp[k][end], back[k][end] = cost, start
+    if dp[n][total] == inf:
+        return None
+    bounds, end = [total], total
     for k in range(n, 0, -1):
-        j = back[k][i]
-        if j < 0:
-            return [text], 0.0, 0
-        cuts.append(j)
-        i = j
-    cuts.reverse()  # n+1 个边界，cuts[0]=0, cuts[-1]=total_units
-    parts = [_unit_join(units[a:b], lang) for a, b in zip(cuts, cuts[1:])]
-    penalty = sum(bp[b - 1] for b in cuts[1:-1])
-    overflow = sum(max(0, len(p) - limit) for p in parts)
-    return parts, penalty, overflow
+        end = back[k][end]
+        bounds.append(end)
+    bounds.reverse()
+    parts = [wrap(a, b)[0] for a, b in zip(bounds, bounds[1:])]
+    return parts, dp[n][total], bounds
+
+
+def _min_feasible_parts(text, limit, max_lines, lang) -> int:
+    tokens = _text_tokens(text, lang)
+    if not tokens:
+        return 0
+    total = len(tokens)
+    prefix = [0]
+    for token in tokens:
+        prefix.append(prefix[-1] + len(token["value"]))
+    dp = [0] + [total + 1] * total
+    for end in range(1, total + 1):
+        for start in range(end - 1, -1, -1):
+            if prefix[end] - prefix[start] > limit * max_lines:
+                break
+            if _wrap_token_range(text, tokens, start, end, limit, max_lines, lang):
+                dp[end] = min(dp[end], dp[start] + 1)
+    return dp[total] if dp[total] <= total else total + 1
+
+
+def _partition_detail(text, n, limit, lang) -> tuple:
+    """兼容旧接口；limit 为单条总容量，按两行硬门折行。"""
+    result = _partition_tokens(_normalize_text(text), n, limit, SUB_MAX_LINES, lang)
+    if result is None:
+        return [str(text)], float("inf"), max(0, len(str(text)) - limit)
+    parts, penalty, _ = result
+    return parts, penalty, 0
 
 
 def _partition_text(text, n, limit, lang) -> list:
-    """把文本恰好切成 n 段（按词/字边界），偏好句读边界并让长度均衡。"""
     return _partition_detail(text, n, limit, lang)[0]
 
 
 def _min_pieces(text, limit, lang) -> int:
-    """在 limit 字符内贪心装满所需的最少段数（用于决定字幕再切分条数）。"""
-    units = _text_units(text, lang)
-    if not units:
-        return 1
-    pieces, cur = 1, 0
-    for u in units:
-        need = len(u) if cur == 0 else cur + (1 if lang == "en" else 0) + len(u)
-        if need > limit and cur > 0:
-            pieces += 1
-            cur = len(u)
-        else:
-            cur = need
-    return pieces
+    return max(1, _min_feasible_parts(text, limit, SUB_MAX_LINES, lang))
 
 
-def _wrap_lines(text, limit, lang) -> str:
-    """把一条 sub-cue 的文本显式折成 ≤2 行（显式换行，避免 libass 二次折行）。
-
-    极端情形（单元太短、英中长度严重不成比例，条数被下限挡住）下文本可能远超
-    两行容量：此时宁可多折一行也不把两行顶到画面外——只要两行仍落在
-    1.6 倍行宽内（仍小于 720p 实际可容纳宽度），就压成两行，否则按需要折行。
-    """
-    text = (text or "").strip()
-    if not text:
-        return ""
-    needed = max(1, int(math.ceil(len(text) / float(limit))))
-    if needed <= 1:
+def _wrap_lines(text, limit, lang, max_lines=SUB_MAX_LINES):
+    """严格折行；不可容纳时原样返回，由硬门显式拒绝而非静默降级。"""
+    text = _normalize_text(text)
+    tokens = _text_tokens(text, lang)
+    if not tokens:
         return text
-    lines = needed
-    if needed > SUB_MAX_LINES and len(text) <= int(SUB_MAX_LINES * limit * 1.6):
-        lines = SUB_MAX_LINES
-    parts = _partition_text(text, lines, limit, lang)
-    if len(parts) != lines:
-        return text
-    return "\n".join(parts)
+    result = _wrap_token_range(text, tokens, 0, len(tokens), limit, max_lines, lang)
+    return result[0] if result else text
 
 
-def _readability_stats(cues) -> dict:
-    """统计最终 SRT 的可读性指标（行长/行数/超限条数）。"""
-    en_lines, zh_lines = [], []
-    over = []
-    for cue in cues:
-        e = [ln for ln in (cue.get("text_en") or "").split("\n") if ln]
-        z = [ln for ln in (cue.get("text_zh") or "").split("\n") if ln]
-        en_lines.append((len(e), max((len(ln) for ln in e), default=0)))
-        zh_lines.append((len(z), max((len(ln) for ln in z), default=0)))
-        if (len(e) > SUB_MAX_LINES or len(z) > SUB_MAX_LINES
-                or any(len(ln) > SUB_EN_LINE_CHARS for ln in e)
-                or any(len(ln) > SUB_ZH_LINE_CHARS for ln in z)):
+def _readability_stats(cues, rules=None) -> dict:
+    """统计最终 SRT；空行也计数，绝不过滤后伪装合格。"""
+    rules = rules or SUBTITLE_GATE_DEFAULTS
+    en_lines, zh_lines, over = [], [], []
+    min_ms = int(math.ceil(rules["min_duration_seconds"] * 1000))
+    for index, cue in enumerate(cues):
+        e, el = _line_metrics(_normalize_text(cue.get("text_en")))
+        z, zl = _line_metrics(_normalize_text(cue.get("text_zh")))
+        duration = _timestamp_ms(cue["end"]) - _timestamp_ms(cue["start"])
+        en_lines.append((len(e), max(el, default=0)))
+        zh_lines.append((len(z), max(zl, default=0)))
+        if (len(e) > rules["max_lines"] or len(z) > rules["max_lines"]
+                or any(length > rules["en_line_chars"] for length in el)
+                or any(length > rules["zh_line_chars"] for length in zl)
+                or duration < min_ms or any(not line.strip() for line in e + z)):
             over.append({
-                "unit_id": cue.get("unit_id"),
+                "unit_id": cue.get("unit_id"), "sub_cue_index": index,
                 "start": cue.get("start"), "end": cue.get("end"),
-                "en_lines": len(e), "en_max_chars": max((len(ln) for ln in e), default=0),
-                "zh_lines": len(z), "zh_max_chars": max((len(ln) for ln in z), default=0),
+                "duration_ms": duration,
+                "en_lines": len(e), "en_max_chars": max(el, default=0),
+                "zh_lines": len(z), "zh_max_chars": max(zl, default=0),
             })
     return {
-        "en_target": f"<={SUB_MAX_LINES} 行 x ~{SUB_EN_LINE_CHARS} 字符",
-        "zh_target": f"<={SUB_MAX_LINES} 行 x ~{SUB_ZH_LINE_CHARS} 字符",
+        "en_target": f"<={rules['max_lines']} 行 x {rules['en_line_chars']} code points",
+        "zh_target": f"<={rules['max_lines']} 行 x {rules['zh_line_chars']} code points",
         "en_max_lines": max((v[0] for v in en_lines), default=0),
         "en_max_line_chars": max((v[1] for v in en_lines), default=0),
         "zh_max_lines": max((v[0] for v in zh_lines), default=0),
         "zh_max_line_chars": max((v[1] for v in zh_lines), default=0),
+        "min_duration_ms": min_ms,
         "over_limit_cues": over,
     }
 
 
-def _wrap_entry(entry) -> dict:
-    """不切分时也做显式折行（长单元被最短时间/碎片化约束挡住时才走到这里）。"""
+def _wrap_entry(entry, rules=None) -> dict:
+    rules = rules or SUBTITLE_GATE_DEFAULTS
     out = dict(entry)
-    out["text_en"] = _wrap_lines(entry.get("text_en"), SUB_EN_LINE_CHARS, "en")
-    out["text_zh"] = _wrap_lines(entry.get("text_zh"), SUB_ZH_LINE_CHARS, "zh")
+    out["text_en"] = _normalize_text(entry.get("text_en"))
+    out["text_zh"] = _normalize_text(entry.get("text_zh"))
+    out["text_en"] = _wrap_lines(out["text_en"], rules["en_line_chars"], "en",
+                                 rules["max_lines"])
+    out["text_zh"] = _wrap_lines(out["text_zh"], rules["zh_line_chars"], "zh",
+                                 rules["max_lines"])
     return out
 
 
 def _choose_cue_parts(en, zh, n_start, n_cap, n_need) -> tuple:
-    """为英中选一个共同条数 n，返回 (n, en_parts, zh_parts)。
-
-    评分 = 英中切点代价和 + 每条固定代价（少切优先）+ 超限激增惩罚。
-    切点落在句读边界（。！？，、；：,.!?）几乎不花代价，句中断开很贵，
-    因此“按句对齐”的条数会胜出；每条固定代价防止无意义的碎化。
-    只在可读最少条数附近搜索（+2），避免长单元上做无谓的碎化尝试。
-    """
-    en_limit = SUB_EN_LINE_CHARS * SUB_MAX_LINES
-    zh_limit = SUB_ZH_LINE_CHARS * SUB_MAX_LINES
-    en_units = len(_text_units(en, "en"))
-    zh_units = len(_text_units(zh, "zh"))
-    n_hi = min(n_cap, max(n_start, n_need + 2))
+    """兼容旧接口；生产规划使用 _plan_unit_cues 的严格可行性检查。"""
     best = None
-    for n in range(max(2, n_start), n_hi + 1):
-        if n > en_units or n > zh_units:
-            break
-        ep, pe, oe = _partition_detail(en, n, en_limit, "en")
-        zp, pz, oz = _partition_detail(zh, n, zh_limit, "zh")
-        if len(ep) != n or len(zp) != n:
-            break
-        score = pe + pz + 6.0 * (n - 1) + 50.0 * (oe + oz)
+    for n in range(max(1, n_start), max(1, n_cap) + 1):
+        ep = _partition_tokens(_normalize_text(en), n, SUB_EN_LINE_CHARS,
+                               SUB_MAX_LINES, "en")
+        zp = _partition_tokens(_normalize_text(zh), n, SUB_ZH_LINE_CHARS,
+                               SUB_MAX_LINES, "zh")
+        if ep is None or zp is None:
+            continue
+        score = ep[1] + zp[1] + 6.0 * (n - 1)
         if best is None or score < best[0]:
-            best = (score, n, ep, zp)
-    if best is None:
-        return 1, [en], [zh]
-    return best[1], best[2], best[3]
+            best = (score, n, ep[0], zp[0])
+    return best[1:] if best else (1, [_normalize_text(en)], [_normalize_text(zh)])
 
 
-def split_cue_entry(entry, fps) -> list:
-    """把一条单元级字幕在显示层再切成若干条英中成对的 sub-cue。
+def _timestamp_ms(value) -> int:
+    """与 fmt_ts 完全一致，硬门只比较最终 SRT 的整数毫秒。"""
+    return int(round(float(value) * 1000))
 
-    硬约束：
-      - 只在 [entry.start, entry.end] 内切分，首条起点、末条终点与单元完全一致；
-      - sub-cue 首尾相接、不重叠，单元总 span 不变（时间轴与音频一点不动）；
-      - 英中条数一致、逐条配对，切点优先落在句读边界，其次按长度均衡；
-      - 时长按英中长度比例的均值在单元 span 内分配（音频是中文，权重对称）。
-    返回至少 1 条；短单元、单句单元、缺文本单元原样返回（只做折行）。
-    """
-    start, end = float(entry["start"]), float(entry["end"])
-    span = end - start
-    en = (entry.get("text_en") or "").strip()
-    zh = (entry.get("text_zh") or "").strip()
-    if not en or not zh or span <= 2 * SUB_MIN_CUE_SECONDS:
-        return [_wrap_entry(entry)]
 
-    # 条数上限：每条 sub-cue 不得短于 SUB_MIN_CUE_SECONDS，也不得碎到没有内容
-    n_cap = max(1, min(
-        int(span / SUB_MIN_CUE_SECONDS),
-        len(en) // SUB_MIN_EN_CHARS,
-        len(zh) // SUB_MIN_ZH_CHARS,
-    ))
-    if n_cap < 2:
-        return [_wrap_entry(entry)]
-    n_en = _min_pieces(en, SUB_EN_LINE_CHARS * SUB_MAX_LINES, "en")
-    n_zh = _min_pieces(zh, SUB_ZH_LINE_CHARS * SUB_MAX_LINES, "zh")
-    n_need = max(n_en, n_zh)
-    if n_need < 2:
-        # 英中都能在两行内显示：单条单元本身就是可读的，不切（单句单元不切）
-        return [_wrap_entry(entry)]
-    n_start = min(n_need, n_cap)
-    if n_start < 2:
-        return [_wrap_entry(entry)]
-    n, en_parts, zh_parts = _choose_cue_parts(en, zh, n_start, n_cap, n_need)
-    if n < 2:
-        return [_wrap_entry(entry)]
+def _allocate_cue_durations(start_ms, end_ms, weights, min_ms) -> list:
+    span = end_ms - start_ms
+    count = len(weights)
+    if count < 1 or span < count * min_ms:
+        raise ValueError("frozen span has insufficient integer millisecond capacity")
+    remaining = span - count * min_ms
+    total_weight = float(sum(weights)) or float(count)
+    raw = [remaining * weight / total_weight for weight in weights]
+    extra = [int(math.floor(value)) for value in raw]
+    left = remaining - sum(extra)
+    order = sorted(range(count), key=lambda i: (-(raw[i] - extra[i]), i))
+    for i in order[:left]:
+        extra[i] += 1
+    durations = [min_ms + value for value in extra]
+    bounds, cursor = [start_ms], start_ms
+    for duration in durations:
+        cursor += duration
+        bounds.append(cursor)
+    bounds[-1] = end_ms
+    return durations, bounds
 
-    weights = []
-    for pe, pz in zip(en_parts, zh_parts):
-        weights.append(0.5 * (len(pe) / float(len(en)))
-                       + 0.5 * (len(pz) / float(len(zh))))
-    total_weight = sum(weights) or 1.0
 
-    frame = 1.0 / float(fps)
-    bounds, acc = [round(start, 3)], 0.0
-    for i in range(n - 1):
-        acc += weights[i] / total_weight
-        t = round(start + span * acc, 3)
-        lo = bounds[-1] + frame
-        hi = end - frame * (n - 1 - i)
-        if hi >= lo:
-            t = min(max(t, lo), hi)
-        else:
-            t = lo
-        bounds.append(round(t, 3))
-    bounds.append(round(end, 3))
-    # 防御：极端舍入下保证严格递增且不越过单元终点
-    for i in range(1, n):
-        if bounds[i] <= bounds[i - 1]:
-            bounds[i] = round(bounds[i - 1] + frame, 3)
-    bounds[-1] = round(end, 3)
-    if any(b >= bounds[i + 1] for i, b in enumerate(bounds[:-1])):
-        return [_wrap_entry(entry)]
+def _cue_audit_row(cue, index) -> dict:
+    en, en_lengths = _line_metrics(_normalize_text(cue.get("text_en")))
+    zh, zh_lengths = _line_metrics(_normalize_text(cue.get("text_zh")))
+    start_ms, end_ms = _timestamp_ms(cue["start"]), _timestamp_ms(cue["end"])
+    return {
+        "unit_id": cue.get("unit_id"), "sub_cue_index": index,
+        "start": start_ms / 1000.0, "end": end_ms / 1000.0,
+        "start_ms": start_ms, "end_ms": end_ms,
+        "duration_ms": end_ms - start_ms,
+        "en_lines": len(en), "zh_lines": len(zh),
+        "en_line_lengths": en_lengths, "zh_line_lengths": zh_lengths,
+    }
 
-    cues = []
-    for i in range(n):
-        cues.append({
-            "start": bounds[i],
-            "end": bounds[i + 1],
-            "unit_id": entry.get("unit_id"),
-            "text_en": _wrap_lines(en_parts[i], SUB_EN_LINE_CHARS, "en"),
-            "text_zh": _wrap_lines(zh_parts[i], SUB_ZH_LINE_CHARS, "zh"),
+
+def _cue_violations(cue, index, rules) -> list:
+    row = _cue_audit_row(cue, index)
+    violations = []
+    min_ms = int(math.ceil(rules["min_duration_seconds"] * 1000))
+    if row["duration_ms"] < min_ms:
+        violations.append({
+            "unit_id": row["unit_id"], "sub_cue_index": index, "language": "cue",
+            "actual": row["duration_ms"], "limit": min_ms, "reason": "duration_too_short",
+            "start": row["start"], "end": row["end"],
         })
+    for lang, line_key, length_key, limit_key in (
+            ("en", "en_lines", "en_line_lengths", "en_line_chars"),
+            ("zh", "zh_lines", "zh_line_lengths", "zh_line_chars")):
+        lines = _line_metrics(_normalize_text(cue.get("text_" + lang)))[0]
+        if not lines or any(not line.strip() for line in lines):
+            violations.append({
+                "unit_id": row["unit_id"], "sub_cue_index": index, "language": lang,
+                "actual": lines, "limit": "non-empty lines", "reason": "blank_or_missing_text",
+            })
+        if row[line_key] > rules["max_lines"]:
+            violations.append({
+                "unit_id": row["unit_id"], "sub_cue_index": index, "language": lang,
+                "actual": row[line_key], "limit": rules["max_lines"], "reason": "too_many_lines",
+            })
+        for line_index, length in enumerate(row[length_key]):
+            if length > rules[limit_key]:
+                violations.append({
+                    "unit_id": row["unit_id"], "sub_cue_index": index, "language": lang,
+                    "actual": length, "limit": rules[limit_key], "reason": "line_too_long",
+                    "line_index": line_index,
+                })
+    return violations
+
+
+def _nonwhite(text) -> str:
+    return "".join(char for char in _normalize_text(text) if not char.isspace())
+
+
+def _word_sequence(text, lang) -> list:
+    if lang == "en":
+        return _EN_WORD_RE.findall(_normalize_text(text))
+    return _ZH_ASCII_RE.findall(_normalize_text(text))
+
+
+def _unit_text_invariants(original, cues) -> dict:
+    result = {}
+    for lang in ("en", "zh"):
+        source = _normalize_text(original.get("text_" + lang))
+        candidate = "".join(cue.get("text_" + lang, "") for cue in cues)
+        source_words = _word_sequence(source, lang)
+        candidate_words = []
+        for cue in cues:
+            candidate_words.extend(_word_sequence(cue.get("text_" + lang, ""), lang))
+        result[lang] = {
+            "non_whitespace_preserved": _nonwhite(source) == _nonwhite(candidate),
+            "word_sequence_preserved": source_words == candidate_words,
+        }
+    return result
+
+
+def _validate_planned_unit(entry, cues, rules) -> tuple:
+    violations = []
+    for index, cue in enumerate(cues):
+        violations.extend(_cue_violations(cue, index, rules))
+    start_ms, end_ms = _timestamp_ms(entry["start"]), _timestamp_ms(entry["end"])
+    if not cues:
+        violations.append({"unit_id": entry.get("unit_id"), "language": "cue",
+                           "actual": 0, "limit": 1, "reason": "no_candidate_cues"})
+        return violations, False, False
+    first, last = _timestamp_ms(cues[0]["start"]), _timestamp_ms(cues[-1]["end"])
+    span_ok = first == start_ms and last == end_ms
+    if first != start_ms or last != end_ms:
+        violations.append({
+            "unit_id": entry.get("unit_id"), "language": "timing",
+            "actual": [first, last], "limit": [start_ms, end_ms],
+            "reason": "unit_span_endpoints_changed",
+        })
+    contiguous = all(_timestamp_ms(a["end"]) == _timestamp_ms(b["start"])
+                     for a, b in zip(cues, cues[1:]))
+    inside = all(start_ms <= _timestamp_ms(cue["start"]) < _timestamp_ms(cue["end"]) <= end_ms
+                 for cue in cues)
+    if not contiguous or not inside:
+        violations.append({
+            "unit_id": entry.get("unit_id"), "language": "timing",
+            "actual": "non_contiguous_or_outside_span", "limit": "contiguous_inside_span",
+            "reason": "invalid_sub_cue_timing",
+        })
+        span_ok = False
+    text_checks = _unit_text_invariants(entry, cues)
+    if not all(item["non_whitespace_preserved"] and item["word_sequence_preserved"]
+               for item in text_checks.values()):
+        violations.append({
+            "unit_id": entry.get("unit_id"), "language": "text",
+            "actual": text_checks, "limit": "exact_non_whitespace_and_word_sequence",
+            "reason": "text_or_word_sequence_changed",
+        })
+    return violations, span_ok, all(
+        item["non_whitespace_preserved"] and item["word_sequence_preserved"]
+        for item in text_checks.values())
+
+
+def _failure_candidate(entry, en_parts, zh_parts, rules) -> list:
+    """保留尽力构造的失败候选；绝不丢文本来让候选过门。"""
+    count = max(1, len(en_parts), len(zh_parts))
+    en_parts = list(en_parts) or [_normalize_text(entry.get("text_en"))]
+    zh_parts = list(zh_parts) or [_normalize_text(entry.get("text_zh"))]
+    while len(en_parts) < count:
+        en_parts.append("")
+    while len(zh_parts) < count:
+        zh_parts.append("")
+    weights = [max(1, len(_nonwhite(en_parts[i])) + len(_nonwhite(zh_parts[i])))
+               for i in range(count)]
+    start_ms, end_ms = _timestamp_ms(entry["start"]), _timestamp_ms(entry["end"])
+    raw = [end_ms - start_ms if count == 1 else
+           int(round((end_ms - start_ms) * weight / sum(weights))) for weight in weights]
+    raw[-1] += end_ms - start_ms - sum(raw)
+    bounds, cursor = [start_ms], start_ms
+    for duration in raw:
+        cursor += duration
+        bounds.append(cursor)
+    return [{
+        "start": bounds[i] / 1000.0, "end": bounds[i + 1] / 1000.0,
+        "unit_id": entry.get("unit_id"),
+        "text_en": _wrap_lines(en_parts[i], rules["en_line_chars"], "en", rules["max_lines"]),
+        "text_zh": _wrap_lines(zh_parts[i], rules["zh_line_chars"], "zh", rules["max_lines"]),
+    } for i in range(count)]
+
+
+def _frozen_unit_row(entry) -> dict:
+    return {
+        "unit_id": entry.get("unit_id"),
+        "start": _timestamp_ms(entry["start"]) / 1000.0,
+        "end": _timestamp_ms(entry["end"]) / 1000.0,
+        "start_ms": _timestamp_ms(entry["start"]), "end_ms": _timestamp_ms(entry["end"]),
+        "span_ms": _timestamp_ms(entry["end"]) - _timestamp_ms(entry["start"]),
+        "text_en": str(entry.get("text_en") or ""),
+        "text_zh": str(entry.get("text_zh") or ""),
+    }
+
+
+def _sentence_boundary(tokens, end, lang) -> bool:
+    if end >= len(tokens):
+        return True
+    value = tokens[end - 1]["value"]
+    if lang == "en":
+        return value.lower() not in _EN_ABBREV and value[-1:] in "!?…."
+    return value in _ZH_SENT_END
+
+
+def _paired_partition(en, zh, n, rules) -> tuple:
+    """英中联合 DP：同一刀对应同一相对语义位置，避免各自最优造成错句配对。"""
+    en_tokens, zh_tokens = _text_tokens(en, "en"), _text_tokens(zh, "zh")
+    if n < 1 or n > min(len(en_tokens), len(zh_tokens)):
+        return None
+    # 超长单元用联合 beam 控制状态数；仍共同选择英中切点，不退回各自最优。
+    beam_search = len(en_tokens) * len(zh_tokens) > 20000 or n > 32
+    beam_width = 128 if n <= 64 else 64
+
+    def candidates(text, tokens, lang):
+        limit = rules["en_line_chars" if lang == "en" else "zh_line_chars"]
+        prefix = [0]
+        for token in tokens:
+            prefix.append(prefix[-1] + len(token["value"]))
+        rows = [[] for _ in tokens]
+        for start in range(len(tokens)):
+            for end in range(start + 1, len(tokens) + 1):
+                if prefix[end] - prefix[start] > limit * rules["max_lines"]:
+                    break
+                wrapped = _wrap_token_range(
+                    text, tokens, start, end, limit, rules["max_lines"], lang)
+                if wrapped:
+                    rows[start].append((end, wrapped[0], wrapped[1],
+                                        prefix[end] - prefix[start]))
+        return rows, prefix
+
+    en_rows, en_prefix = candidates(en, en_tokens, "en")
+    zh_rows, zh_prefix = candidates(zh, zh_tokens, "zh")
+    en_sentences, zh_sentences = [0], [0]
+    for end in range(1, len(en_tokens) + 1):
+        en_sentences.append(en_sentences[-1] + int(
+            _sentence_boundary(en_tokens, end, "en")))
+    for end in range(1, len(zh_tokens) + 1):
+        zh_sentences.append(zh_sentences[-1] + int(
+            _sentence_boundary(zh_tokens, end, "zh")))
+    en_total, zh_total = en_prefix[-1], zh_prefix[-1]
+    if not en_total or not zh_total:
+        return None
+    layers = [{(0, 0): 0.0}]
+    backs = []
+    for k in range(1, n + 1):
+        current, back = {}, {}
+        remaining_parts = n - k
+        for (a, b), base in layers[-1].items():
+            for en_end, en_text, en_wrap, en_len in en_rows[a]:
+                if len(en_tokens) - en_end < remaining_parts:
+                    continue
+                if en_total - en_prefix[en_end] > (
+                        rules["en_line_chars"] * rules["max_lines"] * remaining_parts):
+                    continue
+                for zh_end, zh_text, zh_wrap, zh_len in zh_rows[b]:
+                    if len(zh_tokens) - zh_end < remaining_parts:
+                        continue
+                    if zh_total - zh_prefix[zh_end] > (
+                            rules["zh_line_chars"] * rules["max_lines"] * remaining_parts):
+                        continue
+                    en_pos, zh_pos = en_prefix[en_end] / en_total, zh_prefix[zh_end] / zh_total
+                    cost = base + 0.05 * (en_wrap + zh_wrap) + 30.0 * (en_pos - zh_pos) ** 2
+                    if en_end < len(en_tokens):
+                        cost += _break_penalty(en_tokens, en_end - 1, "en")
+                    if zh_end < len(zh_tokens):
+                        cost += _break_penalty(zh_tokens, zh_end - 1, "zh")
+                    if _sentence_boundary(en_tokens, en_end, "en") != _sentence_boundary(
+                            zh_tokens, zh_end, "zh"):
+                        cost += 200.0
+                    en_completed = en_sentences[en_end] - en_sentences[a]
+                    zh_completed = zh_sentences[zh_end] - zh_sentences[b]
+                    cost += 80.0 * abs(en_completed - zh_completed)
+                    if k < n:
+                        en_target, zh_target = en_total / n, zh_total / n
+                        cost += 2.0 * ((en_len - en_target) / max(en_target, 1.0)) ** 2
+                        cost += 2.0 * ((zh_len - zh_target) / max(zh_target, 1.0)) ** 2
+                    key = (en_end, zh_end)
+                    if cost < current.get(key, float("inf")):
+                        current[key] = cost
+                        back[key] = ((a, b), en_text, zh_text)
+        if not current:
+            return None
+        if beam_search and len(current) > beam_width:
+            keep = set(sorted(current, key=current.get)[:beam_width])
+            current = {key: current[key] for key in keep}
+            back = {key: back[key] for key in keep}
+        layers.append(current)
+        backs.append(back)
+    key = (len(en_tokens), len(zh_tokens))
+    if key not in layers[-1]:
+        return None
+    en_parts, zh_parts = [], []
+    for k in range(n, 0, -1):
+        previous, en_text, zh_text = backs[k - 1][key]
+        en_parts.append(en_text)
+        zh_parts.append(zh_text)
+        key = previous
+    en_parts.reverse()
+    zh_parts.reverse()
+    return en_parts, zh_parts, layers[-1][(len(en_tokens), len(zh_tokens))]
+
+
+def _plan_unit_cues(entry, rules) -> list:
+    """在冻结 unit span 内求共同可行条数，并做整数毫秒精确分配。"""
+    en, zh = _normalize_text(entry.get("text_en")), _normalize_text(entry.get("text_zh"))
+    blank_langs = [lang for lang, text in (("en", en), ("zh", zh))
+                   if any(not line.strip() for line in text.split("\n"))]
+    if blank_langs:
+        candidate = _failure_candidate(entry, [en], [zh], rules)
+        violations, _, _ = _validate_planned_unit(entry, candidate, rules)
+        violations.insert(0, {
+            "unit_id": entry.get("unit_id"), "language": ",".join(blank_langs),
+            "actual": "blank_source_line", "limit": "no_blank_lines",
+            "reason": "blank_line_not_folded_or_trimmed",
+        })
+        raise _SubtitleGateFailure(
+            f"SUBTITLE_GATE_FAILED unit={entry.get('unit_id')} 原文含空行",
+            violations=violations, rules=rules,
+            frozen_units=[_frozen_unit_row(entry)], candidate_cues=candidate,
+        )
+    start_ms, end_ms = _timestamp_ms(entry["start"]), _timestamp_ms(entry["end"])
+    span_ms = end_ms - start_ms
+    min_ms = int(math.ceil(rules["min_duration_seconds"] * 1000))
+    n_cap = span_ms // min_ms
+    n_en = _min_feasible_parts(en, rules["en_line_chars"], rules["max_lines"], "en")
+    n_zh = _min_feasible_parts(zh, rules["zh_line_chars"], rules["max_lines"], "zh")
+    n_need = max(1, n_en, n_zh)
+    selected = None
+    if n_cap >= n_need and n_en and n_zh:
+        paired = _paired_partition(en, zh, n_need, rules)
+        if paired is not None:
+            selected = (paired[2], n_need, paired[0], paired[1])
+    if selected is None:
+        target = max(1, min(n_need, n_cap))
+        ep = (_partition_tokens(en, target, rules["en_line_chars"],
+                                rules["max_lines"], "en") if n_cap else None)
+        zp = (_partition_tokens(zh, target, rules["zh_line_chars"],
+                                rules["max_lines"], "zh") if n_cap else None)
+        en_parts = ep[0] if ep else [en]
+        zh_parts = zp[0] if zp else [zh]
+        candidate = _failure_candidate(entry, en_parts, zh_parts, rules)
+        violations, _, _ = _validate_planned_unit(entry, candidate, rules)
+        if n_cap < 1:
+            violations.insert(0, {
+                "unit_id": entry.get("unit_id"), "language": "timing",
+                "actual": span_ms, "limit": min_ms, "reason": "unit_span_below_min_duration",
+            })
+        elif n_need > n_cap:
+            violations.insert(0, {
+                "unit_id": entry.get("unit_id"), "language": "cue",
+                "actual": n_need, "limit": n_cap, "reason": "text_capacity_exceeds_time_capacity",
+            })
+        else:
+            violations.insert(0, {
+                "unit_id": entry.get("unit_id"), "language": "text",
+                "actual": {"en_min_parts": n_en, "zh_min_parts": n_zh},
+                "limit": "splittable_words_within_line_capacity",
+                "reason": "no_feasible_paired_partition",
+            })
+        raise _SubtitleGateFailure(
+            f"SUBTITLE_GATE_FAILED unit={entry.get('unit_id')} 无法在冻结 span 内满足硬门",
+            violations=violations, rules=rules,
+            frozen_units=[_frozen_unit_row(entry)], candidate_cues=candidate,
+            invariants={"audio_unchanged": True, "map_unchanged": True,
+                        "total_duration_unchanged": True},
+        )
+    _, n, en_parts, zh_parts = selected
+    weights = [max(1, len(_nonwhite(pe)) + len(_nonwhite(pz)))
+               for pe, pz in zip(en_parts, zh_parts)]
+    durations, bounds = _allocate_cue_durations(start_ms, end_ms, weights, min_ms)
+    cues = [{
+        "start": bounds[i] / 1000.0, "end": bounds[i + 1] / 1000.0,
+        "unit_id": entry.get("unit_id"), "text_en": en_parts[i], "text_zh": zh_parts[i],
+    } for i in range(n)]
+    violations, _, _ = _validate_planned_unit(entry, cues, rules)
+    if violations:
+        raise _SubtitleGateFailure(
+            f"SUBTITLE_GATE_FAILED unit={entry.get('unit_id')} 候选未通过硬门",
+            violations=violations, rules=rules,
+            frozen_units=[_frozen_unit_row(entry)], candidate_cues=cues,
+        )
     return cues
 
 
-def finalize_subtitles(unit_rows, final_duration, fps) -> tuple:
-    """把单元字幕重定时到最终压缩时间轴，并收敛结束时间（T-012 中断点补完）。
+def split_cue_entry(entry, fps, rules=None) -> list:
+    """显示层成对拆分；不可满足时抛 CompressError，不返回超限候选。"""
+    return _plan_unit_cues(entry, validate_subtitle_gate_config(
+        rules if rules is not None else SUBTITLE_GATE_DEFAULTS))
 
-    音频为主轴，因此：
-      - 起点 = 单元在最终时间轴的音频起点（region out_start）；
-      - 终点 = 起点 + 单元自然配音时长，且不越过该单元视频输出终点与最终时长；
-      - 限速余量停顿落在单元边界（音频静音），字幕不覆盖停顿；
-      - 收紧为“每条结束 <= 下一条开始”，末条结束 <= 最终时长；
-      - 时间戳保持配音精确时刻（natural 时间轴就是最终时间轴的音频层），
-        只做边界夹紧，不改变音频起点/终点；
-      - 单元级 span 冻结后，再在显示层把过长单元切成英中成对的 sub-cue
-        （只影响 SRT 的 cue 粒度与显式折行，不动音频、不动压缩图、不动总时长）。
 
-    返回 (cues, audit)；audit 记录单元数/字幕条数、单调性、末条结束、可读性指标
-    与问题清单。单元级时间轴由 entries 冻结后再切分，故首条起点与末条终点
-    与再切分前逐单元一致。
-    """
+def finalize_subtitles(unit_rows, final_duration, fps, rules=None) -> tuple:
+    """先冻结单元 span，再在 span 内执行 T-025 硬门；失败不返回超限字幕。"""
+    rules = validate_subtitle_gate_config(
+        rules if rules is not None else SUBTITLE_GATE_DEFAULTS)
     frame = 1.0 / fps
     final_duration = max(0.0, float(final_duration))
     rows = sorted(unit_rows, key=lambda r: (float(r["out_start"]), float(r["natural_start"])))
@@ -1727,37 +2144,75 @@ def finalize_subtitles(unit_rows, final_duration, fps) -> tuple:
         if not e["text_zh"]:
             issues.append({"unit_id": e.get("unit_id"), "issue": "missing_text_zh"})
 
-    # 显示级再切分：单元级 span 与时间轴已冻结（下方 split 只在其内部切 cue），
-    # 因此音频、compress_map、成片总时长与再切分前完全一致。
-    cues, split_units = [], []
-    span_preserved = True
-    for e in entries:
-        sub = split_cue_entry(e, fps)
-        if len(sub) > 1:
-            split_units.append({
-                "unit_id": e.get("unit_id"),
-                "start": round(float(e["start"]), 3),
-                "end": round(float(e["end"]), 3),
-                "sub_cues": len(sub),
-                "en_chars": len(e.get("text_en") or ""),
-                "zh_chars": len(e.get("text_zh") or ""),
-            })
-        if (abs(float(sub[0]["start"]) - float(e["start"])) > 1e-3
-                or abs(float(sub[-1]["end"]) - float(e["end"])) > 1e-3):
-            span_preserved = False
-        cues.extend(sub)
-    for a, b in zip(cues, cues[1:]):
-        # 单元之间本来就允许有停顿间隙（T-008 基线 0.3s 与限速余量），
-        # 只要求同一单元内部的 sub-cue 首尾相接、不重叠。
-        if (a.get("unit_id") == b.get("unit_id")
-                and abs(float(a["end"]) - float(b["start"])) > 1e-3):
-            span_preserved = False
-            break
+    frozen_units = [_frozen_unit_row(entry) for entry in entries]
+    cues, groups, split_units = [], [], []
+    try:
+        for entry in entries:
+            sub = _plan_unit_cues(entry, rules)
+            groups.append(sub)
+            if len(sub) > 1:
+                split_units.append({
+                    "unit_id": entry.get("unit_id"),
+                    "start": _timestamp_ms(entry["start"]) / 1000.0,
+                    "end": _timestamp_ms(entry["end"]) / 1000.0,
+                    "sub_cues": len(sub),
+                    "en_chars": len(_nonwhite(entry.get("text_en"))),
+                    "zh_chars": len(_nonwhite(entry.get("text_zh"))),
+                })
+            cues.extend(sub)
+    except _SubtitleGateFailure as exc:
+        exc.frozen_units = frozen_units
+        raise
+    if not cues:
+        raise _SubtitleGateFailure(
+            "SUBTITLE_GATE_FAILED 没有可写入的字幕条目",
+            violations=[{"language": "cue", "actual": 0, "limit": 1,
+                         "reason": "no_candidate_cues"}],
+            rules=rules, frozen_units=frozen_units,
+        )
 
-    monotonic = all(
-        a["start"] <= a["end"] + EPS and a["end"] <= b["start"] + EPS
-        for a, b in zip(cues, cues[1:])
-    ) and all(e["start"] <= e["end"] + EPS for e in cues)
+    violations, span_preserved, text_preserved = [], True, True
+    cue_rows = []
+    for entry, group in zip(entries, groups):
+        unit_violations, unit_span_ok, unit_text_ok = _validate_planned_unit(entry, group, rules)
+        violations.extend(unit_violations)
+        span_preserved = span_preserved and unit_span_ok
+        text_preserved = text_preserved and unit_text_ok
+        for index, cue in enumerate(group):
+            cue_rows.append(_cue_audit_row(cue, index))
+    order_preserved = all(
+        _timestamp_ms(a["end"]) <= _timestamp_ms(b["start"])
+        for a, b in zip(cues, cues[1:]))
+    if violations or not order_preserved:
+        if not order_preserved:
+            violations.append({"language": "timing", "actual": "overlap_or_reorder",
+                               "limit": "ordered_non_overlapping_cues",
+                               "reason": "invalid_cue_order"})
+        raise _SubtitleGateFailure(
+            "SUBTITLE_GATE_FAILED 最终候选未通过完整硬门校验",
+            violations=violations, rules=rules, frozen_units=frozen_units,
+            candidate_cues=cues,
+        )
+
+    monotonic = order_preserved and all(
+        _timestamp_ms(cue["start"]) < _timestamp_ms(cue["end"]) for cue in cues)
+    hard_gate = {
+        "status": "passed",
+        "counting": {
+            "unit": "unicode_code_points", "method": "python_len",
+            "spaces_punctuation_digits_counted": True, "newline_not_counted": True,
+            "combining_characters_counted_separately": True,
+            "newline_normalization": "CRLF/CR -> LF",
+            "duration": "integer_milliseconds",
+        },
+        "rules": dict(rules), "violations": [], "over_limit_cues": [],
+        "paired": True, "order_preserved": bool(order_preserved),
+        "text_preserved": bool(text_preserved),
+        "unit_spans_preserved": bool(span_preserved),
+        "audio_unchanged": True, "map_unchanged": True,
+        "total_duration_unchanged": True,
+        "cue_count": len(cues), "cues": cue_rows,
+    }
     audit = {
         "count": len(cues),
         "unit_count": len(entries),
@@ -1765,15 +2220,14 @@ def finalize_subtitles(unit_rows, final_duration, fps) -> tuple:
         "split_units": split_units,
         "unit_spans_preserved": bool(span_preserved),
         "monotonic": bool(monotonic),
-        "last_end": round(cues[-1]["end"], 6) if cues else 0.0,
+        "last_end": _timestamp_ms(cues[-1]["end"]) / 1000.0,
         "final_duration": round(final_duration, 6),
-        "last_end_within_final": bool(
-            not cues or cues[-1]["end"] <= final_duration + EPS),
-        "all_ends_le_next_start": all(
-            a["end"] <= b["start"] + EPS for a, b in zip(cues, cues[1:])),
-        "frame_seconds": round(frame, 6),
-        "readability": _readability_stats(cues),
+        "last_end_within_final": _timestamp_ms(cues[-1]["end"]) <= _timestamp_ms(final_duration),
+        "all_ends_le_next_start": bool(order_preserved),
+        "frame_seconds": round(1.0 / fps, 6),
+        "readability": _readability_stats(cues, rules),
         "issues": issues,
+        "hard_gate": hard_gate,
     }
     return cues, audit
 
@@ -1791,6 +2245,60 @@ def _write_json(path, payload) -> None:
     os.replace(tmp, path)
 
 
+def _sha256_file(path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _subtitle_gate_inputs(video, manifest, vad_intervals, audio) -> dict:
+    paths = {"video": video, "manifest": manifest,
+             "vad_intervals": vad_intervals, "audio": audio}
+    return {key: {"path": os.path.abspath(path), "sha256": _sha256_file(path)}
+            for key, path in paths.items()}
+
+
+def _raise_subtitle_gate_failure(exc, out_dir, video, manifest, vad_intervals, audio,
+                                 *, rules=None, frozen_units=None, candidate_cues=None,
+                                 invariants=None) -> None:
+    """抛错前原子落完整失败审计；该文件不进入 outputs/可下载清单。"""
+    audit_path = os.path.abspath(os.path.join(out_dir, "subtitle_gate_failure.json"))
+    received_rules = exc.rules if rules is None else rules
+    if not isinstance(received_rules, dict):
+        received_rules = {"received": repr(received_rules),
+                          "required": dict(SUBTITLE_GATE_DEFAULTS)}
+    failure_reasons = {item.get("reason") for item in exc.violations}
+    failure_langs = {item.get("language") for item in exc.violations}
+    payload = {
+        "schema_version": 1, "status": "failed", "stage": "compress",
+        "error": {"code": "subtitle_gate_failed", "message": str(exc)},
+        "inputs": _subtitle_gate_inputs(video, manifest, vad_intervals, audio),
+        "rules": copy.deepcopy(received_rules),
+        "frozen_units": frozen_units if frozen_units is not None else exc.frozen_units,
+        "candidate_cues": candidate_cues if candidate_cues is not None else exc.candidate_cues,
+        "violations": exc.violations,
+        "invariants": {
+            "paired": True,
+            "order_preserved": not bool(failure_reasons & {
+                "invalid_cue_order", "invalid_sub_cue_timing"}),
+            "text_preserved": "text" not in failure_langs and not bool(failure_reasons & {
+                "text_or_word_sequence_changed", "blank_line_not_folded_or_trimmed"}),
+            "unit_spans_preserved": "unit_span_endpoints_changed" not in failure_reasons,
+            "audio_unchanged": True, "map_unchanged": True,
+            "total_duration_unchanged": True,
+            **(invariants if invariants is not None else exc.invariants),
+        },
+    }
+    _write_json(audit_path, payload)
+    violations_json = json.dumps(exc.violations, ensure_ascii=False, separators=(",", ":"))
+    raise CompressError(
+        f"SUBTITLE_GATE_FAILED violations={violations_json} audit={audit_path}",
+        code="subtitle_gate_failed", audit_path=audit_path, violations=exc.violations,
+    )
+
+
 def _frame_tolerance(fps) -> float:
     return 1.0 / fps
 
@@ -1804,11 +2312,18 @@ def compress(video, manifest, vad_intervals, audio, out_dir, config=None,
         if not path or not os.path.exists(path):
             raise CompressError(f"--{label} 不存在：{path}")
 
-    cfg = validate_compress_config(config) if isinstance(config, dict) \
-        else load_compress_config(config)
-
     out_dir = os.path.abspath(out_dir)
     os.makedirs(out_dir, exist_ok=True)
+    try:
+        cfg = validate_compress_config(config) if isinstance(config, dict) \
+            else load_compress_config(config)
+    except _SubtitleGateFailure as exc:
+        _raise_subtitle_gate_failure(
+            exc, out_dir, video, manifest, vad_intervals, audio,
+            rules=config.get("subtitle_gate") if isinstance(config, dict)
+            else getattr(exc, "rules", None),
+        )
+
     work_dir = os.path.join(out_dir, "compress_work")
     os.makedirs(work_dir, exist_ok=True)
 
@@ -1959,10 +2474,63 @@ def compress(video, manifest, vad_intervals, audio, out_dir, config=None,
     ]
     comp_map["total_frames"] = sum(r["output_frames"] for r in rows)
 
-    # 字幕落在最终压缩时间轴：音频为主轴，字幕终点取自然配音时长并收敛到最终时长
-    srt_entries, srt_audit = finalize_subtitles(comp_map["unit_rows"], final_duration, fps)
+    # 字幕落在最终压缩时间轴：先冻结 unit span，再在写任何 SRT/WAV/视频前过硬门。
+    map_before_gate = copy.deepcopy({
+        "segments": comp_map["segments"],
+        "units": [{key: row[key] for key in (
+            "unit_id", "src_start", "src_end", "natural_start", "natural_end",
+            "out_start", "out_end")} for row in comp_map["unit_rows"]],
+        "total_output_duration": comp_map["total_output_duration"],
+    })
+    audio_hash_before_gate = hashlib.sha256(final_audio.tobytes()).hexdigest()
+    final_duration_before_gate = final_duration
+    try:
+        srt_entries, srt_audit = finalize_subtitles(
+            comp_map["unit_rows"], final_duration, fps, cfg["subtitle_gate"])
+    except _SubtitleGateFailure as exc:
+        _raise_subtitle_gate_failure(
+            exc, out_dir, video, manifest, vad_intervals, audio,
+            rules=cfg["subtitle_gate"],
+        )
     if not srt_entries:
         raise CompressError("没有可写入的字幕条目")
+    map_after_gate = {
+        "segments": comp_map["segments"],
+        "units": [{key: row[key] for key in (
+            "unit_id", "src_start", "src_end", "natural_start", "natural_end",
+            "out_start", "out_end")} for row in comp_map["unit_rows"]],
+        "total_output_duration": comp_map["total_output_duration"],
+    }
+    hard_gate = srt_audit["hard_gate"]
+    hard_gate["audio_unchanged"] = (
+        hashlib.sha256(final_audio.tobytes()).hexdigest() == audio_hash_before_gate)
+    hard_gate["map_unchanged"] = map_after_gate == map_before_gate
+    hard_gate["total_duration_unchanged"] = final_duration == final_duration_before_gate
+    if not all(hard_gate[key] for key in (
+            "paired", "order_preserved", "text_preserved", "unit_spans_preserved",
+            "audio_unchanged", "map_unchanged", "total_duration_unchanged")):
+        failed = [key for key in (
+            "paired", "order_preserved", "text_preserved", "unit_spans_preserved",
+            "audio_unchanged", "map_unchanged", "total_duration_unchanged")
+            if not hard_gate[key]]
+        _raise_subtitle_gate_failure(
+            _SubtitleGateFailure(
+                "SUBTITLE_GATE_FAILED 显示层硬门不变量发生变化",
+                violations=[{"language": "invariant", "actual": failed,
+                             "limit": "all_true", "reason": "invariant_changed"}],
+                rules=cfg["subtitle_gate"],
+                frozen_units=[_frozen_unit_row({
+                    "unit_id": row["unit_id"], "start": row["output_start"],
+                    "end": row["output_end"],
+                    "text_en": row["unit"].get("text_en"),
+                    "text_zh": row["unit"].get("text_zh"),
+                }) for row in comp_map["unit_rows"]],
+                candidate_cues=srt_entries,
+                invariants={key: hard_gate[key] for key in failed},
+            ),
+            out_dir, video, manifest, vad_intervals, audio,
+            rules=cfg["subtitle_gate"],
+        )
     write_srt(zh_path, srt_entries, bilingual=False)
     write_srt(bi_path, srt_entries, bilingual=True)
     write_wav_pcm16(audio_path, final_audio, sample_rate)
@@ -2035,6 +2603,7 @@ def compress(video, manifest, vad_intervals, audio, out_dir, config=None,
         "config": {
             k: cfg[k] for k in COMPRESS_KEYS
         },
+        "subtitle_gate": dict(cfg["subtitle_gate"]),
         "approved_defaults": dict(APPROVED_DEFAULTS),
         "source": {
             "duration": round(float(source_duration), 6),
@@ -2149,7 +2718,14 @@ def main(argv=None) -> int:
             out_map=args.out_map,
         )
     except CompressError as exc:
-        print(f"ERROR: {exc}", file=sys.stderr, flush=True)
+        if exc.code == "subtitle_gate_failed":
+            print("SUBTITLE_GATE_FAILED", file=sys.stderr, flush=True)
+            print(json.dumps(exc.violations, ensure_ascii=False, separators=(",", ":")),
+                  file=sys.stderr, flush=True)
+            print(f"SUBTITLE_GATE_FAILED audit={exc.audit_path}",
+                  file=sys.stderr, flush=True)
+        else:
+            print(f"ERROR: {exc}", file=sys.stderr, flush=True)
         return 1
 
     speeds = [s["speed"] for s in payload["map"]["segments"]]

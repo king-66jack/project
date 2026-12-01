@@ -1,0 +1,120 @@
+# T-041 品牌：appId/productName 统一 DubStudio，兼容与旧版 com.studyhack.desktop 并存。
+# studyhack:* IPC 通道、studyHackDesktop bridge、STUDYHACK_* 环境变量、studyhack.last_job_id 等
+# 内部标识一律不改；nsis 段（快捷方式/卸载名）本已是 DubStudio。
+appId: com.dubstudio.desktop
+productName: DubStudio
+copyright: Copyright © 2026 DubStudio contributors
+
+directories:
+  output: desktop/release
+  buildResources: desktop/assets
+
+files:
+  # 壳运行时产物走 asar；内置 Python / ffmpeg 是外挂载荷，只经 extraResources 进 resources/。
+  - from: desktop/build
+    to: build
+    filter:
+      - "**/*"
+      - "!python/**"
+      - "!ffmpeg/**"
+  - from: dist
+    to: dist
+    filter:
+      - "**/*"
+  - package.json
+
+# T-035 安装载荷（docs/tasks/T-035-bundled-runtime-packaging.md 冻结契约 2）：
+# 安装目录只读，含后端源码、前端 dist、瘦 Python 3.12 与 ffmpeg/ffprobe；
+# 逐目录写明排除项，禁止无过滤地把 server/、pipeline/ 塞包。
+extraResources:
+  - from: ../server
+    to: server
+    filter:
+      - "**/*"
+      - "!**/.venv/**"
+      - "!**/venvs/**"
+      - "!**/__pycache__/**"
+      - "!**/*.pyc"
+      - "!**/.pytest_cache/**"
+      - "!**/tests/**"
+      - "!**/.tmp/**"
+      # 禁止再用 "!**/models/**" 这类按目录名通配的排除：它会连
+      # server/tts/CosyVoice/third_party/Matcha-TTS/matcha/models 这种纯 .py 代码包一起剔除，
+      # 曾导致安装后配音阶段 pydoc.ErrorDuringImport / ModuleNotFoundError: matcha.models。
+      # 安装态的模型权重落在安装目录下的 models\（与 resources\ 并列），不经过本过滤器。
+      - "!**/.git"
+      - "!**/.git/**"
+      - "!**/.uv-cache/**"
+      - "!**/.npm-cache/**"
+      - "!**/.mypy_cache/**"
+      - "!**/.ruff_cache/**"
+      - "!**/*_work*/**"
+      - "!**/logs/**"
+      - "!**/*.log"
+  - from: ../pipeline
+    to: pipeline
+    filter:
+      - "**/*"
+      - "!**/.venv/**"
+      - "!**/venvs/**"
+      - "!**/__pycache__/**"
+      - "!**/*.pyc"
+      - "!**/.pytest_cache/**"
+      - "!**/tests/**"
+      - "!**/.tmp/**"
+      # 同上：pipeline/ 下没有任何模型权重目录，禁止再用 "!**/models/**" 通配（理由见 server 段）。
+      - "!**/.git"
+      - "!**/.git/**"
+      - "!**/.uv-cache/**"
+      - "!**/.npm-cache/**"
+      - "!**/.mypy_cache/**"
+      - "!**/.ruff_cache/**"
+      - "!**/logs/**"
+      - "!**/*.log"
+  # sidecar SPA 的静态根就落在安装目录的 resources/web/dist：
+  # server/app.py 的 _default_web_dist() 取 <project_root>/web/dist，安装后 project_root
+  # 即 resources/，所以这里必须显式复制一份。窗口加载的是 http://127.0.0.1:<port>/，
+  # 由 sidecar 从磁盘读这份 dist；asar 里的 dist（上面 files 段）只是壳内的旧副本，
+  # 不会被当成 SPA 根——不要再把这条挪回 asar-only 布局，否则安装后一进窗口就是 404。
+  - from: dist
+    to: web/dist
+    filter:
+      - "**/*"
+  - from: desktop/build/python
+    to: python
+    filter:
+      - "**/*"
+  - from: desktop/build/ffmpeg
+    to: ffmpeg
+    filter:
+      - "**/*"
+
+asar: true
+asarUnpack:
+  - "**/watchdog.js"
+npmRebuild: false
+compression: maximum
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: desktop/assets/icon.ico
+  artifactName: DubStudio-${version}-${arch}-setup.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: DubStudio
+  uninstallDisplayName: DubStudio
+  runAfterFinish: false
+  deleteAppDataOnUninstall: false
+  include: desktop/installer.nsh
+
+extraMetadata:
+  main: build/main.js

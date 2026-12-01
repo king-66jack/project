@@ -151,12 +151,30 @@ export function IconArrowLeft(p: IconProps) {
   );
 }
 
+/** 四角外扩：成片放大（全屏）。 */
+export function IconExpand(p: IconProps) {
+  return (
+    <Base {...p}>
+      <path d="M9.5 4H4v5.5M14.5 4H20v5.5M14.5 20H20v-5.5M9.5 20H4v-5.5" />
+    </Base>
+  );
+}
+
 /** 文档：SRT 文本。 */
 export function IconDoc(p: IconProps) {
   return (
     <Base {...p}>
       <path d="M6 3h8l4 4v14H6z" />
       <path d="M14 3v4h4M9 12h6M9 16h6" />
+    </Base>
+  );
+}
+
+/** 文件夹：数据目录设置入口。 */
+export function IconFolder(p: IconProps) {
+  return (
+    <Base {...p}>
+      <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h7A1.5 1.5 0 0 1 19 10v7.5A1.5 1.5 0 0 1 17.5 19h-13A1.5 1.5 0 0 1 3 17.5z" />
     </Base>
   );
 }

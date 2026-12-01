@@ -63,6 +63,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COSYVOICE_DIR = os.path.join(ROOT, "server", "tts", "CosyVoice")
 ODETTE_VOICE_DIR = os.path.join(ROOT, "server", "tts", "voice_odette")
 STAGE_CONFIG_PATH = os.path.join(ROOT, "pipeline", "config.yaml")
+
+# T-036 冻结契约 2：STUDYHACK_MODELS_DIR 非空即唯一权威；为空才回退 <repo>/models。
+MODELS_DIR_ENV = "STUDYHACK_MODELS_DIR"
+_repo_models = os.path.join(ROOT, "models")
+MODELS_DIR = os.path.expanduser(
+    (os.environ.get(MODELS_DIR_ENV) or "").strip() or _repo_models
+)
 sys.path.insert(0, COSYVOICE_DIR)
 sys.path.insert(0, os.path.join(COSYVOICE_DIR, "third_party", "Matcha-TTS"))
 
@@ -126,6 +133,7 @@ def load_dub_config(path=None) -> dict:
     """读取 stage2_dub 段的峰值参数（F-05/I-10：config 是数值唯一来源）。
 
     缺文件 / 缺段 / 缺键一律抛 ValueError，不回落代码内硬编码默认值。
+    T-026：三个 peak 键必须在模型加载前完成类型、有限值及范围校验，不强转非法值。
     """
     import yaml
 
@@ -144,6 +152,20 @@ def load_dub_config(path=None) -> dict:
                + _INTRA_IMPL_KEYS if key not in section]
     if missing:
         raise ValueError(f"config stage2_dub 缺键: {missing}（F-05）")
+    for key in ("peak_fix_threshold", "peak_target"):
+        value = section[key]
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
+                or not 0.0 < value <= 1.0 or not math.isfinite(value)):
+            raise ValueError(
+                f"stage2_dub.{key} 必须是 (0,1] 范围内的有限数值，实际为 {value!r}")
+    peak_target = section["peak_target"]
+    if peak_target > section["peak_fix_threshold"]:
+        raise ValueError("stage2_dub.peak_target 不得大于 peak_fix_threshold")
+    peak_retries = section["peak_fix_retries"]
+    if isinstance(peak_retries, bool) or not isinstance(peak_retries, int) or peak_retries < 0:
+        raise ValueError(
+            "stage2_dub.peak_fix_retries 必须是非负整数，"
+            f"实际为 {peak_retries!r}")
     ratio = float(section["unit_pause_ratio"])
     min_pause = float(section["unit_pause_min_seconds"])
     max_pause = float(section["unit_pause_max_seconds"])
@@ -177,6 +199,47 @@ def load_dub_config(path=None) -> dict:
     if float(section["intra_pause_noise_floor"]) <= 0:
         raise ValueError("stage2_dub.intra_pause_noise_floor 必须为正")
     return section
+
+
+def load_unit_min_duration(path=None) -> float:
+    """读取单元自然时长下限（T-031）：复用字幕门 `min_duration_seconds`。
+
+    唯一来源是 `stage3_compress.subtitle_gate.min_duration_seconds`（取值即字幕门
+    下限），不新增 `stage2_dub` 第二份下限键，也不在代码内留任何下限常量。缺键、
+    类型错误、非有限或 ≤0 一律抛 ValueError，不回落硬编码默认值。
+    """
+    import yaml
+
+    config_path = path or STAGE_CONFIG_PATH
+    try:
+        with open(config_path, "r", encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+    except FileNotFoundError as exc:
+        raise ValueError(f"缺少阶段配置 {config_path}（F-05）") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"阶段配置顶层必须是映射: {config_path}")
+    stage3 = data.get("stage3_compress")
+    if not isinstance(stage3, dict):
+        raise ValueError(
+            "pipeline/config.yaml 缺少 stage3_compress 段（T-031：下限只能来自字幕门）")
+    gate = stage3.get("subtitle_gate")
+    if not isinstance(gate, dict):
+        raise ValueError(
+            "pipeline/config.yaml 缺少 stage3_compress.subtitle_gate"
+            "（T-031：下限只能来自字幕门）")
+    if "min_duration_seconds" not in gate:
+        raise ValueError(
+            "config stage3_compress.subtitle_gate 缺键: min_duration_seconds（T-031）")
+    value = gate["min_duration_seconds"]
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(
+            "stage3_compress.subtitle_gate.min_duration_seconds 必须是数值，"
+            f"实际为 {value!r}")
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(
+            "stage3_compress.subtitle_gate.min_duration_seconds 必须是正的有限数值，"
+            f"实际为 {value!r}")
+    return float(value)
 
 
 def pause_policy_from_config(cfg: dict) -> dict:
@@ -813,6 +876,28 @@ def _concat_audio_parts(parts, sr, settings) -> np.ndarray:
     return np.concatenate(pieces).astype(np.float32)
 
 
+def pad_unit_to_min_duration(clip, sr, min_seconds, settings) -> tuple:
+    """T-031：单元自然时长不足下限时，只在尾部补低电平/淡化静音。
+
+    下限来自 `load_unit_min_duration`（字幕门同键），本函数不再持任何数值常量。
+    未达下限时追加 `_pause_audio` 底噪（非硬零），接缝用 `_concat_audio_parts`
+    做 5–10ms 交叉淡化；不拉伸、不压缩、不截断、不改文本。返回
+    `(clip, 追加采样数)`；已达下限（或未启用下限）时原样返回，逐字节不变。
+    """
+    if min_seconds is None:
+        return clip, 0
+    min_samples = int(math.ceil(float(min_seconds) * float(sr) - 1e-9))
+    if min_samples <= 0:
+        return clip, 0
+    arr = clip.numpy() if torch.is_tensor(clip) else np.asarray(clip, dtype=np.float32)
+    if int(arr.size) >= min_samples:
+        return clip, 0
+    added = min_samples - int(arr.size)
+    pad = _pause_audio(added, sr, settings)
+    padded = _concat_audio_parts([np.asarray(arr, dtype=np.float32), pad], sr, settings)
+    return torch.from_numpy(np.ascontiguousarray(padded)), int(padded.size) - int(arr.size)
+
+
 def apply_intra_pauses(audio, sr, targets, policy) -> tuple:
     """按源 cue 边界安全调整单元内停顿，保持采样总数与两层 clamp 公式。
 
@@ -943,6 +1028,7 @@ def run_natural_units(
     pause_policy=None,
     intra_policy=None,
     splice_policy=None,
+    min_unit_seconds=None,
     clips_dir=None,
 ) -> dict:
     """按完整语义单元自然合成主音频（不塞槽、不拉伸、不截断）。
@@ -981,6 +1067,12 @@ def run_natural_units(
             intra_added = 0.0
         intra_audits.append(intra_audit)
 
+        # T-031：自然时长不足字幕门下限时，只在尾部补低电平/淡化静音；补足量
+        # 计入 natural_duration/natural_samples 与自然起止，后续停顿/归一/拼接
+        # 都基于补足后音频。已达下限的单元原样返回（逐字节不变）。
+        clip, padded_samples = pad_unit_to_min_duration(
+            clip, sr, min_unit_seconds, _splice_settings(splice_policy))
+
         boundary = None
         if parts:
             boundary = boundaries[idx - 2]
@@ -1005,6 +1097,10 @@ def run_natural_units(
             "natural_end": round(natural_end, 3),
             "natural_duration": round(clip.numel() / sr, 3),
             "natural_samples": int(clip.numel()),
+            "min_duration_seconds": (
+                round(float(min_unit_seconds), 3)
+                if min_unit_seconds is not None else None),
+            "padded_tail_seconds": round(padded_samples / sr, 3),
             "text_zh": text,
             "text_en": unit.get("text_en", ""),
             "peak_natural": round(peak_of(clip), 4),
@@ -1028,6 +1124,7 @@ def run_natural_units(
             f"[{idx}/{total}] {unit['unit_id']} natural {clip.numel() / sr:.2f}s "
             f"(source {unit['source_start']:.2f}-{unit['source_end']:.2f}s)"
             f"{pause_note}{intra_note} "
+            f"pad=+{padded_samples / sr:.2f}s "
             f"peak={records[-1]['peak_natural']:.3f} attempts={attempts}",
             flush=True)
 
@@ -1100,7 +1197,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--model-dir",
-        default=os.path.join(ROOT, "models", "Fun-CosyVoice3-0.5B-2512"),
+        default=os.path.join(MODELS_DIR, "Fun-CosyVoice3-0.5B-2512"),
     )
     ap.add_argument(
         "--voice",
@@ -1169,6 +1266,8 @@ def main(argv=None) -> int:
     peak_retries = int(cfg["peak_fix_retries"])
     pause_policy = pause_policy_from_config(cfg)
     splice_policy = audio_splice_policy_from_config(cfg)
+    # T-031：单元自然时长下限复用字幕门键；必须在加载模型前完成校验。
+    min_unit_seconds = load_unit_min_duration(args.config)
 
     if args.units:
         units = load_units(args.units)
@@ -1251,6 +1350,7 @@ def main(argv=None) -> int:
             pause_policy=pause_policy,
             intra_policy=intra_policy,
             splice_policy=splice_policy,
+            min_unit_seconds=min_unit_seconds,
             clips_dir=args.clips_dir,
         )
     finally:
@@ -1280,6 +1380,7 @@ def main(argv=None) -> int:
         "sample_rate": sr,
         "unit_count": len(result["units"]),
         "natural_duration": round(duration, 3),
+        "unit_min_duration_seconds": min_unit_seconds,
         "source_start": result["units"][0]["source_start"],
         "source_end": max(u["source_end"] for u in result["units"]),
         "units_input": units_input,
@@ -1312,6 +1413,14 @@ def main(argv=None) -> int:
         "intra_pause_policy": intra_policy,
         "audio_splice_policy": splice_policy,
         "intra_pauses": result.get("intra", []),
+        "unit_min_duration": {
+            "source": "stage3_compress.subtitle_gate.min_duration_seconds",
+            "seconds": min_unit_seconds,
+            "padded_units": sum(
+                1 for u in result["units"] if u["padded_tail_seconds"] > 0),
+            "padded_seconds": round(
+                sum(u["padded_tail_seconds"] for u in result["units"]), 3),
+        },
         "config": {
             "peak_fix_threshold": peak_threshold,
             "peak_target": peak_target,

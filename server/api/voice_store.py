@@ -115,6 +115,13 @@ def _find_tool(name: str, fallback: Path) -> Optional[Path]:
     return fallback if fallback.is_file() else None
 
 
+def _tool_env() -> Dict[str, str]:
+    """Keep the desktop HTTP credential out of FFmpeg/ffprobe children."""
+    env = dict(os.environ)
+    env.pop("STUDYHACK_DESKTOP_TOKEN", None)
+    return env
+
+
 def ffprobe_path() -> Optional[Path]:
     return _find_tool("ffprobe", FFPROBE_FALLBACK)
 
@@ -156,7 +163,7 @@ def _ffprobe_duration(path: Path) -> float:
         result = subprocess.run(
             [str(tool), "-v", "error", "-show_entries", "format=duration",
              "-of", "default=nw=1:nk=1", str(path)],
-            capture_output=True, text=True, timeout=15, check=False,
+            capture_output=True, text=True, timeout=15, check=False, env=_tool_env(),
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise VoiceAudioError("cannot parse the uploaded audio: {0}".format(exc)) from exc
@@ -262,7 +269,7 @@ def convert_prompt_wav(source: Path, target: Path) -> bool:
         result = subprocess.run(
             [str(tool), "-y", "-hide_banner", "-loglevel", "error", "-i", str(source),
              "-vn", "-ac", "1", "-ar", "16000", "-acodec", "pcm_s16le", str(target)],
-            capture_output=True, text=True, timeout=120, check=False,
+            capture_output=True, text=True, timeout=120, check=False, env=_tool_env(),
         )
     except (OSError, subprocess.TimeoutExpired):
         return False

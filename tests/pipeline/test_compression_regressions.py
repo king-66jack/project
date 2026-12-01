@@ -112,12 +112,14 @@ def test_round_seg_end_does_not_round_exact_limit_into_overspeed():
 def test_short_wav_endpoint_is_absorbed_by_slack_static_gap(tmp_path, monkeypatch):
     # Both speech units are motion (6 source frames -> exactly 5 output frames
     # at 25fps). The 0.4s speech/static source gap has ample speed slack; its
-    # 0.20002s natural budget makes the WAV exactly 20us shorter than the map.
+    # 0.00002s natural budget makes the WAV exactly 20us shorter than the map.
+    # Unit spans satisfy the frozen 800ms subtitle gate; short-span rejection is
+    # covered explicitly by test_subtitle_density_gate.py.
     units = [
-        unit("unit_0001", 1, 0, 0.24, 0, 0.2),
-        unit("unit_0002", 2, 0.64, 0.88, 0.40002, 0.60002),
+        unit("unit_0001", 1, 0, 0.24, 0, 0.8),
+        unit("unit_0002", 2, 0.64, 0.88, 1.00002, 1.80002),
     ]
-    natural_duration = 0.6
+    natural_duration = 1.8
     inputs = _motion_inputs(
         tmp_path / "short_endpoint", units, natural_duration,
         [{"start": 0, "end": 0.88}], frames=22, fps=25)
@@ -138,7 +140,7 @@ def test_short_wav_endpoint_is_absorbed_by_slack_static_gap(tmp_path, monkeypatc
     gap = next(s for s in segments if s["kind"] == c.SPEECH_STATIC)
     second_unit = next(s for s in segments if s["unit_id"] == "unit_0002")
     assert gap["speed"] < c.APPROVED_DEFAULTS["static_max_speed"]
-    assert second_unit["out_start"] == pytest.approx(0.4, abs=1e-6)
+    assert second_unit["out_start"] == pytest.approx(1.00002, abs=1e-6)
     assert second_unit["speed"] <= 1.2 + 1e-9
     assert _assert_continuous_segments(segments) == pytest.approx(
         payload["map"]["total_output_duration"])
@@ -181,11 +183,12 @@ def test_all_segments_at_limit_keep_microsecond_residual_and_warn(tmp_path):
 
 
 def test_missing_motion_frame_appends_equal_silent_limit_pause(tmp_path, monkeypatch):
-    # 0.45s audio < 10/1.2s video minimum. Frame rounding needs 9 frames while
-    # the map initially targets 8, so one whole frame must be appended as silence.
-    units = [unit("unit_0001", 1, 0, 1, 0, 0.45)]
+    # 0.8s audio (the legal subtitle floor) < 10/1.2s video minimum. Frame
+    # rounding needs 9 frames while the map initially targets 8, so one whole
+    # frame must be appended as silence.
+    units = [unit("unit_0001", 1, 0, 1, 0, 0.8)]
     inputs = _motion_inputs(
-        tmp_path / "frame_pause", units, 0.45, [{"start": 0, "end": 1}])
+        tmp_path / "frame_pause", units, 0.8, [{"start": 0, "end": 1}])
     natural_samples = inputs[4]
     commands = []
     real_run = subprocess.run
@@ -209,12 +212,12 @@ def test_missing_motion_frame_appends_equal_silent_limit_pause(tmp_path, monkeyp
     assert payload["checks"]["durations_ok"]
     assert payload["audio"]["final_samples"] == round(
         payload["durations"]["final_wav"] * 24000)
-    assert payload["durations"]["final_wav"] == pytest.approx(0.45 + 0.383333 + 0.1)
+    assert payload["durations"]["final_wav"] == pytest.approx(0.8 + 0.033333 + 0.1)
 
     with wave.open(str(inputs[3]), "rb") as src, wave.open(str(out / "final.wav"), "rb") as dst:
         natural_pcm = src.readframes(src.getnframes())
         final_pcm = dst.readframes(dst.getnframes())
-    assert natural_samples == 0.45 * 24000
+    assert natural_samples == 0.8 * 24000
     # Original samples are untouched (no atempo/stretch); only zero-valued
     # pause samples are appended after the natural audio.
     assert final_pcm[:len(natural_pcm)] == natural_pcm

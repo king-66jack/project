@@ -3,6 +3,7 @@
 入口: server\\setup_and_start.bat
   默认   检查双 venv / 模型 / Ollama / FFmpeg，缺失环境自动重建，然后启动前后端。
   --check-only  只做检查，不启动任何服务。
+  --no-browser  服务就绪后不自动打开浏览器。
   --rebuild     强制删除并重建 ASR/TTS 的 .venv（只删 .venv，绝不触碰模型、
                 CosyVoice 源码、音色资产与 resource/jobs 产物）。
 
@@ -20,13 +21,16 @@
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import shutil
-import socket
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
+import webbrowser
 from pathlib import Path
 
 SERVER_DIR = Path(__file__).resolve().parent
@@ -39,6 +43,7 @@ LOG_DIR = SERVER_DIR / "logs"
 
 BACKEND_HOST = "127.0.0.1"
 BACKEND_PORT = 8000
+FRONTEND_URL = "http://127.0.0.1:5173/"
 
 # 模型目录与 pipeline 入口保持一致（pipeline/asr/inference.py:21-22,
 # pipeline/subtitle_to_audio.py:165）。只检查存在性，不下载。
@@ -289,15 +294,40 @@ def start_frontend() -> subprocess.Popen | None:
     return _popen(args, WEB_DIR, "frontend.log")
 
 
-def wait_port(host: str, port: int, timeout: float = 30.0) -> bool:
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        try:
-            with socket.create_connection((host, port), timeout=1):
-                return True
-        except OSError:
-            time.sleep(0.5)
-    return False
+def wait_http_ready(
+    procs: list[subprocess.Popen],
+    urls: list[str],
+    timeout: float = 30.0,
+) -> tuple[bool, subprocess.Popen | None]:
+    """轮询 HTTP 200，并在等待期间检查前后端子进程是否仍存活。"""
+    deadline = time.monotonic() + timeout
+    pending = list(urls)
+    while time.monotonic() < deadline:
+        for proc in procs:
+            if proc.poll() is not None:
+                return False, proc
+        for url in pending[:]:
+            try:
+                with urllib.request.urlopen(url, timeout=1) as response:
+                    if response.status == 200:
+                        pending.remove(url)
+            except (OSError, urllib.error.URLError, http.client.HTTPException):
+                pass
+        for proc in procs:
+            if proc.poll() is not None:
+                return False, proc
+        if not pending:
+            return True, None
+        time.sleep(0.5)
+    return False, None
+
+
+def should_open_browser(no_browser: bool) -> bool:
+    return not (
+        no_browser
+        or "CI" in os.environ
+        or "PYTEST_CURRENT_TEST" in os.environ
+    )
 
 
 def kill_tree(proc: subprocess.Popen) -> None:
@@ -319,6 +349,7 @@ def kill_tree(proc: subprocess.Popen) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="一键安装与启动（T-006）")
     parser.add_argument("--check-only", action="store_true", help="只检查，不启动服务")
+    parser.add_argument("--no-browser", action="store_true", help="服务就绪后不自动打开浏览器")
     parser.add_argument("--rebuild", action="store_true",
                         help="强制重建 ASR/TTS 的 .venv（不触碰模型与产物）")
     parser.add_argument("--port", type=int, default=BACKEND_PORT, help="后端端口（默认 8000）")
@@ -355,22 +386,41 @@ def main(argv: list[str] | None = None) -> int:
         print("\n全部检查通过（--check-only，未启动服务）。", flush=True)
         return 0
 
-    print("== 4/4 启动前后端（单 worker，仅 localhost） ==", flush=True)
+    print("== 4/4 启动前后端（单 worker，仅 IPv4 回环地址） ==", flush=True)
     backend = start_backend(args.port)
     frontend = start_frontend()
     procs = [p for p in (backend, frontend) if p is not None]
+    readiness_urls = [f"http://{BACKEND_HOST}:{args.port}/api/voices"]
+    if frontend is not None:
+        readiness_urls.append(FRONTEND_URL)
     try:
-        if not wait_port(BACKEND_HOST, args.port):
-            print(f"[ERROR] 后端未在 {BACKEND_HOST}:{args.port} 就绪，"
-                  f"详见 {LOG_DIR / 'backend.log'}", flush=True)
+        ready, failed_proc = wait_http_ready(procs, readiness_urls)
+        if not ready:
+            if failed_proc is not None:
+                print(f"[ERROR] 子进程 pid={failed_proc.pid} 意外退出，停止其余服务。",
+                      flush=True)
+            else:
+                log_names = ["backend.log"]
+                if frontend is not None:
+                    log_names.append("frontend.log")
+                log_hint = "、".join(str(LOG_DIR / name) for name in log_names)
+                print(f"[ERROR] 服务未在 30 秒内就绪（需 HTTP 200: "
+                      f"{', '.join(readiness_urls)}），详见 {log_hint}", flush=True)
             return 1
         print(f"[OK] 后端: http://{BACKEND_HOST}:{args.port}（日志 server/logs/backend.log）",
               flush=True)
         if frontend is not None:
-            print(f"[OK] 前端 dev server 启动中（默认 http://127.0.0.1:5173，"
+            print(f"[OK] 前端 dev server 启动中（访问 {FRONTEND_URL}，"
                   f"日志 server/logs/frontend.log）", flush=True)
         else:
             print("[RESERVED] 前端未启动（web/ 待 T-005 建设）。", flush=True)
+        if frontend is not None and should_open_browser(args.no_browser):
+            try:
+                opened = webbrowser.open_new_tab(FRONTEND_URL)
+            except Exception:
+                opened = False
+            if not opened:
+                print(f"自动打开浏览器失败，请手动访问: {FRONTEND_URL}", flush=True)
         print("按 Ctrl+C 停止全部服务。", flush=True)
         while True:
             time.sleep(1)

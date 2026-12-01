@@ -6,7 +6,16 @@
 > **修订冻结 2026-11-28，Lead 批准：T-021 多视图信息架构与 T-022 intra 音频伪影修复。**
 > **修订冻结 2026-11-28，Lead 批准：T-021/T-022 收口，新增长字幕对话区（T-023）与独立 demo 站（T-024）。**
 > **本轮 Lead 批准：T-023/T-024 改 DONE，T-020 改为布局骨架与视觉重做，T-019 补 1440/390 视觉验收。**
-> **本轮 Lead 最终 PASS：T-013/T-015/T-014/T-016/T-017/T-018/T-019 改 DONE；T-020 已 DONE，不改。Phase 2 任务链闭合，T-025 不纳入。**
+> **本轮 Lead 最终 PASS：T-013/T-015/T-014/T-016/T-017/T-018/T-019 改 DONE；T-020 已 DONE，不改。Phase 2 任务链闭合；T-025 当时未纳入，现按后续独立批准建立 POST-P2 链。**
+> **修订冻结 2026-11-28，Lead 批准：新增 T-025 字幕密度与显示时长硬门，初版 TODO；本轮 Lead 最终确认改 DONE，实现与 verify 验收均已收口。**
+> **修订冻结 2026-11-28，Lead 批准保守方案 2：新增 T-026 TTS 峰值重试策略调整，初版 TODO；实现→verify→Lead 试听串行收口。**
+> **2026-11-29 Lead 最终 PASS：T-026 改 DONE；本次真实 smoke 音频试听通过，verify 自动验收与新 Runner 真实链路均已收口。**
+> **本轮 Lead 批准：新增 T-027/T-028/T-029，初版均 TODO；T-027 bug 优先，按 T-027 → T-028 → T-029 串行交付。**
+> **2026-11-29 Lead 最终 PASS：T-027 改 DONE，Lead 确认“翻译通过了”；T-028/T-029 保持 TODO。**
+> **2026-11-30 Lead 批准：新增 T-030/T-031/T-032，初版均 TODO；T-030 先于 T-031，T-032 并行。数字门只按多重集值+次数；T-031 复用字幕门 `min_duration_seconds` 不新增第二份 0.8；T-032 活跃判定须核实命令行标记与启动时间（防 PID 复用），真活跃不杀、保持 cancelling 并 409；ISSUES 补记 `20261130001528-f293baa8`。**
+> **2026-12-02 Lead 批准安装态收口链：T-038 ACL（仅 runtime/models 可写）、T-039 运行时与模型落 `<安装目录>`、T-040 解析与①旧数据语义、T-041 品牌与 appId、T-042 升级/卸载保留与写路径、T-043 端到端验收；另紧急新增 T-044 pip 构建确定性修复（IN_PROGRESS）。派单顺序：T-044 → T-039 → T-038 → T-040 ∥ T-041 → T-042 → T-043。T-037 的 runtime 可选目录/appId/人工验收章节被取代，②放行规则保留。**
+> **2026-12-02 收口回填（architect，仅 `docs/`）：T-044/T-039/T-038/T-040/T-041/T-042 改 DONE（各卡“验收记录”为自动证据，真实 26G 首装/GPU/成片/打包启动等仍标“人工待办”，未计 PASS）；T-043 改 IN_PROGRESS——其验收脚本 `tests/web/verify_t043_end_to_end.ps1`、`tests/server/test_t043_consistency.py` 截至本次回填在 `tests/` 中不存在，端到端门禁未执行。全量回归 GO（见“安装态收口链”末条）。**
+> **2026-12-02 复验回填（architect，仅 `docs/`）：T-043 验收脚本已落盘并实跑——`tests/server/test_t043_consistency.py` **12 passed**；`tests/web/verify_t043_end_to_end.ps1` 编排 **RESULT=PASS**（7 项 MANUAL 未执行、build 默认 SKIP）。重打包 `npm --prefix web run desktop:build` exit 0、242 秒，产物 `web/desktop/release/DubStudio-0.1.0-x64-setup.exe` 209.3 MiB（219,417,890 B，2026-12-01 02:58:53），SHA256 `434983F482E80F5CA74F155326F22C703B105A4A9569F73A75244DE83BFC008F`；载荷核验 7 项 PASS。故 T-043 改 **DONE（自动化；人工待办）**，结论“自动化 GO，人工待办”，人工项一律未执行、不计 PASS。T-038 自动证据计数由 23 项修正为 **25 项**（判据拆分，非放宽）。**
 
 ## 总览
 
@@ -36,6 +45,26 @@
 | T-020 | 前端布局骨架与视觉重做 | frontend | DONE | T-023、T-024 | P2-F 布局与视觉重做 |
 | T-022 | intra 停顿硬零拼接与误插入修复 | pipeline | DONE | 无 | P2-A，bug 优先 |
 | T-019 | Phase 2 收口验收（含多视图/长字幕/demo 视觉/音频伪影回归） | verify | DONE | T-014、T-018、T-021、T-023、T-024、T-020、T-022 | P2-V |
+| T-025 | 字幕密度与显示时长硬门 | pipeline | DONE | T-012；Phase 2 收口后独立串行 | POST-P2 已收口 |
+| T-026 | TTS 峰值重试保守策略（0.95/1 次） | pipeline | DONE | T-008、T-025；实现→verify→Lead 串行 | POST-P2 已收口 |
+| T-027 | 完整语义单元翻译与确定性回映射 | pipeline | DONE | T-010、T-008、T-026 DONE 基线；本链首卡 | POST-P2 交付链 1，已收口 |
+| T-028 | Electron 桌面壳与每用户安装 | frontend + backend | TODO | T-027；既有 T-003/T-005 基线 | POST-P2 交付链 2，串行 |
+| T-029 | 无 uv ResourceManager 与用户数据分层 | backend | TODO | T-028；实现→verify→默认迁移串行 | POST-P2 交付链 3，串行 |
+| T-030 | 语义单元数字多重集与字面锚顺序门 | pipeline | TODO | T-027 DONE 基线；本链首卡 | POST-P2 修复链 1，先于 T-031 |
+| T-031 | TTS 单元最短 0.8s（复用字幕门键） | pipeline | TODO | T-030；T-025 DONE 基线 | POST-P2 修复链 2，串行 |
+| T-032 | 启动 reconcile 与孤儿 cancelling 删除 | backend | TODO | T-003/T-004/T-015 DONE 基线 | POST-P2 修复链 3，与 T-030/T-031 并行 |
+| T-033 | 翻译数字告警语义与行宽预算切分 | pipeline | DONE | T-030；T-027 DONE 基线 | POST-P2 修复链 4，T-030 之后串行 |
+| T-034 | 首次使用向导与进入前环境自检 | frontend + backend | DONE（待人工：真实 26G 首次安装与 onboarding 写入） | T-028；T-035 载荷定案 | 桌面交付链，T-035 之前 |
+| T-035 | 内置瘦运行时打包与首次引导安装 | frontend + backend | DONE（待人工项未执行：26G 首次安装、分盘、卸载保留、8GB 串行 smoke） | T-034 收口；T-028 基线；T-029 manifest/下载器口径 | 桌面交付链，T-036 之前 |
+| T-036 | 安装态运行时解析与流水线模型目录接线 | backend + frontend | DONE（待人工：源码树 30s 冒烟） | T-035；T-034 DONE 基线 | 桌面交付链末位，T-035 之后串行 |
+| T-037 | 向导②放行规则与运行时目录可选 | frontend + backend | TODO（部分章节被 T-039/T-040/T-041/T-043 取代；②放行规则保留） | T-034/T-035/T-036 | 安装态链前置，只保留 ②/③ 门禁语义 |
+| T-044 | pip 构建确定性修复与失败文案 | backend + frontend | DONE（待人工：干净 venv 真实构建、打包产物核对） | 无 | 安装态链最前，解除首装阻塞 |
+| T-039 | 运行时与模型根改落安装目录 | frontend + backend | DONE（待人工：真实安装盘落位） | T-044 | 安装态链 2 |
+| T-038 | 安装目录 ACL（runtime/models 可写） | frontend | DONE（待人工：标准用户真实安装写探针） | T-039 | 安装态链 3 |
+| T-040 | 安装态解析与向导①语义 | frontend | DONE（待人工：CDP 6 项与真机安装态） | T-038、T-039 | 安装态链 4，与 T-041 并行 |
+| T-041 | 品牌与 appId（DubStudio） | frontend | DONE（待人工：真实打包启动与新旧并存） | T-040 | 安装态链 4，与 T-040 并行 |
+| T-042 | 升级/卸载保留 runtime、models 与写路径审计 | frontend + backend | DONE（待人工：真实安装→卸载→重装复用） | T-040、T-041 | 安装态链 5 |
+| T-043 | 安装态端到端重装与验收 | verify | DONE（自动化；人工待办 7 项未执行） | T-038～T-042、T-044 | 安装态链末位 |
 
 ## 调度契约
 
@@ -54,6 +83,25 @@
 - **verify**：T-019 已 DONE（Lead 最终 PASS），依赖 T-014、T-018、T-021、T-023、T-024、T-020、T-022 均已完成；含两层停顿 clamp、多视图导航/深链接/刷新、长字幕 5000 cue 与交互、demo 网络隔离/独立构建、1440×1000/390×844 三视图与 demo 视觉布局验收及音频硬零拼接回归。
 - **单元内停顿（方案 a）**：两层目标措辞冻结于 SPEC §6 / DESIGN §5.6；intra 后处理安全修复归 T-022，不恢复 `collapse_long_silences`，测试由 verify 在 T-019 补。
 - 同目录写冲突规则沿用：实现卡新增/修改验收测试一律由 verify 在 `tests/` 补，实现 agent 禁写 `tests/`。
+
+## POST-P2 独立任务链
+
+- **T-025（DONE）**：Phase 2 已闭合后独立执行，不重开 Phase 2 卡；pipeline 只改 `pipeline/stage3_compress.py` 与 `pipeline/config.yaml` 的 `stage3_compress.subtitle_gate`。
+- **串行依赖**：T-012（既有 Compress 基线）→ T-025 实现 → verify 在 `tests/pipeline/test_subtitle_density_gate.py` 正式验收，三步均已完成；实现 agent 禁写 `tests/`。
+- **硬门**：英文每行≤42、中文每行≤20、各≤2 行、每条≥0.8s；失败必须 `CompressError`/`SUBTITLE_GATE_FAILED`/`compress_failed`，保留 `subtitle_gate_failure.json`，不得发布超限 SRT。
+- **状态**：Lead 已最终确认 T-025 改 DONE。最终证据为 limits/unicode **49 passed**、pairing/invariants **5 passed**、failure/CLI **10 passed**、Runner **1 test OK**、压缩回归 **9 passed**、`tests/web/` **13 passed**、server Runner/API unittest **21 OK**、全量 **695 passed / 30 skipped**；30 秒真实样片 **Compress→Render PASS**。本次收口只改 `docs/`，未改业务代码、环境或 lock，未提交 git。
+- **T-026（DONE，Lead 最终 PASS）**：T-008 自然 TTS 基线与 T-025 收口后独立串行；pipeline 只改 `pipeline/config.yaml` 的 `stage2_dub.peak_fix_threshold/peak_fix_retries` 及 `pipeline/subtitle_to_audio.py` 必要读取/校验。阈值 **0.85→0.95**、每单元最大重试 **2→1**，`peak_target=0.7`、最低峰值 take、全片一次归一、完整语义单元自然 TTS、8GB GPU 串行与 VAD/TTS 显式卸载不变。
+- **T-026 串行收口（已完成）**：T-026 pipeline 实现 → verify 在 `tests/` 正式边界/无回归验收 → 新 Runner 真实新管线 smoke → Lead 试听确认；跑模型步骤未并行，Lead 试听 PASS 后标 DONE。最终证据：全量 **758 passed / 30 skipped**（skip 不计通过）；新 Runner 真实 run `tests/.real_t007/20261129T081521-26566978`，job `20261129161522-aa4bc421`；最终峰值约 **0.7**、重试 **0**，GPU allocated **3482353152→25559040**；样片未触发 >0.95，边界由自动测试覆盖；Lead 本次真实 smoke 音频试听 **PASS（音频通过）**。API unittest 因环境缺 `httpx` 记 **INCONCLUSIVE**。本次只改 `docs/`，未改业务代码、环境或 lock，未提交 git。详见 `docs/tasks/T-026-tts-peak-retry-policy.md`。
+
+## POST-P2 桌面与翻译交付链（本轮 Lead 批准）
+
+- **串行顺序**：T-027 → T-028 → T-029。每卡完成后先由 verify 在 `tests/` 正式验收，再进入下一卡；真实模型、安装包和桌面 smoke 不得并行。T-027 是翻译正确性 bug 首卡。
+- **T-027（DONE，Lead 最终 PASS）**：实现归 `pipeline/asr/`，backend 仅 `server/` 必要接线；完整单元字段、token/cue 不重不漏、数字/术语硬门、缺译/超预算/不可映射受控失败，禁止逐 cue 补救。Stage1/TTS/Compress/Render 不重开。Lead 确认“翻译通过了”。
+- **T-027 收口证据（2026-11-29）**：全量 **830 passed / 30 skipped（skip 不计通过）/ 6 subtests passed**；新真实 run `tests/.real_t007/20261129T102359-522fd82f`，job `20261129182400-13569d2e`；smoke30 第 **6–8 条完整语义、数字、YouTube 归属正确**，**六阶段、四产物齐全**。本次只改 `docs/`，未改业务代码、环境或 lock，未提交 git。
+- **T-028（TODO）**：frontend 只写 `web/desktop/` 并复用 `web/dist`；backend 只写 `server/` 同源托管/健康/令牌/sidecar 接线；pipeline 不改算法。验证随机本地端口+令牌、`/api/health`、SSE/Range/1 GiB 上传、进程树退出清理、每用户安装和可选数据目录。
+- **T-029（TODO）**：backend 在 `server/` 实现无 uv ResourceManager；pipeline 仅必要路径/配置。~~安装目录只读，用户数据分 runtime/双 venv/FFmpeg/models/jobs/voices/cache/logs~~〔2026-12-02 取代：仅安装目录 `runtime\`、`models\` 可写且两目录与代码并列；数据目录只留 jobs/voices/settings，见安装态收口链〕；内嵌 Python+venv/pip+固定 requirements/wheelhouse，NVIDIA 8GB/CUDA 选轮，manifest/镜像/`.part` 续传/按工作流模型下载，Ollama 外部。
+- **迁移门**：T-029 验证通过前保留 `setup_and_start.bat`、uv 环境和现有 venv，不删除、不改写；通过后才允许默认启动/安装迁移。旧 uv 文件/venv 的物理清理不在本卡授权范围。
+- **参考边界**：YouDub-Desktop 仅借鉴环境/进程分层，不复制代码或视觉。T-027 已 DONE；T-028/T-029 保持 TODO，各自收口证据齐全前不得标 DONE。
 
 ## 历史卡
 
@@ -136,4 +184,40 @@ DONE：独立 reviewer PASS 收口。真实 production 截图 `web/screenshots/t
 DONE：Lead 试听通过；仅在真实低能量静音且 source_gap>0 时插入，两侧低能量落点，5–10ms 交叉淡化或低电平底噪，A/B 证据位于 `workspace/t014_intra/t022_ab/`；正式自动回归留 T-019。详见 `docs/tasks/T-022-intra-pause-artifact-fix.md`。
 
 ### T-019 Phase 2 收口验收
-DONE（Lead 最终 PASS）：全量 pytest 使用现有 `server/asr/.venv/Scripts/python.exe`，**637 passed / 30 skipped**；30 个 API skip 不计通过，由现有 `server/.venv/Scripts/python.exe -m unittest` 的指定三模块 **20 tests OK** 补齐。FIFO 专项连续 **10 轮 PASS**、诊断回归 **4 passed**；pause/intra **16 passed**；`tests/web/` **13 passed**；真实 Chrome **17/17 PASS**；上传音色真实 zero-shot smoke **PASS**，时长差 **0.007s**、烧录可见。已记录失败/取消立即报错、超时快照、失败 tmp 保留，未延长超时。临时双环境口径保留，`uv` 移除 deferred 给 Lead；未改业务代码/环境/lock，不纳入 T-025。详见 `docs/tasks/T-019-phase2-verify.md`。
+DONE（Lead 最终 PASS）：全量 pytest 使用现有 `server/asr/.venv/Scripts/python.exe`，**637 passed / 30 skipped**；30 个 API skip 不计通过，由现有 `server/.venv/Scripts/python.exe -m unittest` 的指定三模块 **20 tests OK** 补齐。FIFO 专项连续 **10 轮 PASS**、诊断回归 **4 passed**；pause/intra **16 passed**；`tests/web/` **13 passed**；真实 Chrome **17/17 PASS**；上传音色真实 zero-shot smoke **PASS**，时长差 **0.007s**、烧录可见。已记录失败/取消立即报错、超时快照、失败 tmp 保留，未延长超时。临时双环境口径保留，`uv` 移除 deferred 给 Lead；未改业务代码/环境/lock。T-025 是后续独立批准任务，不改变 T-019 的 DONE 历史。详见 `docs/tasks/T-019-phase2-verify.md`。
+
+### T-025 字幕密度与显示时长硬门
+DONE（Lead 最终确认）：T-012 的显示级可读性软目标已升级为 Compress 硬门。英文每行≤42、中文每行≤20、各≤2 行、每条≥0.8s；只在冻结 unit span 内调整换行/成对 sub-cue/显示时间，音频、`compress_map`、unit span、总时长不变；超限或时间轴不可满足时明确失败并保留输入/原因审计，禁止静默保留。实现仅 `pipeline/stage3_compress.py` 与 `pipeline/config.yaml` 的 `stage3_compress.subtitle_gate`，正式测试仅 `tests/`。最终证据：limits/unicode **49 passed**、pairing/invariants **5 passed**、failure/CLI **10 passed**、Runner **1 test OK**、压缩回归 **9 passed**、`tests/web/` **13 passed**、server Runner/API unittest **21 OK**、全量 **695 passed / 30 skipped**；30 秒真实样片 **Compress→Render PASS**。本次只改 `docs/`，未改业务代码、环境或 lock，未提交 git。详见 `docs/tasks/T-025-subtitle-density-gate.md`。
+
+### T-026 TTS 峰值重试保守策略
+DONE（2026-11-29 Lead 最终 PASS）：`stage2_dub.peak_fix_threshold` 0.85→0.95、`peak_fix_retries` 2→1；peak≤0.95 不重试，peak>0.95 恰好重试 1 次，每单元总合成≤2 且保留最低峰值 take。最终目标峰值 0.7、拼接后全片一次归一、完整语义单元自然 TTS、8GB GPU 串行与 VAD/TTS 显式卸载不变。实现仅 `pipeline/config.yaml` 对应两个参数及 `pipeline/subtitle_to_audio.py` 必要读取/校验；verify 在 `tests/` 完成边界、配置与无回归验收，新 Runner 真实 smoke 与 Lead 音频试听均通过。最终证据：全量 **758 passed / 30 skipped**（skip 不计通过）；真实 run `tests/.real_t007/20261129T081521-26566978`，job `20261129161522-aa4bc421`；最终峰值约 **0.7**、重试 **0**，GPU allocated **3482353152→25559040**；样片未触发 >0.95，边界由自动测试覆盖；Lead 试听 **PASS（音频通过）**。API unittest 因环境缺 `httpx` 记 **INCONCLUSIVE**。本次只改 `docs/`，未改业务代码、环境或 lock，未提交 git。详见 `docs/tasks/T-026-tts-peak-retry-policy.md`。
+
+### T-027 完整语义单元翻译与确定性回映射
+DONE（2026-11-29 Lead 最终 PASS，确认“翻译通过了”）：翻译前构建 `unit_id/word_span/source_cue_ids/en_text` 完整单元，整单元进出 LLM，译后确定性回映射；token/cue 不重不漏，数字/术语硬门，缺译/超预算/不可映射受控失败，禁止逐 cue 补救。实现归 `pipeline/asr/`，backend 仅必要接线，Stage1/TTS/Compress/Render 不重开。最终证据：全量 **830 passed / 30 skipped（skip 不计通过）/ 6 subtests passed**；真实 run `tests/.real_t007/20261129T102359-522fd82f`，job `20261129182400-13569d2e`；smoke30 第 **6–8 条完整语义、数字、YouTube 归属正确**，**六阶段、四产物齐全**。本次只改 `docs/`，未改业务代码、环境或 lock，未提交 git。详见 `docs/tasks/T-027-translation-semantic-units.md`。
+
+### T-028 Electron 桌面壳与每用户安装
+TODO：Electron 壳放 `web/desktop/`，复用 `web/dist`；FastAPI 同源托管、随机本地端口+令牌、`/api/health`、Python sidecar 进程树退出清理；验证 SSE/Range/1 GiB 上传、每用户安装与可选数据目录。frontend 只写 `web/`，backend 只写 `server/`，pipeline 不改算法。
+
+### T-029 无 uv ResourceManager 与用户数据分层
+TODO：backend 在 `server/` 实现只读安装目录外的 base runtime、ASR/TTS venv、FFmpeg、models、jobs/voices/cache/logs；内嵌 Python+venv/pip+固定 requirements/wheelhouse，NVIDIA 8GB/CUDA 选轮，manifest revision/文件/大小/SHA256、镜像、`.part` 续传、按工作流模型下载，Ollama 外部。旧 uv 启动路径与现有 venv 保留至 verify 通过后再迁移，pipeline 仅必要路径/配置。
+
+## POST-P2 修复链（2026-11-30 Lead 批准）
+
+- **派单顺序**：T-030 → T-031 串行（翻译门先于 TTS 下限）；T-032 与两者并行（仅 `server/`）。每卡实现后由 verify 在 `tests/` 正式验收；实现 agent 禁写 `tests/`，三卡各自单文件改动。
+- **T-030（TODO）**：只改 `pipeline/asr/pipeline/semantic_units.py`；数字门改多重集 `(value,count)`、彻底放弃顺序核对，术语/字面锚保留严格源序与次数，数字锚仅确定性提示不单独造成乱序失败；整句单元、有限重试、失败语义、禁 per-cue 回退不变；不 bump `SEMANTIC_SCHEMA_VERSION`；`numeric_occurrences` 不进 `contract_fingerprint` 现状保留。详见 `docs/tasks/T-030-semantic-number-multiset.md`。
+- **T-031（TODO）**：只改 `pipeline/subtitle_to_audio.py`；单元自然音频 < `stage3_compress.subtitle_gate.min_duration_seconds`（0.8）时尾部补低电平/淡化静音至下限并计入 `natural_duration`/`natural_samples`；不新增第二份 0.8、不碰字幕门与 799/800ms 测试、禁硬零/拉伸/截断/改文本。详见 `docs/tasks/T-031-tts-min-unit-duration.md`。
+- **T-032（TODO）**：只改 `server/runner/runner.py`；启动 reconcile 对 `cancelling` 判定活跃（PID + 命令行任务/runner 标记 + 启动时间合理，防 PID 复用），真活跃保持 `cancelling` 并 409、不杀进程，不活跃落 `cancelled`；reconcile 只写 `job.json`/`events.jsonl`，不动目录与产物；状态枚举保持 6 值不加 `interrupted`；删除仅对确认无活动 runner/子进程的 `cancelling` 放行，`queued/running` 仍 409。关联 ISSUES 2026-11-30 死机记录。详见 `docs/tasks/T-032-startup-reconcile-cancelling.md`。
+
+## 安装态收口链（2026-12-02 Lead 批准）
+
+- **派单顺序（唯一）**：T-044（DONE）→ T-039（DONE）→ T-038（DONE）→ T-040 ∥ T-041（均 DONE）→ T-042（DONE）→ T-043（DONE（自动化；人工待办））。T-039 先定落点、T-038 再授权限；T-040/T-041 改动文件不重叠可并行；T-042 依赖 ACL/落点/品牌全部定稿；T-043 为链末门禁，前序未 DONE 不得开始。每卡实现后由 verify 在 `tests/` 正式验收，实现 agent 禁写 `tests/`，跑模型/26G 首装/30s smoke 不得并行且归 Lead 手跑。
+- **T-044（DONE，待人工两项）**：只改 `server/runtime_bootstrap.py`（`_pip` 注入 `--constraint`、`_tail` 头尾保留）、新增 `server/runtime_constraints.txt`（`setuptools<81`）、`web/desktop/setup/index.html:151,212` 文案；修复 `openai-whisper==20231117` 隔离构建拉 `setuptools>=81` 崩溃与 400 字符 tail 截断导致包名不可见；不改 requirements pin/镜像/重试。自动证据 `tests/server/test_t044_pip_constraint.py` **9 passed**；干净 venv 真实构建与打包产物核对仍为人工待办。详见 `docs/tasks/T-044-pip-build-determinism.md`。
+- **T-039（DONE，待人工一项）**：`runtime` 与 `models` 并列落 `<安装目录>`；安装器创建两目录；`runtime_bootstrap` 增 `--models-dir`、plan 增 `models_root`/`models_root_source`、模型步骤 `writes="models_root"`（音色目标仍在 data_directory）；默认运行时根仅作开发/CLI 缺省。自动证据 `tests/server/test_t039_bootstrap_paths.py` **7 passed**、`tests/web/verify_t039_layout.ps1` **9 项 PASS**；真实安装盘落位为人工待办。详见 `docs/tasks/T-039-install-layout-runtime-models.md`。
+- **T-038（DONE，待人工一项）**：只改 `web/desktop/installer.nsh`；`$INSTDIR` 对 Users 只 `(RX)`，仅 `runtime\`、`models\` 追加 `(OI)(CI)(M)`；安装/升级幂等，失败即 Abort；不提升权限、不放开 `resources/`。自动证据 `tests/web/verify_t038_install_acl.ps1` **25 项 PASS**（原 23 项为粗粒度合并判据，本轮拆出“禁整树 RMDir”“RMDir 目标不得落入 runtime/models”“白名单仅 resources/locales”三条更细判据后计 25 项，属计数口径修正、非放宽或新增通过）；标准用户真实安装写探针为人工待办。详见 `docs/tasks/T-038-install-dir-acl.md`。
+- **T-040（DONE，待人工两项，含验收后修复）**：`runtime.ts` 唯一 `resolvePaths`，安装态固定 `<exeDir>\runtime`/`<exeDir>\models` 且忽略 env，开发态 env/legacy_default；① 只读、旧数据仅只读提示；自动证据 `tests/server/test_t040_path_resolution.py` **20 passed**、`tests/web/verify_t040_wizard_step1.ps1` 静态 **32 项 PASS**，CDP **6 项**与真机安装态为人工待办；卡内“backend 零改动”已被验收后 P1/P2 修复推翻，偏差与证据见卡内“验收后修复”。详见 `docs/tasks/T-040-runtime-resolution-wizard-step1.md`。
+- **T-041（DONE，待人工一项）**：`appId=com.dubstudio.desktop`、`productName` 与可见品牌统一 DubStudio；`userData` 随品牌固定 `%APPDATA%\DubStudio`，旧 `%APPDATA%\studyHack` 不读取、不迁移、可手工删除，升级用户首次启动重新走向导；`studyhack:*` 通道、`studyHackDesktop` bridge、`STUDYHACK_*` env、`studyhack.last_job_id` 零改动。自动证据 `tests/web/test_t041_identifiers.py` **6 passed**、`tests/web/verify_t041_brand.ps1` **39 项 PASS**；真实打包启动与新旧并存为人工待办。`STUDYHACK_` 基线 122 口径已修正为“源码 68 + release 旧产物 54”。详见 `docs/tasks/T-041-brand-appid.md`。
+- **T-042（DONE，待人工一项）**：`customRemoveFiles` 白名单卸载只删代码载荷、保留 `runtime\`/`models\`；升级不重置；`--cache-dir <runtime>/cache/pip`；误写代码区受控失败 `install_dir_readonly`。自动证据 `tests/server/test_t042_write_paths.py` **13 passed**、`tests/web/verify_t042_uninstall_keep.ps1` **14 项 PASS**；真实安装→卸载→重装复用为人工待办。详见 `docs/tasks/T-042-upgrade-uninstall-retention.md`。
+- **T-043（DONE（自动化；人工待办））**：verify 编排 ACL→①→②→③→30s smoke→卸载保留→重装复用→旧版并存的端到端门禁；自动化用临时目录与 junction，真实 26G/GPU/成片为 Lead 人工项，未执行标“人工待办”不得计 PASS。复验事实：`tests/server/test_t043_consistency.py` **12 passed**；`tests/web/verify_t043_end_to_end.ps1` 编排 **RESULT=PASS**（7 项 MANUAL 未执行、build 默认 SKIP）；重打包 exit 0（242 秒），产物 `DubStudio-0.1.0-x64-setup.exe` 209.3 MiB（219,417,890 B），SHA256 `434983F4…008F`，载荷核验 **7 项 PASS**。T-038 脚本断言收窄后 25 项 PASS，T-043 编排不再误报 T-038。结论：**自动化 GO，人工待办**（26G 首装、①真机、③真实安装、30s smoke 四产物、卸载保留/重装复用、新旧并存、标准用户写探针共 7 项未执行）。遗留仅报告、不入契约、不改代码：旧 `release/studyHack-0.1.0-x64-setup.exe` 未删；exe CompanyName 仍 GitHub, Inc.（未设 company）；`create-icon.mjs` 日志文案旧名；9 个 `.git*` 元数据进载荷；`python/` 载荷含 16.6MB `__pycache__`（设计内）。详见 `docs/tasks/T-043-install-e2e-verify.md`。
+- **回填时的全量回归（2026-12-02口径，自动部分）**：ASR venv 默认环境下 **1002–1003 passed**，另有 **4 条 fastapi 环境失败 + 1 次 Windows 文件锁抖动**；叠加 `PYTHONPATH=server/.venv/Lib/site-packages` 后 **1063 passed / 0 failed**；前端 `typecheck`/`build`/`desktop:compile`/`vitest` **5 tests** 全绿。结论 **GO（自动门禁）**，人工项见各卡。
+- **T-037 处理**：②放行规则与 `checksGate` 分类、③完成后留在③重试、additive 通道保留；`runtime_directory` 三档解析与①运行时目录校验被 T-039/T-040 取代，`appId=com.studyhack.desktop` 冻结项被 T-041 取代，人工验收由 T-043 接管（见 T-037 卡内标注）。
+- **链状态（复验后）**：T-044 → T-039 → T-038 → T-040 ∥ T-041 → T-042 → T-043 全部 DONE（自动部分）；链末 T-043 人工 7 项待 Lead 执行，未执行不计 PASS。链内自动门禁以 T-043 编排（`RESULT=PASS`）加各卡脚本为准，单卡通过不替代端到端结论。

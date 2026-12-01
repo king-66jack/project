@@ -1,6 +1,7 @@
 import subprocess
 from pathlib import Path
 import json
+import os
 import sys
 import torch
 from transformers import AutoProcessor, AutoModelForMultimodalLM, AutoModelForTokenClassification
@@ -13,11 +14,22 @@ from pipeline import arbitrate, mapping, nlp_a, nlp_b, split, translate
 from pipeline.config import load_config
 
 # 代码目录：<project>/pipeline/asr/inference.py
-# 模型目录：<project>/models
+# 模型目录：STUDYHACK_MODELS_DIR（安装态由 sidecar/Runner 注入）否则 <project>/models
 # 运行数据：<project>/resource
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent.parent
-MODELS_DIR = PROJECT_ROOT / "models"
+MODELS_DIR_ENV = "STUDYHACK_MODELS_DIR"
+
+
+def _models_root(default_root: Path) -> Path:
+    """T-036 冻结契约 2：env 非空即唯一权威，绝不再猜测回退 repo/models。"""
+    raw = (os.environ.get(MODELS_DIR_ENV) or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return default_root
+
+
+MODELS_DIR = _models_root(PROJECT_ROOT / "models")
 ALIGNER_MODEL_DIR = MODELS_DIR / "Qwen3-ForcedAligner-0.6B-hf"
 ASR_MODEL_DIR = MODELS_DIR / "Qwen3-ASR-1.7B-hf"
 
