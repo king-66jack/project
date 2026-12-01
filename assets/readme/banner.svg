@@ -56,7 +56,7 @@
   </g>
 
   <g font-family="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif" font-size="15" fill="#7f97a0">
-    <text x="96" y="350">本地优先 · 单机单用户 · 8GB 显存串行推理</text>
-    <text x="1504" y="350" text-anchor="end">Electron · FastAPI · React · Qwen3 · CosyVoice</text>
+    <text x="96" y="350">本地优先 · 单机单用户 · 视频不出本机</text>
+    <text x="1504" y="350" text-anchor="end">Windows 10/11 · 一键安装 · 安装后可离线使用</text>
   </g>
 </svg>

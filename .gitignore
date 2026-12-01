@@ -46,6 +46,9 @@ wheels/
 /web/desktop/tmp-shots/
 /web/demo/tmp-shots/
 
+# 内部开发文档不发布到 GitHub（本地保留）
+/docs/
+
 # 本地临时文件
 /.tmp_img/
 /ms.json
