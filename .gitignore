@@ -49,6 +49,10 @@ wheels/
 # 内部开发文档不发布到 GitHub（本地保留）
 /docs/
 
+# 旧截图与归档测试不发布
+/web/screenshots/
+/tests/_archived/
+
 # 本地临时文件
 /.tmp_img/
 /ms.json

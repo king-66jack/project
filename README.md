@@ -93,7 +93,9 @@
 
 首次配置需要联网下载运行环境与模型，约 26GB；安装完成后可离线使用。
 
-### 安装
+两种使用方式：普通用户直接下载安装包；开发者可以从源码运行，或自行构建安装包。
+
+### 安装（Windows 安装包）
 
 1. 打开 [Releases](https://github.com/king-66jack/project/releases/latest)，下载 `DubStudio-0.1.0-x64-setup.exe`（约 210MB），运行并选择安装目录。
 2. 首次启动进入设置向导，先确认安装位置，再检查电脑环境。
@@ -113,6 +115,28 @@
 
 - 所有视频、字幕、音轨和任务记录都保存在本机。
 - 卸载时会保留约 26GB 的运行环境与模型，重装后可直接复用；不需要时到安装目录手动删除。
+
+### 从源码运行（开发者）
+
+需要 Node.js 20+、Python 3.12、[uv](https://docs.astral.sh/uv/)、FFmpeg 和 Ollama。
+
+```bat
+npm --prefix web install
+server\setup_and_start.bat
+```
+
+脚本会检查或重建语音识别与配音环境、检查模型和 Ollama，然后启动后端与前端。
+
+### 构建安装包（开发者）
+
+构建机需要 Node.js 20+ 与 FFmpeg，并设置 FFmpeg 的 `bin` 目录：
+
+```bat
+set STUDYHACK_FFMPEG_DIR=D:\ffmpeg-8.0.1-essentials_build\bin
+npm --prefix web run desktop:build
+```
+
+产物为 `web/desktop/release/DubStudio-0.1.0-x64-setup.exe`。首次构建会联网下载内置 Python 与依赖；安装后的首次配置仍需下载约 26GB 模型。
 
 ## 常见问题
 
