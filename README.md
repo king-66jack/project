@@ -9,6 +9,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/king-66jack/project/releases/latest">
+    <img alt="下载 Windows 安装包" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20x64-e8b54a?style=for-the-badge&logo=windows&logoColor=0e1a1f">
+  </a>
+</p>
+
+<p align="center">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-10%2F11_x64-0078D6?style=flat-square&logo=windows">
   <img alt="本地离线" src="https://img.shields.io/badge/%E6%9C%AC%E5%9C%B0%E7%A6%BB%E7%BA%BF-%E6%95%B0%E6%8D%AE%E4%B8%8D%E5%87%BA%E6%9C%AC%E6%9C%BA-2f6f5e?style=flat-square">
   <img alt="中文配音" src="https://img.shields.io/badge/%E4%B8%AD%E6%96%87%E9%85%8D%E9%9F%B3-%E8%87%AA%E7%84%B6%E9%9F%B3%E8%89%B2-e8b54a?style=flat-square">
@@ -19,6 +25,7 @@
   <a href="#效果示例">效果示例</a> ·
   <a href="#能做什么">功能</a> ·
   <a href="#界面预览">界面</a> ·
+  <a href="https://github.com/king-66jack/project/releases/latest">下载</a> ·
   <a href="#安装与使用">安装</a> ·
   <a href="#常见问题">常见问题</a>
 </p>
@@ -88,10 +95,12 @@
 
 ### 安装
 
-1. 运行 `DubStudio-0.1.0-x64-setup.exe`，选择安装目录。
+1. 打开 [Releases](https://github.com/king-66jack/project/releases/latest)，下载 `DubStudio-0.1.0-x64-setup.exe`（约 210MB），运行并选择安装目录。
 2. 首次启动进入设置向导，先确认安装位置，再检查电脑环境。
 3. 确认后等待运行环境与模型安装完成；进度和失败原因都会显示。
 4. 进入工作台，上传视频、选择音色，然后开始生成。
+
+> 安装包 SHA256：`434983F482E80F5CA74F155326F22C703B105A4A9569F73A75244DE83BFC008F`
 
 ### 使用
 
