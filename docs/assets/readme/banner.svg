@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="400" viewBox="0 0 1600 400" role="img" aria-label="DubStudio 英文视频，中文成片">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b151a"/>
+      <stop offset="0.55" stop-color="#0e1a1f"/>
+      <stop offset="1" stop-color="#132a33"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f2c96b"/>
+      <stop offset="1" stop-color="#d99a2b"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8b54a" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#e8b54a" stop-opacity="0.18"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1600" height="400" fill="url(#bg)"/>
+  <g opacity="0.16" stroke="#e8b54a" stroke-width="1">
+    <path d="M0 300 H1600 M0 340 H1600 M0 380 H1600"/>
+  </g>
+
+  <g transform="translate(96 92)">
+    <rect x="0" y="0" width="76" height="76" rx="18" fill="#101f27" stroke="#e8b54a" stroke-width="2"/>
+    <circle cx="38" cy="38" r="17" fill="url(#gold)"/>
+    <path d="M33 29 L49 38 L33 47 Z" fill="#0e1a1f"/>
+  </g>
+
+  <text x="196" y="148" font-family="Azeret Mono, Cascadia Mono, Consolas, monospace" font-size="68" font-weight="700" fill="url(#gold)" letter-spacing="1">DubStudio</text>
+  <text x="200" y="200" font-family="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif" font-size="30" font-weight="600" fill="#f4f7f8" letter-spacing="4">英文视频，中文成片</text>
+  <text x="200" y="244" font-family="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif" font-size="19" fill="#9fb3bb" letter-spacing="1">本机离线 · 语音识别 · 语义翻译 · 中文配音 · 字幕烧录</text>
+
+  <g transform="translate(900 118)" fill="url(#wave)">
+    <rect x="0" y="74" width="10" height="36" rx="5"/>
+    <rect x="26" y="56" width="10" height="54" rx="5"/>
+    <rect x="52" y="30" width="10" height="80" rx="5"/>
+    <rect x="78" y="10" width="10" height="100" rx="5"/>
+    <rect x="104" y="42" width="10" height="68" rx="5"/>
+    <rect x="130" y="66" width="10" height="44" rx="5"/>
+    <rect x="156" y="24" width="10" height="86" rx="5"/>
+    <rect x="182" y="52" width="10" height="58" rx="5"/>
+    <rect x="208" y="80" width="10" height="30" rx="5"/>
+    <rect x="234" y="48" width="10" height="62" rx="5"/>
+    <rect x="260" y="18" width="10" height="92" rx="5"/>
+    <rect x="286" y="62" width="10" height="48" rx="5"/>
+    <rect x="312" y="36" width="10" height="74" rx="5"/>
+    <rect x="338" y="70" width="10" height="40" rx="5"/>
+    <rect x="364" y="46" width="10" height="64" rx="5"/>
+    <rect x="390" y="78" width="10" height="32" rx="5"/>
+    <rect x="416" y="28" width="10" height="82" rx="5"/>
+    <rect x="442" y="58" width="10" height="52" rx="5"/>
+    <rect x="468" y="74" width="10" height="36" rx="5"/>
+    <rect x="494" y="40" width="10" height="70" rx="5"/>
+    <rect x="520" y="64" width="10" height="46" rx="5"/>
+    <rect x="546" y="84" width="10" height="26" rx="5"/>
+  </g>
+
+  <g font-family="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif" font-size="15" fill="#7f97a0">
+    <text x="96" y="350">本地优先 · 单机单用户 · 8GB 显存串行推理</text>
+    <text x="1504" y="350" text-anchor="end">Electron · FastAPI · React · Qwen3 · CosyVoice</text>
+  </g>
+</svg>
