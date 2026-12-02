@@ -13,9 +13,10 @@ import hashlib
 import json
 import os
 import sys
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .models import JobState
 from .paths import JobPaths
@@ -353,16 +354,67 @@ def asr_subtitle_path(ctx: JobContext) -> Optional[Path]:
     return candidate
 
 
+# T-052 A5 (DESIGN §5.16): the stage fingerprint is a *content* identity.  It
+# used to include ``mtime_ns``, so merely touching/copying an input made every
+# stage rerun.  Hashing is streamed in 1 MiB blocks; a small memo keeps one run
+# from re-reading the same multi-GiB input for every stage (the memo key uses
+# size+mtime only to decide *whether to rehash* -- neither value reaches the
+# fingerprint itself).
+FINGERPRINT_CHUNK_BYTES = 1024 * 1024
+_SHA_MEMO_MIN_BYTES = 8 * 1024 * 1024
+_SHA_MEMO_LIMIT = 256
+_SHA_MEMO: Dict[Tuple[str, int, int], str] = {}
+_SHA_MEMO_LOCK = threading.Lock()
+
+
+def _hash_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(FINGERPRINT_CHUNK_BYTES), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def file_sha256(path: Path) -> str:
+    """SHA-256 of one file's bytes (streamed; large files memoised per run)."""
+    path = Path(path)
+    stat = path.stat()
+    if int(stat.st_size) < _SHA_MEMO_MIN_BYTES:
+        return _hash_file(path)
+    key = (str(path), int(stat.st_size), int(stat.st_mtime_ns))
+    with _SHA_MEMO_LOCK:
+        cached = _SHA_MEMO.get(key)
+    if cached is not None:
+        return cached
+    digest = _hash_file(path)
+    with _SHA_MEMO_LOCK:
+        if len(_SHA_MEMO) >= _SHA_MEMO_LIMIT:
+            _SHA_MEMO.clear()
+        _SHA_MEMO[key] = digest
+    return digest
+
+
 def file_fingerprint(path: Path) -> Dict[str, Any]:
+    """``{path, exists, size, sha256}`` -- no mtime, so touching is a no-op."""
     path = Path(path)
     if not path.is_file():
         return {"path": str(path), "exists": False}
-    stat = path.stat()
+    for _attempt in range(2):
+        try:
+            size = int(path.stat().st_size)
+            digest = file_sha256(path)
+            # A concurrently rewritten file must not pair one size with another
+            # content hash: re-read once when the size moved under us.
+            if int(path.stat().st_size) == size:
+                break
+        except FileNotFoundError:
+            # Vanished mid-hash: report "not there" so the stage simply reruns.
+            return {"path": str(path), "exists": False}
     return {
         "path": str(path),
         "exists": True,
-        "size": int(stat.st_size),
-        "mtime_ns": int(stat.st_mtime_ns),
+        "size": size,
+        "sha256": digest,
     }
 
 
@@ -408,6 +460,7 @@ __all__ = [
     "dev_venv_python",
     "ensure_runner_supported",
     "file_fingerprint",
+    "file_sha256",
     "find_input_video",
     "prepare_stage_config",
     "resolve_models_dir",

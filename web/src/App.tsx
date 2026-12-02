@@ -15,6 +15,7 @@ import { clearLastJobId, readLastJobId, writeLastJobId } from './lib/lastJob.ts'
 import type { UploadErrorInfo } from './components/CreateTaskView.tsx';
 import { CreateTaskView } from './components/CreateTaskView.tsx';
 import type { JobDeleteErrorInfo } from './components/JobHistory.tsx';
+import { describeRetryError } from './components/JobHistory.tsx';
 import { TaskDetailView } from './components/TaskDetailView.tsx';
 import { TaskLibraryView } from './components/TaskLibraryView.tsx';
 import { IconDoc, IconFilmUpload, IconFolder, IconWarning } from './components/icons.tsx';
@@ -119,7 +120,9 @@ export default function App() {
   const canManageHistory =
     mode === 'api' &&
     typeof client.listJobs === 'function' &&
-    typeof client.deleteJob === 'function';
+    typeof client.deleteJob === 'function' &&
+    // 能力门并入 retryJob：demo 只读 client 不实现即无「重新运行」入口（DESIGN §8.1）。
+    typeof client.retryJob === 'function';
 
   const [file, setFile] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState<UploadErrorInfo | null>(null);
@@ -141,6 +144,7 @@ export default function App() {
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyReload, setHistoryReload] = useState(0);
   const [deletingJobId, setDeletingJobId] = useState<string | null>(null);
+  const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
   const [historyActionError, setHistoryActionError] = useState<JobDeleteErrorInfo | null>(null);
 
   const unsubscribeRef = useRef<(() => void) | null>(null);
@@ -182,6 +186,7 @@ export default function App() {
     setCancelRequesting(false);
     setCues(null);
     setSrtError(null);
+    setRetryingJobId(null);
   }
 
   // 模式/场景切换：完整 teardown，回到工作台上传态；首次挂载不得覆盖深链接。
@@ -484,6 +489,48 @@ export default function App() {
     }
   }
 
+  /**
+   * 重新运行失败/已取消任务（DESIGN §7.8）：POST retry 返回权威 payload。
+   * 成功：写回列表项与当前详情 → 显示进度归零 → 写恢复键 `studyhack.last_job_id`
+   * → 当前详情即该任务时以无 Last-Event-ID 的 SSE 全量回放重建进度（不轮询、不伪造本地进度）。
+   * 409 job_not_retryable / 404 job_not_found 与删除同型呈现，失败后刷新历史列表；
+   * 404 另按既有 404 语义清恢复键并替换回工作台上传态（DESIGN §8.1）。
+   */
+  async function handleRetryJob(target: JobPayload): Promise<void> {
+    if (!client.retryJob || retryingJobId) return;
+    setRetryingJobId(target.id);
+    setHistoryActionError(null);
+    try {
+      const payload = await client.retryJob(target.id);
+      setHistoryJobs((prev) => {
+        if (!prev) return prev;
+        const exists = prev.some((item) => item.id === payload.id);
+        return exists
+          ? prev.map((item) => (item.id === payload.id ? payload : item))
+          : [payload, ...prev];
+      });
+      if (mode === 'api') writeLastJobId(payload.id);
+      if (job?.id === payload.id) {
+        // 旧终态可能停在 100%，applyPayload 的单调钳制会复用它，故先复位再接受 queued 首帧。
+        setDisplayPercent(payload.percent);
+        applyPayload(payload);
+        openSubscription(payload.id);
+      }
+    } catch (error) {
+      const clientError = error instanceof ClientError ? error : null;
+      if (clientError?.code === 'job_not_found' || clientError?.httpStatus === 404) {
+        // 既有 404 语义（DESIGN §8.1）：任务已不存在 → 清恢复键并回落到工作台上传态。
+        if (readLastJobId() === target.id) clearLastJobId();
+        resetJobState();
+        navigate('workbench', null, true);
+      }
+      setHistoryActionError(describeRetryError(target, error));
+      setHistoryReload((n) => n + 1);
+    } finally {
+      setRetryingJobId(null);
+    }
+  }
+
   /** 取消：POST cancel 后只采信服务端返回状态；终态由 payload/SSE 回流。 */
   async function handleCancel(): Promise<void> {
     if (!job) return;
@@ -735,10 +782,12 @@ export default function App() {
               error={historyError}
               activeJobId={job?.id ?? null}
               deletingId={deletingJobId}
+              retryingId={retryingJobId}
               deleteError={historyActionError}
               onRefresh={() => setHistoryReload((n) => n + 1)}
               onOpen={handleOpenHistoryJob}
               onDelete={handleDeleteJob}
+              onRetry={canManageHistory ? handleRetryJob : undefined}
               onCreate={() => navigate('workbench')}
             />
           ) : null}
@@ -759,6 +808,8 @@ export default function App() {
               cancelError={cancelError}
               deleting={deletingJobId !== null}
               deleteError={historyActionError}
+              retrying={retryingJobId !== null && retryingJobId === job?.id}
+              onRetry={canManageHistory && job ? () => handleRetryJob(job) : undefined}
               onBack={() => navigate(detailOrigin)}
               onRestart={handleRestart}
               onRetryDetail={() => setDetailAttempt((n) => n + 1)}

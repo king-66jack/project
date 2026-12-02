@@ -1,7 +1,7 @@
 /** 历史任务列表：状态筛选、打开任务、终态删除；预览与下载属于任务详情。 */
 import { useMemo, useState } from 'react';
 import type { JobPayload, JobStatus } from '../contract.ts';
-import { STAGE_LABELS, STATUS_LABELS, isTerminal } from '../contract.ts';
+import { ClientError, STAGE_LABELS, STATUS_LABELS, isTerminal } from '../contract.ts';
 import { jobIdTimeLabel } from '../lib/lastJob.ts';
 import { ErrorState } from './ErrorState.tsx';
 import { IconArrowRight, IconRefresh, IconTrash } from './icons.tsx';
@@ -10,6 +10,66 @@ export interface JobDeleteErrorInfo {
   title: string;
   code: string | null;
   message: string;
+}
+
+/** 仅 failed/cancelled 允许重跑（DESIGN §7.8）；succeeded 与全部非终态不显示入口。 */
+export function isRetryableJob(job: JobPayload): boolean {
+  return job.status === 'failed' || job.status === 'cancelled';
+}
+
+/** 行内二次确认状态：删除与重跑互斥，同一时刻只允许一个确认块打开。 */
+export interface HistoryConfirmState {
+  deleteId: string | null;
+  retryId: string | null;
+}
+
+export const NO_HISTORY_CONFIRM: HistoryConfirmState = { deleteId: null, retryId: null };
+
+export function toggleHistoryConfirm(
+  state: HistoryConfirmState,
+  kind: 'delete' | 'retry',
+  id: string,
+): HistoryConfirmState {
+  if (kind === 'delete') {
+    return { deleteId: state.deleteId === id ? null : id, retryId: null };
+  }
+  return { deleteId: null, retryId: state.retryId === id ? null : id };
+}
+
+/** 确认键语义：只有确认块正好对应该任务时才产出动作；取消或错位一律无动作（不发请求）。 */
+export function resolveHistoryConfirm(
+  state: HistoryConfirmState,
+  kind: 'delete' | 'retry',
+  id: string,
+): 'delete' | 'retry' | null {
+  const openId = kind === 'delete' ? state.deleteId : state.retryId;
+  return openId === id ? kind : null;
+}
+
+/**
+ * 重跑失败的呈现：409 job_not_retryable / 404 job_not_found 与删除同型，
+ * 标题带状态码，服务端信息始终可见，不静默吞错。
+ */
+export function describeRetryError(target: JobPayload, error: unknown): JobDeleteErrorInfo {
+  const clientError = error instanceof ClientError ? error : null;
+  const code = clientError?.code ?? 'unknown_error';
+  const serverMessage =
+    clientError?.message ?? (error instanceof Error ? error.message : String(error));
+  if (code === 'job_not_retryable' || clientError?.httpStatus === 409) {
+    return {
+      title: '任务当前不可重新运行（409）',
+      code,
+      message: `任务 ${target.id} 仅失败或已取消时可重新运行；它可能已在跑或已完成。请刷新列表确认状态后再试。服务端信息：${serverMessage}`,
+    };
+  }
+  if (code === 'job_not_found' || clientError?.httpStatus === 404) {
+    return {
+      title: '任务不存在（404）',
+      code,
+      message: `任务 ${target.id} 可能已被删除，列表将刷新。服务端信息：${serverMessage}`,
+    };
+  }
+  return { title: '重新运行失败', code, message: serverMessage };
 }
 
 type HistoryFilter = 'all' | 'active' | 'succeeded' | 'closed';
@@ -34,19 +94,25 @@ interface JobHistoryProps {
   error: string | null;
   activeJobId: string | null;
   deletingId: string | null;
+  /** 正在重新运行的任务 id；进行中禁用全部重跑键与删除键。 */
+  retryingId: string | null;
   deleteError: JobDeleteErrorInfo | null;
   onRefresh: () => void;
   onOpen: (job: JobPayload) => void;
   onDelete: (job: JobPayload) => void;
+  /** 缺省即不提供重跑入口（demo 只读 client 不实现 retryJob）。 */
+  onRetry?: (job: JobPayload) => void;
 }
 
 export function JobHistory({
-  jobs, loading, error, activeJobId, deletingId, deleteError, onRefresh, onOpen, onDelete,
+  jobs, loading, error, activeJobId, deletingId, retryingId, deleteError, onRefresh, onOpen, onDelete,
+  onRetry,
 }: JobHistoryProps) {
   const [filter, setFilter] = useState<HistoryFilter>('all');
   const [query, setQuery] = useState('');
-  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<HistoryConfirmState>(NO_HISTORY_CONFIRM);
   const [guideId, setGuideId] = useState<string | null>(null);
+  const closeConfirms = () => { setConfirm(NO_HISTORY_CONFIRM); setGuideId(null); };
   const trimmedQuery = query.trim().toLowerCase();
   const filteredJobs = useMemo(() => jobs?.filter((job) => {
     if (!matchesFilter(job, filter)) return false;
@@ -78,7 +144,7 @@ export function JobHistory({
             value={query}
             placeholder="任务 ID / 状态 / 阶段"
             autoComplete="off"
-            onChange={(event) => { setQuery(event.target.value); setConfirmId(null); setGuideId(null); }}
+            onChange={(event) => { setQuery(event.target.value); closeConfirms(); }}
           />
         </label>
         <span className="history-count">{filteredJobs ? `${filteredJobs.length} 个任务` : '读取任务中'}</span>
@@ -110,14 +176,17 @@ export function JobHistory({
         <ul className="history-list">
           {filteredJobs.map((job) => {
             const terminal = isTerminal(job.status);
-            const confirming = confirmId === job.id;
+            const confirmingDelete = confirm.deleteId === job.id;
+            const confirmingRetry = confirm.retryId === job.id;
             const guiding = guideId === job.id;
             const deleting = deletingId === job.id;
+            const retrying = retryingId === job.id;
+            const busy = retryingId !== null || deletingId !== null;
             return (
               <li key={job.id} className={job.id === activeJobId ? 'history-item active' : 'history-item'}>
                 <div className="history-row">
                   <button type="button" className="history-open" onClick={() => {
-                    setConfirmId(null); setGuideId(null); onOpen(job);
+                    closeConfirms(); onOpen(job);
                   }} aria-label={`打开任务 ${job.id}`}>
                     <span className="history-main">
                       <code className="history-id" title={job.id}>{job.id}</code>
@@ -133,32 +202,73 @@ export function JobHistory({
                       <span className={`history-progress-fill fill-${job.status}`} style={{ width: `${job.percent}%` }} />
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="history-delete"
-                    onClick={() => {
-                      if (terminal) { setGuideId(null); setConfirmId(confirming ? null : job.id); }
-                      else { setConfirmId(null); setGuideId(guiding ? null : job.id); }
-                    }}
-                    disabled={deleting || deletingId !== null}
-                    aria-label={`${terminal ? '删除' : '查看删除限制'}任务 ${job.id}`}
-                    title={terminal ? '删除任务' : '查看删除限制'}
-                  >
-                    <IconTrash size={15} />
-                    <span>{deleting ? '删除中…' : '删除'}</span>
-                  </button>
+                  <div className="history-actions">
+                    {onRetry && isRetryableJob(job) ? (
+                      <button
+                        type="button"
+                        className="history-retry"
+                        onClick={() => {
+                          setGuideId(null);
+                          setConfirm(toggleHistoryConfirm(confirm, 'retry', job.id));
+                        }}
+                        disabled={busy}
+                        aria-label={`重新运行任务 ${job.id}`}
+                        title="重新运行任务，已完成的阶段沿用缓存"
+                      >
+                        <IconRefresh size={15} />
+                        <span>{retrying ? '重新运行中…' : '重新运行'}</span>
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="history-delete"
+                      onClick={() => {
+                        if (terminal) { setGuideId(null); setConfirm(toggleHistoryConfirm(confirm, 'delete', job.id)); }
+                        else { setConfirm(NO_HISTORY_CONFIRM); setGuideId(guiding ? null : job.id); }
+                      }}
+                      disabled={deleting || busy}
+                      aria-label={`${terminal ? '删除' : '查看删除限制'}任务 ${job.id}`}
+                      title={terminal ? '删除任务' : '查看删除限制'}
+                    >
+                      <IconTrash size={15} />
+                      <span>{deleting ? '删除中…' : '删除'}</span>
+                    </button>
+                  </div>
                 </div>
 
-                {confirming ? (
+                {confirmingRetry ? (
+                  <div className="history-retry-confirm" role="alertdialog" aria-label="确认重新运行任务">
+                    <p className="history-retry-confirm-text">
+                      重新运行任务 <code>{job.id}</code>？已完成的阶段会跳过，进度从 0 重算；旧产物在覆盖前仍可下载。
+                    </p>
+                    <div className="history-delete-confirm-actions">
+                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy}
+                        onClick={() => {
+                          if (resolveHistoryConfirm(confirm, 'retry', job.id) !== 'retry') return;
+                          setConfirm(NO_HISTORY_CONFIRM);
+                          onRetry?.(job);
+                        }}>
+                        {retrying ? '重新运行中…' : '确认重新运行'}
+                      </button>
+                      <button type="button" className="btn btn-quiet btn-sm" disabled={busy}
+                        onClick={() => setConfirm(NO_HISTORY_CONFIRM)}>取消</button>
+                    </div>
+                  </div>
+                ) : null}
+                {confirmingDelete ? (
                   <div className="history-delete-confirm" role="alertdialog" aria-label="确认删除任务">
                     <p className="history-delete-confirm-text">确认删除任务 <code>{job.id}</code>？整个作业目录（含全部产物）将被移除，不可恢复。</p>
                     <div className="history-delete-confirm-actions">
                       <button type="button" className="btn btn-danger btn-sm" disabled={deleting}
-                        onClick={() => { setConfirmId(null); onDelete(job); }}>
+                        onClick={() => {
+                          if (resolveHistoryConfirm(confirm, 'delete', job.id) !== 'delete') return;
+                          setConfirm(NO_HISTORY_CONFIRM);
+                          onDelete(job);
+                        }}>
                         {deleting ? '删除中…' : '确认删除'}
                       </button>
                       <button type="button" className="btn btn-secondary btn-sm" disabled={deleting}
-                        onClick={() => setConfirmId(null)}>取消</button>
+                        onClick={() => setConfirm(NO_HISTORY_CONFIRM)}>取消</button>
                     </div>
                   </div>
                 ) : null}

@@ -268,16 +268,32 @@ def test_semantic_coverage_rejects_gap_overlap_duplicate_and_missing(case_dir, d
     assert caught.value.violations[0]["check"] == "source_coverage"
 
 
-@pytest.mark.parametrize("defect", ["discontinuous", "word_count", "duplicate_id", "annotation_index"])
+@pytest.mark.parametrize("defect", ["overlap", "reversed_span", "empty_cue",
+                                    "duplicate_id", "annotation_index",
+                                    "display_wider_than_span",
+                                    "gap_without_annotations",
+                                    "annotations_short"])
 def test_source_token_builder_rejects_invalid_alignment(case_dir, defect):
     env = _make_env(case_dir)
     cues, annotations = copy.deepcopy(env.cues), None
-    if defect == "discontinuous":
-        cues[1].word_span = (13, 20)
-    elif defect == "word_count":
-        cues[0].en_lines = ["too few words"]
+    if defect == "overlap":
+        cues[1].word_span = (13, 20)  # 与 cue2 的 [16, 21] 重叠
+    elif defect == "reversed_span":
+        cues[0].word_span = (8, 3)
+    elif defect == "empty_cue":
+        cues[0].en_lines = []
     elif defect == "duplicate_id":
         cues[1].cue_id = 0
+    elif defect == "display_wider_than_span":
+        # replace 扩张未在上游重编号：8 个显示词 > cue1 span [9,15] 宽 7。
+        cues[1].en_lines = ["a b c d", "e f g h"]
+    elif defect == "gap_without_annotations":
+        # 存在 delete 间隙（6 词 < 宽 7）却无 annotations：禁止静默回退 lo+offset。
+        cues[1].en_lines = ["the router forwards", "without dropping packets"]
+    elif defect == "annotations_short":
+        # annotations 只到索引 14，不足以覆盖 max(word_span[1])=21。
+        annotations = [{"idx": index, "text": f"w{index}", "punct_after": ""}
+                       for index in range(15)]
     else:
         tokens, _ = build_source_tokens(cues)
         annotations = [{"idx": index, "text": token["text"]}
@@ -285,6 +301,62 @@ def test_source_token_builder_rejects_invalid_alignment(case_dir, defect):
         annotations[3]["idx"] = 99
     with pytest.raises(TranslationError):
         build_source_tokens(cues, annotations)
+
+
+def test_dedup_deleted_word_gap_is_translatable(case_dir):
+    """refine 的 dedup delete 使 cue 显示词数少于 word_span 宽度，不得判失败。
+
+    与 CS168 Lecture 18 现场一致：cue 的 word_span 处于原始词索引空间，
+    delete 掉的重复词没有显示文本；semantic 层只要求 span 有序不重叠。
+    被删词必须落在 span 中部（原始索引 12），否则 lo+offset 快路径也能
+    偶然对齐，测试会变成假绿。
+    """
+    env = _make_env(case_dir)
+    # cue[1] span [9, 15]（宽 7），dedup 删除原始词 12（"it"）后只剩 6 个显示词
+    env.cues[1].en_lines = ["the router forwards", "without dropping packets"]
+    display = [word for cue in env.cues for line in cue.en_lines
+               for word in line.split()]
+    original = display[:12] + ["it"] + display[12:]
+    annotations = [{"idx": index, "text": word, "punct_after": ""}
+                   for index, word in enumerate(original)]
+    annotations[15]["punct_after"] = "."
+
+    tokens, source = build_source_tokens(env.cues, annotations)
+    assert [token["index"] for token in tokens if token["cue_id"] == 1] == [
+        9, 10, 11, 13, 14, 15]
+    assert 12 not in [token["index"] for token in tokens]
+    assert all(token["annotation_match"] for token in tokens)
+    # punct 取自存活末词自身的 annotation，而不是显示序号错位后的那个。
+    assert [token for token in tokens if token["index"] == 15][0]["punct_after"] == "."
+    assert source["span_gaps"] == 1
+    assert source["cue_token_counts"]["1"] == 6
+    assert source["cue_span_widths"]["1"] == 7
+
+    units = build_semantic_units(env.cues, _glossary(), env.cfg,
+                                 annotations=annotations,
+                                 courses_path=env.root / "courses.yaml")
+    assert units[0].word_span == (0, 16)
+    assert [token["index"] for token in units[0].tokens] == (
+        list(range(0, 12)) + [13, 14, 15])
+    assert [token["index"] for token in units[1].tokens] == list(range(16, 22))
+    coverage = semantic_coverage(units, tokens, env.cues)
+    assert coverage["complete"] and coverage["continuous"]
+    # 间隙发生在单元内部（原始词 12 无显示词），单元级 span 仍首尾相接
+    assert coverage["spans_contiguous"] is True and coverage["span_gaps"] == 0
+    assert coverage["internal_gap_width"] == 1
+
+    # 端到端：把带间隙的 cues/annotations 落盘，翻译流程仍须产出双语字幕。
+    (env.refine / VIDEO / "cues.json").write_text(
+        json.dumps([cue.to_dict() for cue in env.cues], ensure_ascii=False),
+        encoding="utf-8")
+    (env.refine / VIDEO / "annotations.json").write_text(
+        json.dumps(annotations, ensure_ascii=False), encoding="utf-8")
+    client = RecordingClient([
+        _response("unit_0001", _default_translations()["unit_0001"]),
+        _response("unit_0002", _default_translations()["unit_0002"])])
+    metrics = _process(env, client)
+    assert metrics["units_total"] == 2 and metrics["llm_calls"] == 2
+    assert env.bilingual.exists()
 
 
 def test_cross_cue_sentence_is_one_llm_request_and_neighbor_is_not_context(case_dir):
@@ -679,23 +751,44 @@ def test_output_token_budget_failure_retries_whole_unit_without_cache(case_dir):
 
 
 def test_subtitle_line_char_budget_failure_does_not_publish(case_dir):
+    """T-055：行宽越界只记 warning，单元照常发布（不失败、无 failure.json）。"""
     env = _make_env(case_dir, [[["A short English cue", "with paired source lines"]]])
     response = _response("unit_0001", "字" * 30)
     client = RecordingClient([response, response, response])
-    with pytest.raises(TranslationError) as caught:
-        _process(env, client)
-    assert any(item["check"] == "zh_line_chars" for item in caught.value.violations)
-    _assert_no_success_publication(env)
+    metrics = _process(env, client)
+    assert len(client.call_log) == 1  # 预算告警不触发重试
+    assert env.bilingual.exists()
+    assert not (env.translate_dir / "failure.json").exists()
+    audit = json.loads(
+        (env.translate_dir / "units" / "unit_0001.json").read_text(encoding="utf-8"))
+    assert audit["status"] == "ok"
+    line_width = [item for item in audit["violations"]
+                  if item["check"] == "zh_line_chars"]
+    assert line_width
+    assert all(item["level"] == "warning" for item in line_width)
+    assert metrics["units_cached"] == 0 and metrics["invalid_cues"] == 0
 
 
-def test_subtitle_cps_budget_failure_does_not_publish(case_dir):
+def test_subtitle_cps_tolerance_tier_c_retries_once_and_publishes(case_dir):
+    """C 档（超 soft_cap）：只重试 1 次，重试后仍越界照常发布并保留 C warning。"""
     env = _make_env(case_dir, [[["A short English cue"]]], cfg=_cfg(split__zh_cps_max=1.0))
     response = _response("unit_0001", "这是超过语速预算的译文")
     client = RecordingClient([response, response, response])
-    with pytest.raises(TranslationError) as caught:
-        _process(env, client)
-    assert any(item["check"] == "zh_cps" for item in caught.value.violations)
-    _assert_no_success_publication(env)
+    metrics = _process(env, client)
+    assert len(client.call_log) == 2  # 首调 + 宽容带唯一一次重试
+    assert metrics["tolerance_retry_units"] == 1
+    assert metrics["tolerance_warn_cues"] == 1
+    assert env.bilingual.exists()
+    assert env.en_path.read_bytes() == env.en_bytes
+    audit = json.loads((env.translate_dir / "units" / "unit_0001.json").read_text(encoding="utf-8"))
+    assert audit["status"] == "ok"
+    assert audit["retries"] == 1
+    assert audit["tolerance_retries"] == 1
+    tolerance = [item for item in audit["violations"]
+                 if item["check"] == "zh_cps_tolerance"]
+    assert len(tolerance) == 1
+    assert tolerance[0]["tier"] == "C"
+    assert tolerance[0]["retry_recommended"] is True
 
 
 def test_missing_translation_has_no_per_cue_recovery_call(case_dir):
@@ -763,7 +856,8 @@ def test_truncated_response_is_audited_and_retry_limited(case_dir):
     _assert_no_success_publication(env)
 
 
-def test_later_unit_failure_never_publishes_partial_bilingual_or_cache(case_dir):
+def test_later_unit_failure_keeps_partial_cache_but_never_publishes(case_dir):
+    """T-052 A4：失败前已过单元必须落盘（不再整片归零），但绝不发布半成品。"""
     env = _make_env(case_dir)
     client = RecordingClient([
         _response("unit_0001", _default_translations()["unit_0001"])]
@@ -776,7 +870,15 @@ def test_later_unit_failure_never_publishes_partial_bilingual_or_cache(case_dir)
     audit = _failure(env)
     assert [item["status"] for item in audit["unit_audits"]] == ["ok", "failed"]
     assert audit["bilingual_published"] is False
-    _assert_no_success_publication(env)
+    assert audit["cache_written"] is True
+    # A4：只有 ok 单元进缓存，失败单元绝不入缓存。
+    cache = json.loads(
+        (env.translate_dir / "translation.json").read_text(encoding="utf-8"))
+    assert [item["unit_id"] for item in cache["units"]] == ["unit_0001"]
+    assert cache["schema_version"] == SEMANTIC_SCHEMA_VERSION
+    # 发布面仍然干净：无半成品双语 SRT，en.srt 未被改写。
+    assert not env.bilingual.exists()
+    assert env.en_path.read_bytes() == env.en_bytes
 
 
 def test_failure_preserves_previous_bilingual_bytes_and_english_source(case_dir):
@@ -838,6 +940,7 @@ def test_atomic_publish_failure_leaves_no_partial_srt_or_temp(case_dir, monkeypa
     previous = b"previous validated bilingual srt\n"
     env.bilingual.write_bytes(previous)
 
+    # T-055：行宽/行数不再能触发失败；改用真正的硬门（srt_missing）取证原子性。
     def broken_writer(cues, applied, path, *, cfg=None):
         Path(path).write_text("partial candidate", encoding="utf-8")
         return {"missing": 1, "zh_merged_over_budget": 0}
@@ -846,7 +949,7 @@ def test_atomic_publish_failure_leaves_no_partial_srt_or_temp(case_dir, monkeypa
     client = RecordingClient([_response("unit_0001", "一个完整句子")])
     with pytest.raises(TranslationError) as caught:
         _process(env, client)
-    assert any(item["check"] == "srt_budget" for item in caught.value.violations)
+    assert any(item["check"] == "srt_missing" for item in caught.value.violations)
     assert env.bilingual.read_bytes() == previous
     assert not list(env.subtitle.glob("*.translate.tmp"))
     assert _failure(env)["bilingual_published"] is False

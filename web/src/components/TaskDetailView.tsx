@@ -9,7 +9,8 @@ import { ErrorState } from './ErrorState.tsx';
 import { JobProgress } from './JobProgress.tsx';
 import { SubtitlePreview } from './SubtitlePreview.tsx';
 import { VideoPreview } from './VideoPreview.tsx';
-import { IconArrowLeft, IconExpand, IconTrash, IconVideo } from './icons.tsx';
+import { IconArrowLeft, IconExpand, IconRefresh, IconTrash, IconVideo } from './icons.tsx';
+import { isRetryableJob } from './JobHistory.tsx';
 import { enterFullscreen } from '../lib/fullscreen.ts';
 
 interface TaskDetailViewProps {
@@ -27,6 +28,9 @@ interface TaskDetailViewProps {
   cancelError: string | null;
   deleting: boolean;
   deleteError: { title: string; code: string | null; message: string } | null;
+  /** 缺省即不提供重跑入口（demo 只读 client 不实现 retryJob）。 */
+  onRetry?: () => void;
+  retrying?: boolean;
   onBack: () => void;
   onRestart: () => void;
   onRetryDetail: () => void;
@@ -39,10 +43,12 @@ interface TaskDetailViewProps {
 
 export function TaskDetailView({
   job, loading, error, demoMode, backLabel, displayPercent, cues, srtLoading, srtError, sseError,
-  cancelRequesting, cancelError, deleting, deleteError, onBack, onRestart, onRetryDetail, onRetrySrt,
-  onConfirmCancel, onReconnect, onDelete, resolveUrl,
+  cancelRequesting, cancelError, deleting, deleteError, onRetry, retrying = false, onBack, onRestart,
+  onRetryDetail, onRetrySrt, onConfirmCancel, onReconnect, onDelete, resolveUrl,
 }: TaskDetailViewProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  /** 重跑使用独立确认状态，不复用删除确认（DESIGN §8.1 落盘条）。 */
+  const [confirmRetry, setConfirmRetry] = useState(false);
   const [mediaCueIndex, setMediaCueIndex] = useState<number | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const monitorFrameRef = useRef<HTMLDivElement>(null);
@@ -53,6 +59,7 @@ export function TaskDetailView({
 
   useEffect(() => {
     setConfirmDelete(false);
+    setConfirmRetry(false);
     setMediaCueIndex(null);
     pendingSeekRef.current = null;
   }, [job?.id, videoUrl, bilingualUrl]);
@@ -120,8 +127,21 @@ export function TaskDetailView({
           {job && isTerminal(job.status) ? (
             <div className="detail-heading-actions">
               <button type="button" className="btn btn-quiet btn-sm" onClick={onRestart}>创建新任务</button>
+              {onRetry && isRetryableJob(job) ? (
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-sm"
+                  onClick={() => { setConfirmDelete(false); setConfirmRetry(true); }}
+                  disabled={retrying || deleting}
+                  title="重新运行任务，已完成的阶段沿用缓存"
+                >
+                  <IconRefresh size={15} />{retrying ? '正在重新运行…' : '重新运行'}
+                </button>
+              ) : null}
               {onDelete ? (
-                <button type="button" className="btn btn-quiet btn-sm detail-delete-button" onClick={() => setConfirmDelete(true)} disabled={deleting}>
+                <button type="button" className="btn btn-quiet btn-sm detail-delete-button" onClick={() => {
+                  setConfirmRetry(false); setConfirmDelete(true);
+                }} disabled={deleting || retrying}>
                   <IconTrash size={15} />删除任务
                 </button>
               ) : null}
@@ -157,6 +177,19 @@ export function TaskDetailView({
               onConfirmCancel={onConfirmCancel}
               onReconnect={onReconnect}
             />
+            {confirmRetry ? (
+              <div className="detail-retry-confirm" role="alertdialog" aria-label="确认重新运行当前任务">
+                <p>重新运行任务 <code>{job.id}</code>？已完成的阶段会跳过，进度从 0 重算；旧产物在覆盖前仍可下载。</p>
+                <div className="confirm-actions">
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={retrying}
+                    onClick={() => { setConfirmRetry(false); onRetry?.(); }}>
+                    {retrying ? '正在重新运行…' : '确认重新运行'}
+                  </button>
+                  <button type="button" className="btn btn-quiet btn-sm" disabled={retrying}
+                    onClick={() => setConfirmRetry(false)}>取消</button>
+                </div>
+              </div>
+            ) : null}
             {confirmDelete ? (
               <div className="detail-delete-confirm" role="alertdialog" aria-label="确认删除当前任务">
                 <p>确认删除任务 <code>{job.id}</code>？全部产物将移除，且不可恢复。</p>

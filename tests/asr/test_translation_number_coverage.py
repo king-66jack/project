@@ -19,7 +19,6 @@ from pipeline.semantic_units import (
     build_semantic_units,
     numeric_occurrences,
     number_warning_record,
-    validate_numbers,
     write_number_warnings,
 )
 from pipeline.translate_validate import validate_semantic_response
@@ -262,22 +261,26 @@ def test_number_warning_record_shape_helpers(case_dir):
 
 
 def test_failed_unit_with_number_mismatch_still_writes_warnings(case_dir, monkeypatch):
-    """单元因硬项（行宽）失败但数字告警仍在，Runner 照落 warnings.json。"""
+    """硬门 error 与行宽 warning 共存时，数字告警仍落 warnings.json。
+
+    T-055：行宽/行数已降为 warning，"失败单元"改由仍是 error 的 `zh_cps`
+    （cue 时长 <= 0）取证；数字多重集口径本身只出告警（T-033），不驱动重试。
+    """
     import pipeline.ollama_client as oc
     from pipeline import translate
     from pipeline.config import load_config
     from pipeline.schema import Cue
     from pipeline.srt import write_en_srt
 
-    # 源无数字；译文有弱“一”（数字 extra）+ 超长文本（触发 zh_line_chars 硬失败）。
-    # 映射本身成功（warnings 被捕获），后续 cue 级行宽硬门使单元失败。
+    # 源无数字；译文有弱“一”（数字 extra）+ 超长文本（zh_line_chars warning）。
+    # cue 时长 0（start == end）触发仍是 error 的 zh_cps，使单元受控失败。
     en = "There are items here."
     cfg = load_config()
     cfg["llm"]["model"] = "test-model"
     cfg["translate"]["compress_max_retries"] = 0  # 失败即止，便于断言审计
     words = en.split()
     cue = Cue(cue_id=0, sentence_id=0, word_span=(0, len(words) - 1),
-              start=0.0, end=4.0, en_lines=[en], zh_lines=[])
+              start=2.0, end=2.0, en_lines=[en], zh_lines=[])
     refine = case_dir / "refine"
     subtitle = case_dir / "subtitle"
     video_dir = refine / "t033-fail"
@@ -308,11 +311,22 @@ def test_failed_unit_with_number_mismatch_still_writes_warnings(case_dir, monkey
     assert path.is_file(), "失败单元也应落数字告警审计"
     items = json.loads(path.read_text(encoding="utf-8"))["items"]
     assert any(i["type"] == "extra" and i["value"] == "1" for i in items)
+    # 硬门 error 与版式 warning 共存：zh_cps（时长无效）error + 行宽 warning
+    audit = json.loads(
+        (video_dir / "translate" / "units" / "unit_0001.json").read_text(encoding="utf-8"))
+    assert audit["status"] == "failed"
+    checks = {(item["check"], item["level"]) for item in audit["violations"]}
+    assert ("zh_cps", "error") in checks
+    assert ("zh_line_chars", "warning") in checks
 
 
-def test_numeric_occurrences_and_validate_numbers_are_soft(case_dir):
-    """validate_numbers 恒返回空违规；numeric_occurrences 保留多重集口径。"""
-    unit = build_semantic_units(
-        [_cue(["We saw 5 then 5 and 12 items."])], _glossary(), _cfg())[0]
-    assert validate_numbers(unit, "我们看到5和12个项目") == []
+def test_numeric_occurrences_keep_multiset_and_dead_gate_is_gone(case_dir):
+    """T-051 删除恒空 `validate_numbers`；数字口径只由多重集门/告警承载。
+
+    “不复活死代码”是硬要求：这里同时断言模块不再导出它，避免日后有人把
+    空实现加回来当成“数字门已通过”。
+    """
+    import pipeline.semantic_units as semantic_units
+
+    assert not hasattr(semantic_units, "validate_numbers")
     assert [o["value"] for o in numeric_occurrences("有5、5和12个项目")] == ["5", "5", "12"]

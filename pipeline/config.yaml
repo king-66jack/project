@@ -41,7 +41,7 @@ stage1_segment:
 
 stage2_dub:
   enabled: true
-  peak_fix_threshold: 0.95     # T-026：仅 peak > 此值重合成，等于不重试
+  peak_fix_threshold: 0.995    # T-026/T-053：模型自然峰值≈0.990，旧值 0.95 等于每次都重试；仅接近真削波(>0.995)才重合成
   peak_target: 0.7             # 归一化目标
   peak_fix_retries: 1          # T-026：每完整单元最多重合成 1 次（初次不计）
   max_stretch_ratio: 1.1       # B 真实拉伸上限，硬夹紧到 SPEC §6 的 1.1

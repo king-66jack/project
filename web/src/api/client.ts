@@ -105,6 +105,17 @@ export const apiClient: JobClient = {
     });
   },
 
+  /**
+   * POST /api/jobs/{id}/retry → 200 完整 payload（§7.8）：status=queued、stage=null、
+   * percent=0、error=null，artifacts 保留旧产物。仅 failed/cancelled 可重跑，
+   * 其余状态 409 job_not_retryable，不存在 404 job_not_found，统一错误体经 ClientError 透出。
+   */
+  retryJob(id) {
+    return requestJson<JobPayload>(`/api/jobs/${encodeURIComponent(id)}/retry`, {
+      method: 'POST',
+    });
+  },
+
   /** GET /api/jobs/{id}（§7.2）；404 由统一错误体透出。 */
   getJob(id) {
     return requestJson<JobPayload>(`/api/jobs/${encodeURIComponent(id)}`);

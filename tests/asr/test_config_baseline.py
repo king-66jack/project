@@ -92,7 +92,7 @@ EXPECTED_MINING = {
 EXPECTED_SPLIT = {
     "en_max_chars_per_line": 42,
     "en_max_lines": 2,
-    "zh_max_chars_per_line": 22,
+    "zh_max_chars_per_line": 20,  # T-051：与 T-025 字幕门 20 统一（22->20，只收紧）
     "zh_target_lines": 1,
     "zh_max_lines": 2,
     "total_max_lines": 3,

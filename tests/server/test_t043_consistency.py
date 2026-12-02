@@ -24,7 +24,7 @@ one card's edit silently invalidates another card's frozen surface:
   classification are byte-equal to the T-034/T-037 baseline;
 * web sources -- IPC channel list, ``studyHackDesktop`` bridge and
   ``STUDYHACK_*`` env names keep the T-041 counts (scope: ``web/`` minus
-  ``node_modules`` / ``dist`` / ``release``).
+  ``node_modules`` / ``dist`` / ``release`` / generated ``build``).
 
 Nothing here installs, downloads, builds, starts Electron or writes product
 files.  The real 26G install / 30s smoke / coexistence runs stay MANUAL in
@@ -77,21 +77,24 @@ EXPECTED_CHECK_IDS = (
 EXPECTED_STATUSES = ("PASS", "WARN", "FAIL", "UNKNOWN")
 EXPECTED_INSTALLABLE = ("python_runtime", "model_asr", "model_tts")
 
-# T-041 baseline (2026-12-01 verify, same scope as test_t041_identifiers.py).
+# T-041 baseline (2026-12-03 re-baseline, identical scope/values as
+# tests/web/test_t041_identifiers.py: web/ minus node_modules/dist/release --
+# and minus the generated web/desktop/build tree that the 12-01 numbers counted).
 IDENTIFIER_BASELINE = {
-    "studyhack:": 82,
-    "studyHackDesktop": 48,
-    "STUDYHACK_": 68,
-    "studyhack.last_job_id": 3,
+    "studyhack:": 39,
+    "studyHackDesktop": 23,
+    "STUDYHACK_": 37,
+    "studyhack.last_job_id": 4,
 }
-CARD_EXCLUDED_DIRS = {"node_modules", "dist", "release"}
+CARD_EXCLUDED_DIRS = {"node_modules", "dist", "release", "build"}
+# Nine names live in shipped sources.  ``STUDYHACK_ORIGIN`` was only ever read by
+# ``web/screenshots/t020-capture.mjs`` (pruned 12-01), so it is not a product env.
 EXPECTED_ENV_NAMES = frozenset(
     {
         "STUDYHACK_DESKTOP_TOKEN",
         "STUDYHACK_FFMPEG_DIR",
         "STUDYHACK_JOBS_ROOT",
         "STUDYHACK_MODELS_DIR",
-        "STUDYHACK_ORIGIN",
         "STUDYHACK_PROJECT_ROOT",
         "STUDYHACK_PYTHON",
         "STUDYHACK_PYTHON_ARCHIVE",
@@ -502,7 +505,7 @@ def test_t041_channel_list_matches_protocol_preload_and_main():
 def test_t041_identifier_and_env_baseline_unchanged():
     counts = _count_identifiers(WEB_DIR)
     assert counts == IDENTIFIER_BASELINE, (
-        "内部标识漂移（scope: web/ 排除 node_modules/dist/release）：{0} != {1}".format(
+        "内部标识漂移（scope: web/ 排除 node_modules/dist/release/build）：{0} != {1}".format(
             counts, IDENTIFIER_BASELINE
         )
     )

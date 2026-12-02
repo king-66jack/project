@@ -272,7 +272,7 @@ Stage 4 SRT 写出   → <video>.srt（双语）
 | --------------- | ----------------------------------- | ------------------------------------------- |
 | 英文每行字符    | ≤ 42                                | `split.en_max_chars_per_line`               |
 | 英文行数        | ≤ 2                                 | `split.en_max_lines`                        |
-| 中文每行字数    | ≤ 22                                | `split.zh_max_chars_per_line`               |
+| 中文每行字数    | ≤ 20                                | `split.zh_max_chars_per_line`               |
 | 中文行数        | 1（硬上限 2）                       | `split.zh_max_lines`                        |
 | 单 cue 总行数   | ≤ 3                                 | `split.total_max_lines`                     |
 | 单 cue 英文总量 | ≤ 84 字符 / ≤ 14 词                 | `split.max_chars` / `split.max_words`       |

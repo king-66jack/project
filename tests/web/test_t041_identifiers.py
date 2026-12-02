@@ -5,16 +5,25 @@ internal identifiers (IPC channels, bridge, env prefix, localStorage key) stay
 byte-for-byte, while user-visible brand text is DubStudio.
 
 Scope, as stated by the card: `web/` minus `node_modules`, `dist`, `release`.
-Counted the same way as `grep -rIo <literal> web/` (text files only, binary
-files skipped by the NUL-byte heuristic, non-overlapping occurrences).
+Counting generated build output would measure a product of the sources, not the
+sources themselves, so the untracked `web/desktop/build` tree (tsc output plus
+copied python/ffmpeg payload) is excluded as well.
 
-Baseline provenance note (2026-12-01 verify):
-  * `studyhack:` 82, `studyHackDesktop` 48, `studyhack.last_job_id` 3 are
-    identical in both scopes (the release tree contributes 0 text matches).
-  * `STUDYHACK_` is 68 inside the card's scope; the card's 122 only reproduces
-    when `web/desktop/release/win-unpacked/resources/{server,pipeline}` (a build
-    artifact copy of the frozen sources, +54) is included. Both numbers are
-    asserted below so the discrepancy stays documented instead of hidden.
+Baseline provenance note (2026-12-03 re-baseline):
+  * Counted the same way as `grep -rIo <literal> web/` (text files only, binary
+    files skipped by the NUL-byte heuristic, non-overlapping occurrences).
+  * `studyhack:` 39, `studyHackDesktop` 23, `STUDYHACK_` 37,
+    `studyhack.last_job_id` 4.  Independently reproduced over the tracked tree
+    with `git grep -I -o -F <literal> -- web`.
+  * The 12-01 figures (82/48/68/3) were polluted by `web/desktop/build`
+    (today's copy alone adds +36 `studyhack:`, +18 `studyHackDesktop`,
+    +27 `STUDYHACK_`) and by an older, larger build payload.
+  * `studyhack.last_job_id` 3 -> 4 is a contract addition, not drift: App.tsx
+    重跑功能按 SPEC §5 写回恢复键（另一处见 electron-builder.yml 注释）。
+  * The card's 122 for `STUDYHACK_` only reproduces when
+    `web/desktop/release/win-unpacked/resources/{server,pipeline}` (a build
+    artifact copy of the frozen sources) is included; that payload is absent
+    locally, so the check below skips.
 """
 
 import re
@@ -27,13 +36,14 @@ WEB = ROOT / "web"
 DESKTOP = WEB / "desktop"
 SRC = DESKTOP / "src"
 
-# Trade scope as written on the card: web/ minus node_modules, dist, release.
-CARD_EXCLUDED_DIRS = {"node_modules", "dist", "release"}
+# Card scope (web/ minus node_modules, dist, release) plus the generated
+# `web/desktop/build` tree, which is a product of the sources rather than source.
+CARD_EXCLUDED_DIRS = {"node_modules", "dist", "release", "build"}
 BASELINE = {
-    "studyhack:": 82,
-    "studyHackDesktop": 48,
-    "STUDYHACK_": 68,
-    "studyhack.last_job_id": 3,
+    "studyhack:": 39,
+    "studyHackDesktop": 23,
+    "STUDYHACK_": 37,
+    "studyhack.last_job_id": 4,
 }
 # Card value for STUDYHACK_ = source 68 + release/win-unpacked copies 54.
 BASELINE_STUDYHACK_WITH_RELEASE = 122
@@ -93,20 +103,20 @@ def test_internal_identifiers_are_present():
 def test_internal_identifier_counts_match_card_scope_baseline():
     counts = _count_occurrences(WEB, BASELINE.keys(), CARD_EXCLUDED_DIRS)
     assert counts == BASELINE, (
-        "内部标识出现次数漂移（scope: web/ 排除 node_modules/dist/release）："
+        "内部标识出现次数漂移（scope: web/ 排除 node_modules/dist/release/build）："
         f"{counts} != {BASELINE}"
     )
 
 
 def test_studyhack_env_count_122_is_source_plus_release_artifact():
-    """卡内基线 122 只有在把 release 旧构建产物计入时才复现（68 + 54）。"""
+    """卡内基线 122 历来是把 release 旧构建产物计入时的值；产物已不在本地则跳过。"""
     resources = DESKTOP / "release" / "win-unpacked" / "resources"
     if not resources.is_dir():
         pytest.skip("web/desktop/release/win-unpacked 不存在，无从复现 122 口径")
 
     with_release = _count_occurrences(WEB, ["STUDYHACK_"], {"node_modules", "dist"})
     assert with_release["STUDYHACK_"] == BASELINE_STUDYHACK_WITH_RELEASE, (
-        "含 release 旧产物时 STUDYHACK_ 应为 122（源 68 + 产物副本 54），实际 "
+        "含 release 旧产物时 STUDYHACK_ 应为 122（源 + 产物副本），实际 "
         f"{with_release['STUDYHACK_']}"
     )
 

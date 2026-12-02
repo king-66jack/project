@@ -1,10 +1,11 @@
 """翻译响应校验器单测（M11，全离线；cfg 真实 config.yaml + 注入覆盖）。
 
-覆盖（M11 验收清单）：cue_id 集合精确匹配（漏/多/重 -> 整块拒）/
-逐 cue 行数预算（en2->zh1、en1->zh<=2、en3 无预算、总行数与每行字数）/
-中文 CPS 门（含 8 字/秒边界与无效时长）/ 术语命中（translate 缺译名、
-keep 缺原词均拒；keep 大小写不敏感）/ 语言纯度仅警告不拒 / zh 非空 /
-响应形态门 / build_blocks -> validate_response 集成回路。
+覆盖（M11 验收清单 + T-051 门清理）：cue_id 只保留“重复”一条 error（缺/多两条
+已随确定性回映射合并删除）/ 逐 cue 行数预算（en2->zh1、en1->zh<=2、en3 无预算、
+总行数与每行字数 20）/ 中文 CPS 宽容带（T-048 v2：cap 目标、超 cap 至 soft_cap
+只 warning、无效时长仍 error）/ 术语命中（translate 缺译名、keep 缺原词均拒；
+keep 大小写不敏感；未知 policy 只 warning）/ 语言纯度仅警告不拒 / 响应形态门 /
+build_blocks -> validate_response 集成回路。
 
 块对象用 types.SimpleNamespace 轻桩（校验器只依赖 cue_ids / cues /
 terms_by_cue 三个属性，鸭子类型）；Cue 为真实 schema 对象。
@@ -14,7 +15,7 @@ import types
 
 from pipeline.config import load_config
 from pipeline.schema import Cue
-from pipeline.translate_validate import ascii_only_cue_ids, validate_response
+from pipeline.translate_validate import validate_response
 
 CFG = load_config()
 
@@ -84,7 +85,7 @@ def test_shape_zh_not_string():
 
 
 # ---------------------------------------------------------------------------
-# 门 1：cue_id 集合精确匹配（漏/多/重 -> 整块拒）
+# 门 1：cue_id（T-051 合并：只保留“重复”一条 error）
 # ---------------------------------------------------------------------------
 
 
@@ -95,23 +96,26 @@ def test_cue_ids_exact_match_ok():
     assert ok and violations == []
 
 
-def test_missing_cue_id_rejects_block():
-    cues = [_cue(0, ["a"]), _cue(1, ["b"]), _cue(2, ["c"])]
+def test_missing_cue_id_no_longer_reports_cue_id_set():
+    """T-051：片段由确定性回映射产出，缺 cue 的 `cue_id_set` 报错已删。
+
+    生产 0 触发；保留断言的是“删除后不得冒出新的 error 门”，缺的 cue 只是
+    不参与逐 cue 校验，块内其余 cue 照常校验（此处仍因内容合法而通过）。
+    """
+    cues = [_cue(0, ["hello world"]), _cue(1, ["a"]), _cue(2, ["another line"])]
     ok, violations = validate_response(
-        _block(cues), _resp((0, "甲"), (2, "丙")), CFG)
-    assert not ok
-    assert _checks(violations) == ["cue_id_set"]
-    assert violations[0]["cue_id"] == 1
-    assert "缺少" in violations[0]["reason"]
+        _block(cues), _resp((0, "你好"), (2, "另外一句")), CFG)
+    assert ok, violations
+    assert "cue_id_set" not in _checks(violations)
 
 
-def test_extra_cue_id_rejects_block():
-    cues = [_cue(0, ["a"])]
+def test_extra_cue_id_no_longer_reports_cue_id_set():
+    """T-051：多出的 cue_id 不再报 `cue_id_set` error，且不参与逐 cue 校验。"""
+    cues = [_cue(0, ["hello world"])]
     ok, violations = validate_response(
-        _block(cues), _resp((0, "甲"), (9, "乙")), CFG)
-    assert not ok
-    assert _checks(violations) == ["cue_id_set"]
-    assert violations[0]["cue_id"] == 9
+        _block(cues), _resp((0, "你好"), (9, "乙")), CFG)
+    assert ok, violations
+    assert "cue_id_set" not in _checks(violations)
 
 
 def test_duplicate_cue_id_rejects_block():
@@ -161,7 +165,11 @@ def test_content_valid_requires_cjk_unless_keep_term():
 
 
 def test_ascii_only_exemptions_a_to_d():
-    """A2：keep 术语 / URL / 标签缩写 / 功能词数字，均无剩余实义词 -> 豁免。"""
+    """A2：keep 术语 / URL / 标签缩写 / 功能词数字，均无剩余实义词 -> 豁免。
+
+    T-051 删除了 `ascii_only_cue_ids` 死代码（仅 `__all__` 引用），行为只由
+    `validate_response` 的 A2 分支承载，这里直接断言该分支结果。
+    """
     cases = [
         (["BGP"], {0: [{"term": "BGP", "zh": "BGP", "policy": "keep"}]}),
         (["cs168.io/exam"], {}),
@@ -170,7 +178,6 @@ def test_ascii_only_exemptions_a_to_d():
     ]
     for en, terms in cases:
         block = _block([_cue(0, en)], terms_by_cue=terms)
-        assert ascii_only_cue_ids(block, CFG, {0: "ASCII"}) == {0}, en
         ok, violations = validate_response(block, _resp((0, "ASCII")), CFG)
         assert ok and violations == [], (en, violations)
 
@@ -181,17 +188,15 @@ def test_ascii_only_not_exempt_with_content_word():
         [_cue(0, ["the OpenFlow interface"])],
         terms_by_cue={0: [{"term": "OpenFlow", "zh": "OpenFlow",
                            "policy": "keep"}]})
-    assert ascii_only_cue_ids(block, CFG, {0: "ASCII"}) == set()
     ok, violations = validate_response(block, _resp((0, "ASCII")), CFG)
     assert not ok
+    assert _checks(violations) == ["content_valid"]
 
 
 def test_ascii_only_cues_not_invalid():
-    """ASCII-only cue 计数正确且不计入 invalid（validate_response 全绿）。"""
+    """ASCII-only cue 不计入 invalid（validate_response 全绿）。"""
     cues = [_cue(0, ["R1", "R3", "D"]), _cue(1, ["SDN WAN"])]
     block = _block(cues)
-    applied = {0: "ASCII", 1: "ASCII"}
-    assert ascii_only_cue_ids(block, CFG, applied) == {0, 1}
     ok, violations = validate_response(
         block, _resp((0, "ASCII"), (1, "ASCII")), CFG)
     assert ok
@@ -221,8 +226,10 @@ def test_en2_to_zh_one_line_ok_and_two_lines_rejected():
     assert ok and violations == []
     ok, violations = validate_response(
         _block(cues), _resp((0, "第一行\n第二行")), CFG)
-    assert not ok
+    # T-055：en2 只允许 1 行；越界降为 warning（只记录），不再判失败。
+    assert ok is True
     assert _checks(violations) == ["line_budget"]
+    assert violations[0]["level"] == "warning"
 
 
 def test_en1_to_zh_two_lines_ok_three_rejected():
@@ -232,49 +239,68 @@ def test_en1_to_zh_two_lines_ok_three_rejected():
     assert ok and violations == []
     ok, violations = validate_response(
         _block(cues), _resp((0, "一\n二\n三")), CFG)
-    assert not ok
+    # T-055：超出行数只记 warning，单元仍发布。
+    assert ok is True
     assert _checks(violations) == ["line_budget"]
+    assert violations[0]["level"] == "warning"
 
 
 def test_en3_leaves_no_zh_line_budget():
     cues = [_cue(0, ["one", "two", "three"])]  # en 3 行 -> 允许 0 行
     ok, violations = validate_response(_block(cues), _resp((0, "任意")), CFG)
-    assert not ok
+    # T-055：允许 0 行仍是 warning 口径，不阻断发布。
+    assert ok is True
     assert _checks(violations) == ["line_budget"]
+    assert violations[0]["level"] == "warning"
 
 
 def test_zh_line_char_limit():
+    """T-051：`split.zh_max_chars_per_line` 22 -> 20（与 T-025 统一，只收紧）。"""
     cues = [_cue(0, ["short line"])]
-    ok, violations = validate_response(_block(cues), _resp((0, "字" * 22)), CFG)
+    ok, violations = validate_response(_block(cues), _resp((0, "字" * 20)), CFG)
     assert ok and violations == []
-    ok, violations = validate_response(_block(cues), _resp((0, "字" * 23)), CFG)
-    assert not ok
+    ok, violations = validate_response(_block(cues), _resp((0, "字" * 21)), CFG)
+    # T-055：行宽越界降为 warning（40/20 边界数值不变，只是不再 error）。
+    assert ok is True
     assert _checks(violations) == ["zh_line_chars"]
-    assert "23" in violations[0]["reason"]
+    assert violations[0]["level"] == "warning"
+    assert "21" in violations[0]["reason"]
+    assert "20" in violations[0]["reason"]
 
 
 # ---------------------------------------------------------------------------
-# 门 3：中文语速（<= 8 字/秒）
+# 门 3：中文语速宽容带（T-048 v2：cap 目标 / soft_cap warning / line_cap 失败）
 # ---------------------------------------------------------------------------
 
 
-def test_cps_boundary_ok_and_over_rejected():
-    cues = [_cue(0, ["some english words here"])]  # 4.0s -> 上限 32 字
+def test_cps_boundary_ok_and_tolerance_band_tier_b():
+    cues = [_cue(0, ["some english words here"])]  # 4.0s -> cap 32、soft 39
     ok, violations = validate_response(
         _block(cues), _resp((0, "字" * 16 + "\n" + "字" * 16)), CFG)
-    assert ok and violations == []  # 32 字 / 4s = 8.0（边界不超）
+    assert ok and violations == []  # 32 字 = cap（A 档，边界不超）
     ok, violations = validate_response(
         _block(cues), _resp((0, "字" * 17 + "\n" + "字" * 16)), CFG)
-    assert not ok  # 33 字 / 4s = 8.25 > 8（每行 17/16 均 <= 22）
-    assert _checks(violations) == ["zh_cps"]
+    assert ok  # 33 字 / 4s：超 cap 但 <= soft_cap 39 -> B 档 warning 发布
+    assert _checks(violations) == ["zh_cps_tolerance"]  # 每行 17/16 均 <= 20
+    warning = violations[0]
+    assert warning["level"] == "warning"
+    assert warning["tier"] == "B"
+    assert warning["retry_recommended"] is False
+    assert warning["zh_chars"] == 33
+    assert warning["cap"] == 32
+    assert warning["soft_cap"] == 39
+    assert warning["line_cap"] == 40  # T-051：en1 两行 × 20（原 44 = 22×2）
 
 
-def test_cps_over_limit_rejected():
+def test_cps_over_cap_within_soft_cap_is_warning():
     cues = [_cue(0, ["some english words here"], start=0.0, end=2.0)]
     ok, violations = validate_response(
         _block(cues), _resp((0, "这是超过语速限制的长译文测试用例共廿字")), CFG)
-    assert not ok  # 20 字 / 2s = 10.0 > 8（单行 20 <= 22）
-    assert _checks(violations) == ["zh_cps"]
+    assert ok  # 20 字 / 2s：cap 16、soft 20 -> B 档 warning 发布
+    assert _checks(violations) == ["zh_cps_tolerance"]  # 单行 20 <= 20
+    assert violations[0]["tier"] == "B"
+    assert violations[0]["cap"] == 16
+    assert violations[0]["soft_cap"] == 20
 
 
 def test_cps_invalid_duration_rejected():
@@ -366,11 +392,17 @@ def test_purity_allows_short_acronyms_and_keep_terms():
 
 
 def test_zh_empty_rejected():
+    """T-051 删除了片段层 `zh_empty`；空串仍必须失败，由 A1 承载同一条 error。
+
+    底线不放宽：空译文不得通过（整单元 `zh_empty` 依旧存在，见
+    tests/asr/test_translation_fragment_ascii.py 与 semantic_units 用例）。
+    """
     cues = [_cue(0, ["words here"])]
     for zh in ("", "  \n  "):
         ok, violations = validate_response(_block(cues), _resp((0, zh)), CFG)
         assert not ok
-        assert _checks(violations) == ["zh_empty"]
+        assert _checks(violations) == ["content_valid"]
+        assert violations[0]["level"] == "error"
 
 
 # ---------------------------------------------------------------------------
@@ -488,34 +520,27 @@ def test_term_keep_whitespace_normalized(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# 门 7 数字规则（C 修单，warning 级）：连续中文数字串 >=3 字符
+# 门 7（T-051 删除）：zh_numeral 连续中文数字串告警已删除，不得复活
 # ---------------------------------------------------------------------------
 
 
-def test_zh_numeral_run_warns_not_rejects(tmp_path):
-    """「五十五二十一」类连续数字串 -> warning，不拒块（照常通过）。"""
+def test_zh_numeral_gate_removed(tmp_path):
+    """原 `zh_numeral` warning（连续中文数字串 ≥3）已删：同样输入现在完全无违规。
+
+    删除理由（T-051 门表 #10）：与数字多重集门重复、生产 0 触发、无消费方。
+    这里同时钉住“不得复活”，避免旧告警以别的 check 名回到成功路径。
+    """
     block = _block([_cue(0, ["five five twenty one request"])])
     ok, violations = validate_response(
         block, _resp((0, "五十五二十一一个请求")), CFG)
-    assert ok  # 警告级不拒块
-    assert _checks(violations) == ["zh_numeral"]
-    assert violations[0]["level"] == "warning"
-    assert "五十五二十一" in violations[0]["reason"]
+    assert ok
+    assert violations == [], violations
 
 
-def test_zh_numeral_short_runs_ignored(tmp_path):
-    """「一个/两种/一些」等 1-2 字组合不误伤（阈值 >=3）。"""
-    block = _block([_cue(0, ["some examples here"])])
-    ok, violations = validate_response(
-        block, _resp((0, "举一个例子和两种情况，一些细节")), CFG)
-    assert ok and violations == []
-
-
-def test_zh_numeral_arabic_preferred(tmp_path):
-    """阿拉伯数字写法（521）无警告；「一千五百」四字串仍提示。"""
+def test_zh_numeral_absent_from_check_names():
+    """不留任何 `zh_numeral` 级别条目（含 1500/一千五百 两种写法）。"""
     block = _block([_cue(0, ["fifteen hundred requests"])])
-    ok, violations = validate_response(block, _resp((0, "有1500个请求")), CFG)
-    assert ok and violations == []
-    ok, violations = validate_response(block, _resp((0, "有一千五百个请求")), CFG)
-    assert ok  # 警告级
-    assert _checks(violations) == ["zh_numeral"]
+    for zh in ("有1500个请求", "有一千五百个请求"):
+        ok, violations = validate_response(block, _resp((0, zh)), CFG)
+        assert ok, (zh, violations)
+        assert "zh_numeral" not in _checks(violations), (zh, violations)

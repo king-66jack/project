@@ -89,6 +89,9 @@ def test_retry_reruns_only_failed_stage(tmp_path, wait_until):
 def test_zero_exit_with_half_finished_outputs_fails_without_artifacts(tmp_path, wait_until):
     runner, store, _, _, _ = synthetic_runner(tmp_path, omit_output="compress")
     create_job(store)
+    paths = store.paths("job-a")
+    (paths.runner_state_dir / "executor.marker").write_text(
+        "stale executor marker\n", encoding="utf-8")
     runner.start()
     try:
         runner.submit("job-a")
@@ -99,5 +102,7 @@ def test_zero_exit_with_half_finished_outputs_fails_without_artifacts(tmp_path, 
         assert state.artifacts == []
         assert "compress" not in store.load_stage_state("job-a")["stages"]
         assert not store.paths("job-a").output.joinpath("bilingual.srt").exists()
+        assert not (paths.runner_state_dir / "executor.pid").exists(), "executor.pid 未清理"
+        assert not (paths.runner_state_dir / "executor.marker").exists(), "executor.marker 未清理"
     finally:
         runner.stop()

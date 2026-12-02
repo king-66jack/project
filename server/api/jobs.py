@@ -1,4 +1,5 @@
-"""DESIGN §7.1/§7.2/§7.3/§7.5/§7.7: create, query, cancel, stream and history.
+"""DESIGN §7.1/§7.2/§7.3/§7.5/§7.7/§7.8: create, query, cancel, stream, history
+and manual retry.
 
 All state lives in the T-004 Runner (``job.json`` + ``events.jsonl``); this
 module only validates input, maps states to the frozen payload and streams
@@ -255,6 +256,37 @@ def _delete_blocking(runner: Runner, job_id: str) -> None:
         ) from exc
 
 
+# ----------------------------------------------------------------- retry job ---
+
+
+@router.post("/api/jobs/{job_id}/retry")
+async def retry_job(
+    job_id: str, runner: Runner = Depends(get_runner_service)
+) -> JSONResponse:
+    """§7.8: requeue a ``failed``/``cancelled`` job, return the §7.2 payload.
+
+    Resumption is owned by the Runner (``stage_state`` fingerprints skip finished
+    stages); this route only validates the id, calls ``Runner.retry`` and maps the
+    two frozen errors.  The trigger time is recorded in the appended ``queued``
+    event (``seq``/``ts`` of ``events.jsonl``), not added to the payload.
+    """
+    state = await asyncio.to_thread(_retry_blocking, runner, str(job_id))
+    return JSONResponse(state.to_payload())
+
+
+def _retry_blocking(runner: Runner, job_id: str) -> JobState:
+    """State check + enqueue happen inside ``Runner.retry`` (single lock)."""
+    validate_job_id(job_id)
+    try:
+        return runner.retry(job_id)  # resets stage/percent/error, clears cancel.flag
+    except JobNotFound as exc:
+        raise ApiError(
+            404, "job_not_found", "job {0!r} does not exist".format(job_id)
+        ) from exc
+    except JobConflict as exc:
+        raise ApiError(409, "job_not_retryable", str(exc)) from exc
+
+
 # ---------------------------------------------------------------- SSE events ---
 
 
@@ -337,5 +369,6 @@ __all__ = [
     "get_job",
     "job_events",
     "list_jobs",
+    "retry_job",
     "router",
 ]

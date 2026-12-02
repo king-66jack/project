@@ -10,16 +10,18 @@ interface TaskLibraryViewProps {
   error: string | null;
   activeJobId: string | null;
   deletingId: string | null;
+  retryingId: string | null;
   deleteError: JobDeleteErrorInfo | null;
   onRefresh: () => void;
   onOpen: (job: JobPayload) => void;
   onDelete: (job: JobPayload) => void;
+  onRetry?: (job: JobPayload) => void;
   onCreate: () => void;
 }
 
 export function TaskLibraryView({
-  jobs, loading, error, activeJobId, deletingId, deleteError,
-  onRefresh, onOpen, onDelete, onCreate,
+  jobs, loading, error, activeJobId, deletingId, retryingId, deleteError,
+  onRefresh, onOpen, onDelete, onRetry, onCreate,
 }: TaskLibraryViewProps) {
   return (
     <div className="view view-library">
@@ -36,10 +38,12 @@ export function TaskLibraryView({
         error={error}
         activeJobId={activeJobId}
         deletingId={deletingId}
+        retryingId={retryingId}
         deleteError={deleteError}
         onRefresh={onRefresh}
         onOpen={onOpen}
         onDelete={onDelete}
+        onRetry={onRetry}
       />
     </div>
   );

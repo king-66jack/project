@@ -1,7 +1,10 @@
-"""T-032: startup reconcile of stale ``cancelling`` jobs and safe deletion.
+"""T-032/T-052 A1: startup reconcile of stale ``cancelling``/``running`` jobs.
 
 Liveness needs all three facts (PID + job marker on command line + plausible
 start time); an unanswerable process query is conservatively "possibly active".
+T-052 A1 adds the ``running`` branch: no live executor -> ``failed``/
+``runner_lost`` with ``stage``/``percent`` kept.  ``queued`` is still never
+rewritten and terminal states are never touched.
 All fixtures stay under tests/server/.tmp/ via the local tmp_path fixture.
 """
 from __future__ import annotations
@@ -17,9 +20,14 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from runner import JobStore, Runner, RunnerSettings, Status
+from runner import JobConflict, JobStore, Runner, RunnerSettings, Status
 from runner.models import SCHEMA_VERSION
-from runner.runner import ProcessInfo, ProcessInspector
+from runner.runner import (
+    RUNNER_LOST_CODE,
+    RUNNER_LOST_MESSAGE,
+    ProcessInfo,
+    ProcessInspector,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -44,11 +52,13 @@ def _make_runner(tmp_path, processes=None):
     return runner, store, inspector
 
 
-def _seed(store, job_id, status="cancelling", percent=42, *, created_at=None):
+def _seed(store, job_id, status="cancelling", percent=42, *, created_at=None,
+          stage=None):
     store.create(job_id, voice_id="voice_odette")
     state = store.load(job_id)
     state.status = status
     state.percent = percent
+    state.stage = stage
     store.emit(state)
     if created_at is not None:
         # Backdate the first event so the plausibility window is deterministic.
@@ -167,18 +177,126 @@ def test_uncertain_snapshot_failure_keeps_cancelling(tmp_path):
     assert store.events(job_id) == before_events
 
 
-def test_queued_and_running_orphans_are_not_touched(tmp_path):
-    """queued/running 孤儿不在本卡范围：保持原状态、无新事件。"""
+def test_running_orphan_without_executor_fails_with_runner_lost(tmp_path):
+    """T-052 A1：running 无执行器 → failed/runner_lost，stage/percent 保留，追加 1 事件。"""
+    job_id = "orphan-running"
     runner, store, inspector = _make_runner(tmp_path, processes=[])
-    for status in ("queued", "running"):
-        _seed(store, "orphan-{0}".format(status), status=status)
-    before = {status: store.events("orphan-{0}".format(status)) for status in ("queued", "running")}
+    _seed(store, job_id, status="running", percent=2, stage="asr")
+    # A live-looking artifact set must survive untouched.
+    paths = store.paths(job_id).ensure()
+    (paths.work / "partial.bin").write_bytes(b"partial work\n")
+    before_events = store.events(job_id)
+    before_files = _snapshot(store.jobs_root, job_id)
+
+    assert runner.reconcile() == [job_id]
+
+    state = store.load(job_id)
+    assert state.status == "failed"
+    assert state.error == {"code": RUNNER_LOST_CODE, "message": RUNNER_LOST_MESSAGE}
+    assert state.stage == "asr" and state.percent == 2, "进度/阶段不得回退为 null/0"
+    events = store.events(job_id)
+    assert len(events) == len(before_events) + 1, "只允许追加 1 条事件"
+    last = events[-1]
+    assert set(last) == {"seq", "ts", "payload"}
+    assert last["seq"] == before_events[-1]["seq"] + 1
+    assert last["payload"] == state.to_payload()
+    assert last["payload"]["status"] == "failed"
+    after_files = _snapshot(store.jobs_root, job_id)
+    changed = {name for name in before_files
+               if before_files[name] != after_files.get(name)}
+    assert changed == {"job.json", "events.jsonl"}, "只写 job.json + events.jsonl"
+    assert set(before_files) == set(after_files), "不得删除目录/产物"
+    assert (paths.work / "partial.bin").read_bytes() == b"partial work\n"
+
+
+def test_queued_orphan_is_never_rewritten(tmp_path):
+    """T-052 红线：queued 不在自动改写范围，无新事件、字节不变。"""
+    job_id = "orphan-queued"
+    runner, store, inspector = _make_runner(tmp_path, processes=[])
+    _seed(store, job_id, status="queued", percent=0)
+    before_events = store.events(job_id)
+    before_files = _snapshot(store.jobs_root, job_id)
 
     assert runner.reconcile() == []
-    for status in ("queued", "running"):
-        job_id = "orphan-{0}".format(status)
-        assert store.load(job_id).status == status
-        assert store.events(job_id) == before[status]
+    assert store.load(job_id).status == "queued"
+    assert store.events(job_id) == before_events
+    assert _snapshot(store.jobs_root, job_id) == before_files
+
+
+def test_live_running_executor_is_kept_and_delete_conflicts(tmp_path):
+    """T-052 A1：活跃 PID（命令行含标记 + 启动时间合理）不误杀，DELETE 仍 409。"""
+    job_id = "live-running"
+    runner, store, inspector = _make_runner(tmp_path)
+    _seed(store, job_id, status="running", percent=12, stage="tts",
+          created_at=datetime.now(timezone.utc) - timedelta(seconds=60))
+    inspector.processes = [_active_process(job_id, store.paths(job_id).root)]
+    before_events = store.events(job_id)
+
+    verdict = runner.executor_verdict(job_id)
+    assert verdict.active and not verdict.uncertain and verdict.deletable is False
+    assert runner.reconcile() == []
+    state = store.load(job_id)
+    assert state.status == "running" and state.stage == "tts" and state.percent == 12
+    assert state.error is None
+    assert store.events(job_id) == before_events
+
+    with pytest.raises(JobConflict):
+        runner.delete(job_id)
+    assert store.load(job_id).status == "running"
+
+
+def test_uncertain_snapshot_keeps_running_orphan(tmp_path):
+    """进程查询失败（不可知）→ running 保守保留，不改写、不落 failed。"""
+    job_id = "uncertain-running"
+    runner, store, inspector = _make_runner(tmp_path, processes=None)
+    inspector.snapshot = lambda: None
+    _seed(store, job_id, status="running", percent=2, stage="asr")
+    before_events = store.events(job_id)
+
+    assert runner.executor_verdict(job_id).uncertain is True
+    assert runner.reconcile() == []
+    assert store.load(job_id).status == "running"
+    assert store.events(job_id) == before_events
+
+
+def test_succeeded_job_is_never_rewritten(tmp_path):
+    """终态永不改写：succeeded 字节不变、无新事件。"""
+    job_id = "done-job"
+    runner, store, inspector = _make_runner(tmp_path, processes=[])
+    _seed(store, job_id, status="succeeded", percent=100, stage="render")
+    before_events = store.events(job_id)
+    before_files = _snapshot(store.jobs_root, job_id)
+
+    assert runner.reconcile() == []
+    assert store.load(job_id).status == "succeeded"
+    assert store.events(job_id) == before_events
+    assert _snapshot(store.jobs_root, job_id) == before_files
+
+
+def test_reconcile_splits_cancelling_from_running_in_one_pass(tmp_path):
+    """同一批：cancelling→cancelled（不变）、running→failed、queued/succeeded 不动。"""
+    runner, store, inspector = _make_runner(tmp_path, processes=[])
+    ids = {
+        "cancelling": "batch-cancelling",
+        "running": "batch-running",
+        "queued": "batch-queued",
+        "succeeded": "batch-succeeded",
+    }
+    _seed(store, ids["cancelling"], status="cancelling", percent=30)
+    _seed(store, ids["running"], status="running", percent=45, stage="stage1")
+    _seed(store, ids["queued"], status="queued", percent=0)
+    _seed(store, ids["succeeded"], status="succeeded", percent=100, stage="render")
+    untouched = {name: _snapshot(store.jobs_root, ids[name])
+                 for name in ("queued", "succeeded")}
+
+    assert runner.reconcile() == [ids["cancelling"], ids["running"]]
+    assert store.load(ids["cancelling"]).status == "cancelled"
+    failed = store.load(ids["running"])
+    assert failed.status == "failed" and failed.error["code"] == RUNNER_LOST_CODE
+    assert failed.stage == "stage1" and failed.percent == 45
+    for name in ("queued", "succeeded"):
+        assert store.load(ids[name]).status == name
+        assert _snapshot(store.jobs_root, ids[name]) == untouched[name]
 
 
 def test_reconcile_writes_only_job_json_and_events_jsonl(tmp_path):

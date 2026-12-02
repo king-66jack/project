@@ -151,6 +151,36 @@ class JobStore:
         with self._lock:
             return self._append_event(self.paths(state.id), state)
 
+    def append_audit(
+        self,
+        job_id: str,
+        check: str,
+        level: str = "warning",
+        details: Optional[Dict[str, Any]] = None,
+        state: Optional[JobState] = None,
+    ) -> Dict[str, Any]:
+        """Append one audit line (T-052) that stays a valid ``events.jsonl`` event.
+
+        DESIGN §3 requires every line to carry ``seq``/``ts``/``payload`` and the
+        payload to mirror ``GET /api/jobs/{id}``; the audit identity is added as
+        top-level ``check``/``level``/``details``.  SSE only forwards ``payload``,
+        so the frozen stream shape is unchanged, and going through the same
+        sequence counter keeps ``seq`` strictly increasing.
+        """
+        with self._lock:
+            paths = self.paths(job_id)
+            if state is None:
+                state = self._load_locked(job_id)
+            return self._append_event(
+                paths,
+                state,
+                extra={
+                    "check": str(check),
+                    "level": str(level),
+                    "details": dict(details or {}),
+                },
+            )
+
     # ---------------------------------------------------------------- events ---
 
     def events(self, job_id: str, after_seq: int = 0) -> List[Dict[str, Any]]:
@@ -222,10 +252,17 @@ class JobStore:
             self._seq[job_id] = int(events[-1]["seq"]) if events else 0
         return self._seq[job_id]
 
-    def _append_event(self, paths: JobPaths, state: JobState) -> Dict[str, Any]:
+    def _append_event(
+        self,
+        paths: JobPaths,
+        state: JobState,
+        extra: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         paths.ensure()
         seq = self._seq_locked(paths) + 1
-        event = {"seq": seq, "ts": _utc_now(), "payload": state.to_payload()}
+        event: Dict[str, Any] = {"seq": seq, "ts": _utc_now(), "payload": state.to_payload()}
+        if extra:
+            event.update(extra)
         line = json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n"
         with open(paths.events_jsonl, "ab") as handle:
             handle.write(line.encode("utf-8"))

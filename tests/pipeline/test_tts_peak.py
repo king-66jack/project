@@ -45,7 +45,8 @@ def _assert_config_fails_before_model_load(tts, monkeypatch, tmp_path, config_pa
 
 def test_repository_config_freezes_t026_peak_policy(tts):
     cfg = _repo_config(tts)
-    assert cfg["peak_fix_threshold"] == 0.95
+    # T-053：模型自然峰值≈0.990，阈值收紧到 0.995，旧 0.95 等于每次都重试
+    assert cfg["peak_fix_threshold"] == 0.995
     assert cfg["peak_fix_retries"] == 1
     assert cfg["peak_target"] == 0.7
 
@@ -248,8 +249,9 @@ def test_normalize_once_with_shared_gain_preserves_samples_and_true_decisions(
     assert [row["text_zh"] for row in manifest["units"]] == ["第一句", "第二句"]
 
     decisions = json.loads((tmp_path / "natural.tts_decisions.json").read_text(encoding="utf-8"))
+    # T-053：decisions 记录实际生效配置，生产值已回填 0.995
     assert decisions["config"] == {
-        "peak_fix_threshold": 0.95, "peak_target": 0.7, "peak_fix_retries": 1}
+        "peak_fix_threshold": 0.995, "peak_target": 0.7, "peak_fix_retries": 1}
     assert decisions["unit_min_duration"] == {
         "source": "stage3_compress.subtitle_gate.min_duration_seconds",
         "seconds": 0.8, "padded_units": 2, "padded_seconds": 1.4}

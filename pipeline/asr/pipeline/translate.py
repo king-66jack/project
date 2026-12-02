@@ -46,12 +46,19 @@ def _load_translation_schema() -> dict:
 
 
 def _atomic_json(path: Path, data) -> None:
+    """临时文件 + ``os.replace`` 原子发布；异常不残留半截 JSON 或 ``.tmp``。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
-    with temporary.open("w", encoding="utf-8") as handle:
-        json.dump(data, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
-    os.replace(temporary, path)
+    try:
+        with temporary.open("w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
 
 
 def _sha256(path: Path) -> str | None:
@@ -140,7 +147,10 @@ def _cached_results(data: dict, units: list[SemanticUnit], fingerprint: str,
             continue
         results[unit.unit_id] = {
             "status": "cached", "zh_text": zh_text, "mapping": checked,
-            "violations": [], "retries": 0,
+            # T-051：重校验得到的 warning 也要留痕，与成功路径同口径。
+            "violations": [item for item in violations
+                           if item.get("level") == "warning"],
+            "retries": 0,
             "number_warnings": [{**warning, "attempt": 1}
                                 for warning in (checked.get("number_warnings") or [])],
             "raw_output": [], "parsed": response,
@@ -148,11 +158,63 @@ def _cached_results(data: dict, units: list[SemanticUnit], fingerprint: str,
     return results, invalid
 
 
+# T-052 A4：每成功 N 个单元增量原子落盘一次，避免单单元失败丢全部已过单元。
+CACHE_FLUSH_UNITS = 10
+
+
+def _cache_records(units: list[SemanticUnit],
+                   results: dict[str, dict]) -> list[dict]:
+    """只收本运行 ``ok`` 与已重校验的 ``cached`` 单元；失败单元永不入缓存。"""
+    records: list[dict] = []
+    for unit in units:
+        result = results.get(unit.unit_id)
+        if not isinstance(result, dict) or result.get("status") not in {"ok",
+                                                                       "cached"}:
+            continue
+        zh_text = result.get("zh_text")
+        if not isinstance(zh_text, str) or not zh_text.strip():
+            continue
+        mapping = result.get("mapping")
+        if not isinstance(mapping, dict) or not mapping.get("applied"):
+            continue
+        records.append({
+            **unit.audit_dict(), "unit_fingerprint": _unit_fingerprint(unit),
+            "zh_text": zh_text, "mapping": mapping, "status": "ok",
+        })
+    return records
+
+
+def _write_cache(cache_path: Path, units: list[SemanticUnit],
+                 results: dict[str, dict], fingerprint: str) -> int:
+    """T-052 A4：把已过单元写成 ``translation.json``（schema 不变、不 bump）。
+
+    条目形状与全量成功路径完全一致（``schema_version`` /
+    ``contract_fingerprint`` / ``word_span_convention`` / 每单元
+    ``unit_fingerprint`` + ``zh_text`` + ``mapping`` + ``status=ok``）。写入是
+    临时文件 + ``os.replace`` 原子替换，不会产生半截 JSON。返回写入条数。
+    """
+    if not fingerprint:
+        return 0
+    records = _cache_records(units, results)
+    if not records:
+        return 0
+    _atomic_json(cache_path, {
+        "schema_version": SEMANTIC_SCHEMA_VERSION,
+        "contract_fingerprint": fingerprint,
+        "word_span_convention": "half_open",
+        "units": records,
+    })
+    return len(records)
+
+
 def _compress_feedback(unit: SemanticUnit, violations: list[dict],
-                       templates_dir: Path | None, cfg: dict) -> str:
+                       templates_dir: Path | None, cfg: dict, *,
+                       overshoot: list[dict] | None = None,
+                       previous_zh: str | None = None) -> str:
     base = templates_dir if templates_dir is not None else (
         Path(__file__).resolve().parents[1] / "templates")
     template = (base / "translate_unit_compress.md").read_text(encoding="utf-8")
+    # 模板 {{violations}} 只装 error（宽容带 B/C 档信息由下方 overshoot 段承载）。
     lines = "\n".join(
         f"- [{item.get('check')}] {item.get('reason')}"
         for item in violations if item.get("level") == "error")
@@ -160,34 +222,113 @@ def _compress_feedback(unit: SemanticUnit, violations: list[dict],
         f"- {term['term']}: policy={term['policy']}, "
         f"required={term['zh'] if term['policy'] == 'translate' else term['term']}"
         for term in unit.terms) or "（无术语）"
-    # T-033：字数上限与 unit_line_budget 同一口径，不复制 22/1–2 行常量。
+    # T-033/T-048v2：cap/soft_cap/line_cap 与 unit_line_budget 同一口径，
+    # 不复制行宽 20/1–2 行/宽容带常量。
     budget = unit_line_budget(unit, cfg)
+    per_cue = "、".join(f"{cue_id}={cap}" for cue_id, cap
+                       in zip(budget["cue_ids"], budget["cue_caps"]))
+    per_soft = "、".join(f"{cue_id}={cap}" for cue_id, cap
+                        in zip(budget["cue_ids"], budget["cue_soft_caps"]))
+    per_line = "、".join(f"{cue_id}={cap}" for cue_id, cap
+                        in zip(budget["cue_ids"], budget["cue_line_caps"]))
+    exempt = [f"{cue_id}（{duration:.2f}s，按行宽 cap {line_cap} 显示）"
+              for cue_id, duration, line_cap, flag
+              in zip(budget["cue_ids"], budget["cue_durations"],
+                     budget["cue_line_caps"], budget["cue_cps_exempt"])
+              if flag]
+    # 说明性文字 qwen3:4b 不执行；预算必须写成硬判据（三档口径）。
     constraint = (
-        f"字数预算：本单元中文总字数 ≤ {budget['total_cap']}"
-        f"（每行 ≤{budget['zh_max_chars_per_line']}，"
-        f"行数合计 {budget['total_lines']}）")
-    return unit.prompt + "\n\n" + template.replace("{{violations}}", lines).replace(
-        "{{terms_required}}", terms) + "\n\n" + constraint
+        f"字数预算（三档判据）：总字数 ≤ {budget['total_cap']} 是目标；"
+        f"总字数 ≤ {budget['total_soft_cap']} 只记 warning（不失败）；"
+        f"超过 {budget['total_soft_cap']} 会触发宽容带唯一一次重试；"
+        f"超过物理行宽上限 {budget['total_line_cap']} 才整单元失败"
+        f"（超一个字即整单元失败只适用于物理行宽 line_cap）。"
+        f"每个 cue 片段还必须 ≤ 该 cue 的 cap"
+        f"（行宽/语速取小；每行 ≤{budget['zh_max_chars_per_line']}，"
+        f"行数合计 {budget['total_lines']}），超出 cap 但 ≤ soft_cap 只记"
+        f" warning、仍要尽快压回；"
+        f"每 cue cap: {per_cue}；"
+        f"每 cue soft_cap: {per_soft}；"
+        f"每 cue line_cap: {per_line}；"
+        f"超短豁免: {'、'.join(exempt) if exempt else '（无）'}。"
+        f"为压进预算宁可省略修饰词、重复主语、语气词，也不得截断、拆单元"
+        f"或按 cue 重译。每个 cue 片段必须含中文字符；英文品牌名前必须紧跟"
+        f"中文（写成「或YouTube」），不得出现「，YouTube」这类纯英文片段。")
+    if overshoot:
+        detail = "、".join(
+            f"{item['cue_id']}={item['zh_chars']}字（soft_cap "
+            f"{item['soft_cap']}，line_cap {item['line_cap']}）"
+            for item in overshoot)
+        constraint += (
+            f"\n本轮是宽容带唯一一次重试：目标每段 ≤ soft_cap，物理上限"
+            f" line_cap。已超 cap 的 cue 片段：{detail}。"
+            f"请把超限片段的字数压回 soft_cap 以内，不删义、不拆单元。")
+    if previous_zh:
+        shorten = any(item.get("check") in {
+            "zh_line_chars", "zh_cps_tolerance",
+            "zh_line_budget_infeasible"} for item in violations)
+        instruction = "请直接改写上一轮译文，修正上述未通过项；不要原样重复。"
+        if shorten:
+            instruction += (
+                f" 压到每行 ≤{budget['zh_max_chars_per_line']} 字；"
+                "至少删 1 字。")
+        constraint += f"\n上一轮译文：{previous_zh}\n{instruction}"
+    return unit.prompt + "\n\n" + template.replace(
+        "{{violations}}", lines).replace(
+        "{{terms_required}}", terms).replace(
+        "{{zh_max_chars_per_line}}",
+        str(budget["zh_max_chars_per_line"])) + "\n\n" + constraint
+
+
+def _tolerance_overshoot(violations: list[dict]) -> list[dict]:
+    """T-048v2：C 档逐 cue 超额清单（数值全部来自 cue_line_budget）。"""
+    return [{"cue_id": item.get("cue_id"),
+             "zh_chars": item.get("zh_chars"),
+             "soft_cap": item.get("soft_cap"),
+             "line_cap": item.get("line_cap")}
+            for item in violations
+            if item.get("check") == "zh_cps_tolerance"]
 
 
 def _translate_unit(unit: SemanticUnit, client, cfg: dict, schema: dict,
                     num_predict: int, templates_dir: Path | None) -> dict:
-    """同一完整单元至多首调 + compress_max_retries 次整体重试。"""
+    """同一完整单元至多首调 + compress_max_retries 次整体重试。
+
+    T-048v2：校验通过的 warning 若含 C 档（``retry_recommended``），在既有
+    总尝试预算内额外允许 **1 次**整体重试（``tolerance_retries <= 1``）；
+    B 档立即返回绝不重试；重试后仍 C 照常发布并保留 warning。
+    """
     retries_limit = int(cfg["translate"]["compress_max_retries"])
     prompt = unit.prompt
     raws: list[str] = []
     parsed = None
     all_violations: list[dict] = []
     number_warnings: list[dict] = []
+    tolerance_retries = 0
+    tolerance_warnings: list[dict] = []
     max_prompt_tokens = int(cfg["llm"]["max_prompt_tokens"])
+
+    def previous_text() -> str | None:
+        if not isinstance(parsed, dict):
+            return None
+        items = parsed.get("translations")
+        if not isinstance(items, list) or not items or not isinstance(items[0], dict):
+            return None
+        text = items[0].get("zh_text")
+        return text if isinstance(text, str) and text else None
+
     for retries in range(retries_limit + 1):
-        estimated_prompt = estimate_tokens(prompt)
-        if estimated_prompt > max_prompt_tokens:
-            all_violations.append({
-                "unit_id": unit.unit_id, "check": "prompt_budget",
-                "reason": f"本轮 prompt 估算 {estimated_prompt} > {max_prompt_tokens}",
-                "level": "error"})
-            break
+        if retries:
+            # T-051：首轮 prompt 预算由调用前门（process_video）检查，这里只
+            # 复核重试 prompt，避免同一检查写两遍。
+            estimated_prompt = estimate_tokens(prompt)
+            if estimated_prompt > max_prompt_tokens:
+                all_violations.append({
+                    "unit_id": unit.unit_id, "check": "prompt_budget",
+                    "reason": f"本轮 prompt 估算 {estimated_prompt} > "
+                              f"{max_prompt_tokens}",
+                    "level": "error"})
+                break
         try:
             parsed, raw = client.chat_json(prompt, schema, num_predict=num_predict)
         except OllamaError as exc:
@@ -214,18 +355,44 @@ def _translate_unit(unit: SemanticUnit, client, cfg: dict, schema: dict,
                         {**warning, "attempt": retries + 1}
                         for warning in (mapping.get("number_warnings") or []))
                 if ok:
-                    return {"status": "ok", "zh_text": parsed["translations"][0]["zh_text"],
-                            "mapping": mapping, "violations": [], "retries": retries,
+                    warning_items = [item for item in violations
+                                     if item.get("level") == "warning"]
+                    tolerance_warnings = [
+                        item for item in warning_items
+                        if item.get("check") == "zh_cps_tolerance"]
+                    tier_c = any(item.get("retry_recommended")
+                                 for item in tolerance_warnings)
+                    if (tier_c and tolerance_retries < 1
+                            and retries < retries_limit):
+                        # 宽容带唯一一次重试：与 compress_max_retries 共享预算。
+                        tolerance_retries += 1
+                        all_violations.extend(tolerance_warnings)
+                        prompt = _compress_feedback(
+                            unit, tolerance_warnings, templates_dir, cfg,
+                            overshoot=_tolerance_overshoot(tolerance_warnings),
+                            previous_zh=previous_text())
+                        continue
+                    # T-051：成功路径把全部 warning（zh_cps_tolerance/
+                    # language_purity/cps_exempt/term_policy）写进单元审计。
+                    return {"status": "ok",
+                            "zh_text": parsed["translations"][0]["zh_text"],
+                            "mapping": mapping, "violations": warning_items,
+                            "retries": retries,
+                            "tolerance_retries": tolerance_retries,
+                            "tolerance_warnings": tolerance_warnings,
                             "number_warnings": number_warnings,
                             "raw_output": raws, "parsed": parsed}
                 all_violations.extend(violations)
         if retries < retries_limit:
-            prompt = _compress_feedback(unit, all_violations, templates_dir, cfg)
+            prompt = _compress_feedback(
+                unit, all_violations, templates_dir, cfg,
+                previous_zh=previous_text())
     raise TranslationError(
         f"{unit.unit_id} 未通过完整单元硬门（整体重试 {retries_limit} 次上限）",
         violations=all_violations,
         diagnostics={"unit_id": unit.unit_id, "raw_output": raws,
                      "parsed": parsed, "retries": retries,
+                     "tolerance_retries": tolerance_retries,
                      "number_warnings": number_warnings})
 
 
@@ -236,9 +403,11 @@ def _publish_bilingual(cues: list[Cue], applied: dict[int, str], path: Path,
     temporary = path.with_name(path.name + ".translate.tmp")
     try:
         stats = write_bilingual_srt(cues, applied, temporary, cfg=cfg)
-        if stats.get("missing") or stats.get("zh_merged_over_budget"):
-            raise TranslationError("双语 SRT 仍有缺译或超预算", violations=[
-                {"unit_id": None, "check": "srt_budget",
+        if stats.get("missing"):
+            # 缺译仍是硬门；行宽/行数超限只记录在 stats 与审计中，
+            # 由 SRT 端合并显示，不再中止整个作业。
+            raise TranslationError("双语 SRT 仍有缺译", violations=[
+                {"unit_id": None, "check": "srt_missing",
                  "reason": f"SRT 统计 {stats}", "level": "error"}])
         os.replace(temporary, path)
         return stats
@@ -307,6 +476,29 @@ def process_video(
     cache_written = False
     bilingual_published = False
     active_client = client
+    # T-052 A4：部分成功缓存所需的运行态（异常路径也要读到，故在 try 外声明）。
+    results: dict[str, dict] = {}
+    fingerprint = ""
+    ok_translated = 0
+    flushed_ok = 0
+
+    def flush_ok_cache(ok_count: int) -> int:
+        """增量落盘已过单元；无新增则不动既有有效缓存（best effort）。"""
+        nonlocal cache_written, flushed_ok
+        if ok_count <= flushed_ok:
+            return 0
+        try:
+            written = _write_cache(cache_path, units, results, fingerprint)
+        except OSError as exc:
+            print(f"警告: 部分成功缓存落盘失败: {exc}")
+            return 0
+        if not written:
+            return 0
+        cache_written = True
+        flushed_ok = ok_count
+        print(f"[translate] 已过单元增量落盘: {written} 条"
+              f"（本运行新译 {ok_count}，累计已过 {written}）")
+        return written
 
     try:
         retries_limit = cfg["translate"]["compress_max_retries"]
@@ -371,7 +563,6 @@ def process_video(
         schema = _load_translation_schema()
         calls_before = active_client.calls if active_client is not None else 0
         retries_before = active_client.retries if active_client is not None else 0
-        results: dict[str, dict] = {}
         for unit in units:
             if unit.unit_id in cached:
                 result = cached[unit.unit_id]
@@ -407,7 +598,9 @@ def process_video(
                 _atomic_json(units_dir / f"{unit.unit_id}.json", {
                     **unit.audit_dict(), "status": "ok", "prompt": unit.prompt,
                     "raw_output": result["raw_output"], "parsed": result["parsed"],
-                    "violations": [], "retries": result["retries"],
+                    "violations": result.get("violations", []),
+                    "retries": result["retries"],
+                    "tolerance_retries": result.get("tolerance_retries", 0),
                     "mapping": result["mapping"],
                 })
             results[unit.unit_id] = result
@@ -416,9 +609,15 @@ def process_video(
             if result["status"] == "cached":
                 _atomic_json(units_dir / f"{unit.unit_id}.json", {
                     **unit.audit_dict(), "status": "cached", "prompt": unit.prompt,
-                    "raw_output": [], "parsed": result["parsed"], "violations": [],
+                    "raw_output": [], "parsed": result["parsed"],
+                    "violations": result.get("violations", []),
                     "retries": 0, "mapping": result["mapping"],
                 })
+            if result["status"] == "ok":
+                ok_translated += 1
+                if ok_translated - flushed_ok >= CACHE_FLUSH_UNITS:
+                    # T-052 A4：每 10 个成功单元增量落盘，失败时前面的单元不丢。
+                    flush_ok_cache(ok_translated)
         applied: dict[int, str] = {}
         for unit in units:
             applied.update(results[unit.unit_id]["mapping"]["applied"])
@@ -431,16 +630,11 @@ def process_video(
             raise TranslationError("最终 cue 译文覆盖不完整", violations=[
                 {"unit_id": None, "check": "missing_translation",
                  "reason": "存在缺译或空译文", "level": "error"}])
-        _atomic_json(cache_path, {
-            "schema_version": SEMANTIC_SCHEMA_VERSION,
-            "contract_fingerprint": fingerprint,
-            "word_span_convention": "half_open",
-            "units": [{
-                **unit.audit_dict(), "unit_fingerprint": _unit_fingerprint(unit),
-                "zh_text": results[unit.unit_id]["zh_text"],
-                "mapping": results[unit.unit_id]["mapping"], "status": "ok",
-            } for unit in units],
-        })
+        # T-052 A4：全量成功仍用同一 ``_write_cache`` 写满；若本运行所有单元
+        # 都来自重校验缓存（无新增），不重写既有有效缓存。
+        if ok_translated > flushed_ok or not cache_path.exists():
+            _write_cache(cache_path, units, results, fingerprint)
+            flushed_ok = ok_translated
         cache_written = True
         en_hash_before = _sha256(en_srt_path)
         srt_stats = _publish_bilingual(cues, applied, bilingual_path, cfg)
@@ -466,6 +660,24 @@ def process_video(
             "llm_calls": (active_client.calls - calls_before) if active_client else 0,
             "llm_retries": (active_client.retries - retries_before) if active_client else 0,
             "compress_retry_units": sum(result["retries"] for result in results.values()),
+            # T-048v2：宽容带重试次数（≤1/单元）与 B/C 档 warning cue 数。
+            "tolerance_retry_units": sum(
+                result.get("tolerance_retries", 0) for result in results.values()),
+            "tolerance_warn_cues": sum(
+                sum(1 for item in result.get("tolerance_warnings", [])
+                    if item.get("check") == "zh_cps_tolerance")
+                for result in results.values()),
+            # T-051：语言纯度告警条数与整单元 TLD/缩写放行单元数（仅审计，
+            # 不新增 schema 键）。
+            "language_purity_cues": sum(
+                sum(1 for item in result.get("violations", [])
+                    if item.get("check") == "language_purity")
+                for result in results.values()),
+            "tld_passthrough_units": sum(
+                1 for result in results.values()
+                if any(item.get("check") == "language_purity"
+                       and item.get("passthrough")
+                       for item in result.get("violations", []))),
             "unresolved_cues": 0, "unresolved_list": [], "missing_cues": 0,
             "invalid_cues": 0, "term_units": sum(bool(unit.terms) for unit in units),
             "zh_merged_over_budget": srt_stats["zh_merged_over_budget"],
@@ -480,15 +692,21 @@ def process_video(
         print(f"[translate] 指标: 完整单元 {len(units)}"
               f"（缓存 {metrics['units_cached']}/翻译 {len(pending)}），"
               f"LLM 调用 {metrics['llm_calls']}，"
-              f"整体重试 {metrics['compress_retry_units']}，耗时 {seconds:.1f}s")
+              f"整体重试 {metrics['compress_retry_units']}，"
+              f"宽容带重试 {metrics['tolerance_retry_units']}，"
+              f"宽容带 warning {metrics['tolerance_warn_cues']}，"
+              f"耗时 {seconds:.1f}s")
         return metrics
     except TranslationError as exc:
+        # T-052 A4：失败前把已过单元再落一次，重跑只译失败及后续单元。
+        flush_ok_cache(ok_translated)
         _failure_audit(failure_path, video=video, units=units, coverage=coverage,
                        unit_audits=unit_audits, cache_status=cache_status,
                        error=exc, started=started, cache_written=cache_written,
                        bilingual_published=bilingual_published)
         raise
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        flush_ok_cache(ok_translated)
         wrapped = TranslationError(str(exc), violations=[
             {"unit_id": None, "check": "translation_input",
              "reason": str(exc), "level": "error"}])
@@ -498,6 +716,8 @@ def process_video(
                        bilingual_published=bilingual_published)
         raise wrapped from exc
     finally:
+        # T-052 A4：中断/取消/KeyboardInterrupt 等非受控退出也保留已过单元。
+        flush_ok_cache(ok_translated)
         if unload:
             try:
                 (active_client if active_client is not None else OllamaClient(cfg)).unload()

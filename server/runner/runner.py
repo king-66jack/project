@@ -97,6 +97,16 @@ PROCESS_QUERY_TIMEOUT = 30.0
 START_TIME_SKEW_SECONDS = 2.0
 # Recorded executor pid of the last run, inside the runner scratch directory.
 EXECUTOR_PID_NAME = "executor.pid"
+# Optional sibling marker of a recorded executor; removed together with the pid
+# by the writeback path so a stale record can never look alive (T-052 A2).
+EXECUTOR_MARKER_NAME = "executor.marker"
+
+# T-052 A1 (DESIGN §7.3 增补 / §5.16): a ``running`` job whose executor vanished
+# with the previous Runner process is landed ``failed`` with this frozen code.
+RUNNER_LOST_CODE = "runner_lost"
+RUNNER_LOST_MESSAGE = "执行器已消失（重启/崩溃），状态回写为 failed"
+# T-052 A6: audit check name for "stage_state is gone, rerun honestly from ASR".
+STAGE_STATE_MISSING_CHECK = "stage_state_missing"
 
 
 @dataclass(frozen=True)
@@ -567,12 +577,17 @@ class Runner:
     # ------------------------------------------------------ T-032 reconcile ---
 
     def reconcile(self, snapshot: Optional[Sequence[ProcessInfo]] = None) -> List[str]:
-        """Converge stale ``cancelling`` jobs whose executor is gone (DESIGN §7.3).
+        """Converge stale ``cancelling``/``running`` jobs whose executor is gone.
 
-        Returns the ids moved to ``cancelled``.  Only ``job.json`` and
+        Design: §7.3 (+ T-052 A1 / §5.16).  ``cancelling`` -> ``cancelled`` is the
+        original T-032 behaviour; a ``running`` job with no live executor is landed
+        ``failed``/``runner_lost`` so DELETE/retry stop returning a permanent 409.
+        Both branches reuse the same three-evidence verdict (PID + job marker on
+        the command line + plausible start time).  One is kept unchanged when its
+        executor is live or unverifiable, ``queued`` is never rewritten and
+        terminal states are never touched.  Only ``job.json`` and
         ``events.jsonl`` are written: no directory is removed/moved, no artifact
-        or ``work/`` product is touched and nothing is restarted.  ``queued``/
-        ``running`` orphans are deliberately *not* rewritten by this card.
+        or ``work/`` product is touched and nothing is restarted.
         """
         converged: List[str] = []
         try:
@@ -589,7 +604,10 @@ class Runner:
                 # §9: unreadable job.json is skipped and reported, never rewritten.
                 LOGGER.warning("reconcile skips unreadable job %s: %s", job_id, exc)
                 continue
-            if state.status != Status.CANCELLING.value:
+            if state.status not in (
+                Status.CANCELLING.value,
+                Status.RUNNING.value,
+            ):
                 continue
             pending.append((job_id, state))
         if not pending:
@@ -601,11 +619,17 @@ class Runner:
             verdict = self._executor_verdict(job_id, snapshot)
             if verdict.active:
                 LOGGER.warning(
-                    "reconcile keeps job %s in cancelling: %s", job_id, verdict.reason
+                    "reconcile keeps job %s in %s: %s",
+                    job_id,
+                    state.status,
+                    verdict.reason,
                 )
                 continue
             try:
-                self._converge_cancelled(job_id, state, verdict.reason)
+                if state.status == Status.RUNNING.value:
+                    self._converge_runner_lost(job_id, state, verdict.reason)
+                else:
+                    self._converge_cancelled(job_id, state, verdict.reason)
             except (KeyError, ValueError, OSError) as exc:
                 LOGGER.error("reconcile could not finalise job %s: %s", job_id, exc)
                 continue
@@ -716,6 +740,30 @@ class Runner:
         LOGGER.warning("job %s moved from cancelling to cancelled: %s", job_id, reason)
         return state
 
+    def _converge_runner_lost(
+        self, job_id: str, state: Optional[JobState], reason: str
+    ) -> JobState:
+        """Land ``failed``/``runner_lost`` for a ``running`` job (T-052 A1).
+
+        ``stage``/``percent`` keep the last committed value (the UI must not jump
+        back), nothing is deleted and no process is killed; the job simply becomes
+        a normal retryable failure.  Terminal states are never rewritten.
+        """
+        if state is None:
+            state = self.store.load(job_id)
+        if state.status != Status.RUNNING.value:
+            return state
+        state.status = Status.FAILED.value
+        state.error = make_error(RUNNER_LOST_CODE, RUNNER_LOST_MESSAGE)
+        self.store.emit(state)
+        LOGGER.warning(
+            "job %s moved from running to failed (%s): %s",
+            job_id,
+            RUNNER_LOST_CODE,
+            reason,
+        )
+        return state
+
     # ------------------------------------------------ recorded executor pid ---
 
     def _executor_pid_path(self, paths: JobPaths) -> Path:
@@ -807,20 +855,33 @@ class Runner:
         return self.store.load(job_id)
 
     def retry(self, job_id: str) -> JobState:
-        state = self.status(job_id)
-        if state.status not in (Status.FAILED.value, Status.CANCELLED.value):
-            raise JobConflict("job {0} is {1}, retry needs failed/cancelled".format(
-                job_id, state.status))
-        paths = self.store.paths(job_id)
-        if paths.cancel_flag.exists():
-            try:
-                paths.cancel_flag.unlink()
-            except OSError:
-                pass
-        state.status = Status.QUEUED.value
-        state.error = None
-        self.store.emit(state)
-        self._enqueue(job_id)
+        """DESIGN §7.8: queue a failed/cancelled job with a *fresh* progress view.
+
+        ``stage``/``percent``/``error`` are reset (the old code only cleared
+        ``status``/``error``, so the progress bar started mid-way and the failed
+        stage kept being reported); ``artifacts``/``stage_state``/``work/`` are
+        kept so completed stages are still skipped, and ``cancel.flag`` is cleared
+        so the retried run is not cancelled on entry.  The state check and the
+        enqueue run under the runner state lock so a double click can never
+        double-queue.
+        """
+        with self._state_lock:
+            state = self.status(job_id)
+            if state.status not in (Status.FAILED.value, Status.CANCELLED.value):
+                raise JobConflict("job {0} is {1}, retry needs failed/cancelled".format(
+                    job_id, state.status))
+            paths = self.store.paths(job_id)
+            if paths.cancel_flag.exists():
+                try:
+                    paths.cancel_flag.unlink()
+                except OSError:
+                    pass
+            state.status = Status.QUEUED.value
+            state.stage = None
+            state.percent = 0
+            state.error = None
+            self.store.emit(state)
+            self._enqueue(job_id)
         return state
 
     def delete(self, job_id: str) -> JobState:
@@ -885,10 +946,10 @@ class Runner:
         # T-032 audit trail: which process owned this run (used to recognise a
         # reused PID after a crash; never used as the sole liveness evidence).
         self._record_executor(job_id, paths)
-        ctx = build_context(self.settings, paths, state)
         with self._state_lock:
             self._active_job_id = job_id
         try:
+            ctx = build_context(self.settings, paths, state)
             if paths.cancel_flag.exists() or state.status == Status.CANCELLING.value:
                 self._finish_cancelled(ctx, paths.cancel_flag.exists())
                 return
@@ -906,6 +967,10 @@ class Runner:
             self.store.emit(state)
 
             stage_state = self.store.load_stage_state(job_id)
+            # T-052 A6: a lost ``stage_state`` means the rerun honestly starts at
+            # ASR (never "outputs exist, therefore skip"), but the user must be
+            # able to see why a "finished" job is re-encoding everything.
+            self._audit_stage_state_missing(job_id, state, stage_state, ctx)
             for plan in self.plans:
                 if paths.cancel_flag.exists():
                     self._finish_cancelled(ctx, True)
@@ -924,6 +989,14 @@ class Runner:
             state.error = None
             state.advance_percent(100)
             self.store.emit(state)
+        except BaseException as exc:
+            # T-052 A2: child launch/wait/exit failures and even KeyboardInterrupt
+            # must write ``failed`` back to job.json before the exception leaves
+            # this method (the polite ``_loop`` handler alone left a job frozen in
+            # ``running``).  A cross-process kill is still covered by reconcile.
+            self.last_error = exc
+            self._fail_from_exception(job_id, exc)
+            raise
         finally:
             with self._state_lock:
                 self._active_job_id = None
@@ -1052,6 +1125,63 @@ class Runner:
         expected = stage_fingerprint(ctx, plan.stage.value, argv, requires)
         return str(entry.get("fingerprint", "")) == expected
 
+    def _stale_stage_outputs(self, ctx: JobContext) -> List[str]:
+        """Stages whose declared outputs already exist from an earlier run."""
+        stale: List[str] = []
+        for plan in self.plans:
+            try:
+                outputs = [Path(item) for item in plan.outputs(ctx)]
+            except Exception:  # a plan that cannot describe itself is not evidence
+                continue
+            for output in outputs:
+                try:
+                    if output.is_file() and output.stat().st_size > 0:
+                        stale.append(plan.stage.value)
+                        break
+                except OSError:
+                    continue
+        return stale
+
+    def _audit_stage_state_missing(
+        self,
+        job_id: str,
+        state: JobState,
+        stage_state: Dict[str, Any],
+        ctx: JobContext,
+    ) -> None:
+        """T-052 A6: record *why* a "finished" job restarts at ASR.
+
+        ``stage_state`` is the only progress truth: when it is gone the chain is
+        rerun from ASR even though old outputs are on disk.  That is deliberate
+        (never publish a half-finished product from untrusted artifacts), so it
+        has to be visible.
+        """
+        if stage_state.get("stages"):
+            return
+        stale = self._stale_stage_outputs(ctx)
+        if not stale:
+            return  # first ever run: nothing to explain
+        LOGGER.warning(
+            "stage_state missing; rerunning from asr (job %s, existing outputs: %s)",
+            job_id,
+            ", ".join(stale),
+        )
+        try:
+            self.store.append_audit(
+                job_id,
+                STAGE_STATE_MISSING_CHECK,
+                level="warning",
+                details={"from_stage": Stage.ASR.value, "existing_outputs": stale},
+                state=state,
+            )
+        except (KeyError, ValueError, OSError) as exc:  # audited, but never fatal
+            LOGGER.warning(
+                "cannot append %s audit for job %s: %s",
+                STAGE_STATE_MISSING_CHECK,
+                job_id,
+                exc,
+            )
+
     def _commit_stage(
         self,
         plan: StagePlan,
@@ -1117,8 +1247,20 @@ class Runner:
         state.status = Status.FAILED.value
         state.error = make_error(code, message)
         self.store.emit(state)
+        # T-052 follow-up: a failed job owns no executor any more (the child has
+        # exited or the stage never spawned), so the recorded pid/marker would
+        # only survive as a dead breadcrumb.  Reuse the A2 cleanup so the
+        # non-zero-exit/timeout/prepare paths match the crash path; liveness of
+        # any surviving child is still proven by its command-line marker.
+        self._clear_executor_records(ctx.paths)
 
     def _fail_from_exception(self, job_id: str, exc: BaseException) -> None:
+        """T-052 A2: write ``failed`` back, then drop the executor breadcrumbs.
+
+        ``stage``/``percent`` are kept from the last emitted state so the failure
+        reports where the run actually stopped; a terminal state is never
+        rewritten (a cancelled/timed-out job keeps its own ending).
+        """
         try:
             state = self.store.load(job_id)
             if state.is_terminal:
@@ -1126,8 +1268,17 @@ class Runner:
             state.status = Status.FAILED.value
             state.error = make_error("runner_error", "{0}: {1}".format(type(exc).__name__, exc))
             self.store.emit(state)
+            self._clear_executor_records(self.store.paths(job_id))
         except Exception:  # pragma: no cover - last-resort guard
             pass
+
+    def _clear_executor_records(self, paths: JobPaths) -> None:
+        """Remove the recorded executor pid/marker of a crashed run (T-052 A2)."""
+        for name in (EXECUTOR_PID_NAME, EXECUTOR_MARKER_NAME):
+            try:
+                (paths.runner_state_dir / name).unlink()
+            except OSError:
+                continue
 
     def _job_has_started(self, job_id: str) -> bool:
         try:
@@ -1146,15 +1297,19 @@ def imported_model_modules() -> List[str]:
 __all__ = [
     "ENVIRONMENT_ERROR_CODE",
     "ENVIRONMENT_ERROR_HINT",
+    "EXECUTOR_MARKER_NAME",
     "EXECUTOR_PID_NAME",
     "ExecutorVerdict",
     "JobConflict",
     "JobNotFound",
     "ProcessInfo",
     "ProcessInspector",
+    "RUNNER_LOST_CODE",
+    "RUNNER_LOST_MESSAGE",
     "Runner",
     "RunnerError",
     "STAGE_ORDER",
+    "STAGE_STATE_MISSING_CHECK",
     "Status",
     "imported_model_modules",
     "new_job_id",

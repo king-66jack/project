@@ -45,6 +45,7 @@ Products (默认与 --output 同目录):
 
 import argparse
 import gc
+import hashlib
 import json
 import logging
 import math
@@ -633,9 +634,22 @@ def release_tts_model(holder: dict, key: str = "model") -> dict:
     return stats
 
 
+# fp16：LLM/flow 走 torch.cuda.amp.autocast 半精度；flow 估计器是独立
+# ONNX（仓库只提供 fp32 版），不受影响。Lead 批准：不开 fp32，开 fp16。
+# 该常量同时用于续跑指纹（T-054 修复），保证"请求精度"只有一处来源。
+MODEL_FP16 = True
+
+
+def _effective_fp16(requested) -> bool:
+    """实际生效的推理精度：CosyVoice 在无 CUDA 时把 fp16 强制降级为 fp32
+    （server/tts/CosyVoice/cosyvoice/cli/cosyvoice.py:209-211）。续跑指纹必须
+    反映真实精度，否则显卡可用性变化会让 fp16/fp32 合成的片段混拼。"""
+    return bool(requested) and torch.cuda.is_available()
+
+
 def _load_model(model_dir):
     print(f"Loading model from {model_dir} ...", flush=True)
-    model = AutoModel(model_dir=model_dir)
+    model = AutoModel(model_dir=model_dir, fp16=MODEL_FP16)
     print(f"Model ready, sample_rate={model.sample_rate}", flush=True)
     return model
 
@@ -1016,6 +1030,182 @@ def apply_intra_pauses(audio, sr, targets, policy) -> tuple:
     return torch.tensor(out, dtype=torch.float32), audit
 
 
+# ---------------------------------------------------------------------------
+# T-054：单元级 clip 清单与指纹续跑（DESIGN §5.17）
+# ---------------------------------------------------------------------------
+
+CLIPS_MANIFEST_FILENAME = "manifest.json"
+CLIPS_MANIFEST_SCHEMA_VERSION = 1
+CLIPS_FINGERPRINT_VERSION = 1
+CLIPS_MANIFEST_UNAVAILABLE = "clips manifest 不可用，全量重合成"
+
+# record 中随 clip 一起缓存的非时间派生字段（DESIGN §5.17）。natural_start /
+# natural_end / natural_samples / natural_duration 不入清单：续跑时按当前 cursor
+# 与 clip 采样数重算，避免停顿策略变化导致时间轴漂移。
+_CLIP_RECORD_KEYS = (
+    "source_start",
+    "source_end",
+    "text_zh",
+    "text_en",
+    "min_duration_seconds",
+    "padded_tail_seconds",
+    "peak_natural",
+    "peak_fix_attempts",
+    "peak_trace",
+    "intra_pause_count",
+    "intra_pause_added_seconds",
+)
+
+
+def clips_manifest_path(clips_dir) -> str:
+    """清单固定落在 `<clips_dir>/manifest.json`（中间产物，不对外暴露）。"""
+    return os.path.join(str(clips_dir), CLIPS_MANIFEST_FILENAME)
+
+
+def _sha256_file(path):
+    """文件内容哈希；文件缺失/不可读返回 None（续跑判定不得抛异常）。"""
+    if not path:
+        return None
+    try:
+        digest = hashlib.sha256()
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                digest.update(block)
+        return digest.hexdigest()
+    except OSError:
+        return None
+
+
+def _voice_identity(prompt_wav) -> dict:
+    """音色指纹：参考 wav 的路径 + 字节数 + 内容哈希（换音色/换参考即失效）。"""
+    if not prompt_wav:
+        return {"path": None, "size": None, "sha256": None}
+    try:
+        size = int(os.path.getsize(prompt_wav))
+    except OSError:
+        size = None
+    return {
+        "path": os.path.abspath(str(prompt_wav)),
+        "size": size,
+        "sha256": _sha256_file(prompt_wav),
+    }
+
+
+def _clip_fingerprint(unit, unit_id, sr, synth_kwargs, voice,
+                      peak_fix_threshold, peak_fix_retries, min_unit_seconds,
+                      intra_policy, splice_policy, fp16) -> str:
+    """单元 clip 指纹（v1）：覆盖所有影响该单元音频的输入。
+
+    **不含**单元间停顿配置（`pause_seconds`/`pause_policy`）——它只决定边界，
+    不改变 clip 内容；也不含 `natural_*` 时间派生字段（由 cursor 重算）。
+    `fp16` 必须是**实际生效**精度（见 `_effective_fp16`）：精度不同即同一单元
+    音频不同，指纹不命中才能避免 fp16/fp32 片段混拼。
+    """
+    payload = {
+        "unit_id": unit_id,
+        "text_zh": unit.get("text_zh"),
+        "sr": int(sr),
+        "fp16": bool(fp16),
+        "synth_kwargs": {
+            "instruct": synth_kwargs.get("instruct"),
+            "prompt_text": synth_kwargs.get("prompt_text"),
+            "use_zero_shot": synth_kwargs.get("use_zero_shot"),
+            "collapse_pauses": synth_kwargs.get("collapse_pauses", True),
+        },
+        "voice": voice,
+        "peak_fix_threshold": float(peak_fix_threshold),
+        "peak_fix_retries": int(peak_fix_retries),
+        "min_unit_seconds": (
+            None if min_unit_seconds is None else float(min_unit_seconds)),
+        "intra_pauses": unit.get("intra_pauses") or [],
+        "intra_policy": intra_policy,
+        "splice_policy": splice_policy,
+    }
+    canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def load_clips_manifest(clips_dir):
+    """读取 clip 清单；缺失/非法 JSON/schema 或指纹版本不符 → None + 一行 warning。"""
+    path = clips_manifest_path(clips_dir)
+    if not os.path.isfile(path):
+        print(f"警告: {CLIPS_MANIFEST_UNAVAILABLE}（{path} 不存在）", flush=True)
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+    except (OSError, ValueError) as exc:
+        print(f"警告: {CLIPS_MANIFEST_UNAVAILABLE}（{path} 解析失败：{exc}）",
+              flush=True)
+        return None
+    if (not isinstance(payload, dict)
+            or payload.get("schema_version") != CLIPS_MANIFEST_SCHEMA_VERSION
+            or payload.get("fingerprint_version") != CLIPS_FINGERPRINT_VERSION
+            or not isinstance(payload.get("units"), dict)):
+        print(f"警告: {CLIPS_MANIFEST_UNAVAILABLE}（{path} schema/指纹版本不符）",
+              flush=True)
+        return None
+    return payload
+
+
+def _load_cached_clip(clips_dir, entry, sr):
+    """命中条目 → 可复用的 float32 clip；缺失/损坏/空/非有限/采样率不符 → None。
+
+    clip 以 float32 无损保存，加载后必须与首次合成逐采样相同（DESIGN §5.17）；
+    任何不可信情形一律判未命中重合成，禁止用截断/空音频拼接。
+    """
+    clip_name = entry.get("clip")
+    if not clip_name:
+        return None
+    path = os.path.join(str(clips_dir), clip_name)
+    if not os.path.isfile(path):
+        return None
+    try:
+        audio, file_sr = torchaudio.load(path)
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if int(file_sr) != int(sr):
+        return None
+    clip = to_mono(audio).to(torch.float32)
+    if clip.numel() <= 0 or not bool(torch.isfinite(clip).all()):
+        return None
+    return clip
+
+
+def _sync_reordered_clips(clips_dir, units, pending) -> int:
+    """T-054 契约 1：clip 必须叫 `{unit_index:06d}.wav`。单元重排后续跑只能按
+    `unit_id` 认领旧 clip，此处把文件名与条目里的 `clip` 同步到新序号。
+
+    两阶段改名（旧名 -> 临时名 -> 新序号名）：单阶段会让先处理单元的新序号名
+    覆盖尚未读取的另一单元旧 clip，造成串音。返回改名条数。
+    """
+    staged = []
+    for idx, unit in enumerate(units, 1):
+        entry = pending.get(unit["unit_id"])
+        if not entry:
+            continue
+        old_name = entry.get("clip")
+        new_name = f"{idx:06d}.wav"
+        if not old_name or old_name == new_name:
+            continue
+        old_path = os.path.join(str(clips_dir), old_name)
+        if not os.path.isfile(old_path):
+            continue
+        tmp_path = os.path.join(str(clips_dir), f".reorder_{idx:06d}.wav")
+        try:
+            os.replace(old_path, tmp_path)
+        except OSError:
+            continue  # 只读/抢占等异常不得中断续跑，该单元走重合成
+        staged.append((unit["unit_id"], idx, tmp_path, new_name))
+    for unit_id, idx, tmp_path, new_name in staged:
+        try:
+            os.replace(tmp_path, os.path.join(str(clips_dir), new_name))
+        except OSError:
+            continue
+        pending[unit_id] = dict(pending[unit_id], clip=new_name, unit_index=idx)
+    return len(staged)
+
+
 def run_natural_units(
     model,
     units,
@@ -1030,6 +1220,8 @@ def run_natural_units(
     splice_policy=None,
     min_unit_seconds=None,
     clips_dir=None,
+    fresh_clips=False,
+    model_fp16=MODEL_FP16,
 ) -> dict:
     """按完整语义单元自然合成主音频（不塞槽、不拉伸、不截断）。
 
@@ -1038,6 +1230,10 @@ def run_natural_units(
     单元内部：给 `intra_policy` 且单元带 `intra_pauses` 目标时，由
     `apply_intra_pauses` 按源 cue 边界落点调整停顿（floor + cap），否则沿用
     `_synth_clip` 的旧 collapse 行为。
+    T-054：给了 `clips_dir` 时按 `<clips_dir>/manifest.json` 的逐单元指纹续跑，
+    命中且 clip 可加载的单元跳过合成；`--fresh-clips` 忽略复用全量重合成。
+    指纹含实际生效精度（`model_fp16` 且 CUDA 可用），并随单元重排同步 clip 名。
+    未给 `clips_dir` 时不读写清单，行为与旧实现逐字节一致。
     返回 output 与逐单元自然起止记录。
     """
     total = len(units)
@@ -1048,30 +1244,95 @@ def run_natural_units(
     intra_audits = []
     cursor = 0  # 采样点游标：所有自然起止都由它导出，避免浮点漂移
 
+    # T-054：清单只随 clips_dir 启用（Runner 固定传 work/tts/clips）。
+    manifest_path = clips_manifest_path(clips_dir) if clips_dir else None
+    pending = {}
+    if manifest_path:
+        if fresh_clips:
+            print("clips manifest 复用已关闭（--fresh-clips），全量重合成", flush=True)
+        else:
+            cached_payload = load_clips_manifest(clips_dir)
+            if cached_payload:
+                current_ids = {unit["unit_id"] for unit in units}
+                # 分支 (d)：清单有而本次 units 无的条目直接剔除
+                pending = {unit_id: entry
+                           for unit_id, entry in cached_payload["units"].items()
+                           if unit_id in current_ids}
+    voice = _voice_identity(synth_kwargs.get("prompt_wav"))
+    reused_units = 0  # 复用命中的单元数（仅收尾日志，不当进度百分比）
+    # 实际生效推理精度：CUDA 缺失时请求的 fp16 会被模型降级成 fp32，
+    # 指纹必须按降级后的真实精度计算（否则续跑会混拼不同精度的片段）。
+    fp16_effective = _effective_fp16(model_fp16)
+
+    def _persist_manifest():
+        _write_json(manifest_path, {
+            "schema_version": CLIPS_MANIFEST_SCHEMA_VERSION,
+            "sr": int(sr),
+            "fingerprint_version": CLIPS_FINGERPRINT_VERSION,
+            "units": pending,
+        })
+
+    if manifest_path and pending:
+        moved = _sync_reordered_clips(clips_dir, units, pending)
+        if moved:
+            print(f"clips 重排：{moved} 个单元 clip 已按新序号改名", flush=True)
+            _persist_manifest()
+
     for idx, unit in enumerate(units, 1):
         text = unit["text_zh"]
-        clip, attempts, peak_trace = _peak_fix(
-            model, text, sr, synth_kwargs, peak_fix_threshold, peak_fix_retries)
-        if clip.numel() <= 0:
-            raise RuntimeError(f"单元 {unit['unit_id']} 合成音频为空（禁止截断/空音频）")
-
-        intra_audit = []
+        unit_id = unit["unit_id"]
         intra_targets = unit.get("intra_pauses") or []
-        if intra_policy is not None:
-            before_samples = int(clip.numel())
-            clip, intra_audit = apply_intra_pauses(clip, sr, intra_targets, intra_policy)
-            if clip.numel() <= 0:
-                raise RuntimeError(f"单元 {unit['unit_id']} 单元内停顿处理后音频为空")
-            intra_added = (int(clip.numel()) - before_samples) / sr
-        else:
-            intra_added = 0.0
-        intra_audits.append(intra_audit)
+        fingerprint = _clip_fingerprint(
+            unit, unit_id, sr, synth_kwargs, voice, peak_fix_threshold,
+            peak_fix_retries, min_unit_seconds, intra_policy, splice_policy,
+            fp16_effective)
+        entry = pending.get(unit_id) if manifest_path else None
+        clip = None
+        if entry is not None:
+            if entry.get("fingerprint") == fingerprint:
+                clip = _load_cached_clip(clips_dir, entry, sr)
+                if clip is None:
+                    print(f"[{idx}/{total}] {unit_id} resynth (clip unavailable)",
+                          flush=True)
+            else:
+                print(f"[{idx}/{total}] {unit_id} resynth (fingerprint mismatch)",
+                      flush=True)
 
-        # T-031：自然时长不足字幕门下限时，只在尾部补低电平/淡化静音；补足量
-        # 计入 natural_duration/natural_samples 与自然起止，后续停顿/归一/拼接
-        # 都基于补足后音频。已达下限的单元原样返回（逐字节不变）。
-        clip, padded_samples = pad_unit_to_min_duration(
-            clip, sr, min_unit_seconds, _splice_settings(splice_policy))
+        if clip is not None:
+            # 分支 (b)：命中指纹且 clip 可加载 → 跳过合成，直接用落盘音频
+            cached_record = entry.get("record") or {}
+            attempts = int(cached_record.get("peak_fix_attempts") or 0)
+            peak_trace = list(cached_record.get("peak_trace") or [])
+            intra_audit = list(entry.get("intra") or [])
+            intra_added = float(cached_record.get("intra_pause_added_seconds") or 0.0)
+            padded_seconds = float(cached_record.get("padded_tail_seconds") or 0.0)
+            reused = True
+        else:
+            clip, attempts, peak_trace = _peak_fix(
+                model, text, sr, synth_kwargs, peak_fix_threshold, peak_fix_retries)
+            if clip.numel() <= 0:
+                raise RuntimeError(
+                    f"单元 {unit['unit_id']} 合成音频为空（禁止截断/空音频）")
+
+            intra_audit = []
+            if intra_policy is not None:
+                before_samples = int(clip.numel())
+                clip, intra_audit = apply_intra_pauses(
+                    clip, sr, intra_targets, intra_policy)
+                if clip.numel() <= 0:
+                    raise RuntimeError(f"单元 {unit['unit_id']} 单元内停顿处理后音频为空")
+                intra_added = (int(clip.numel()) - before_samples) / sr
+            else:
+                intra_added = 0.0
+
+            # T-031：自然时长不足字幕门下限时，只在尾部补低电平/淡化静音；补足量
+            # 计入 natural_duration/natural_samples 与自然起止，后续停顿/归一/拼接
+            # 都基于补足后音频。已达下限的单元原样返回（逐字节不变）。
+            clip, padded_samples = pad_unit_to_min_duration(
+                clip, sr, min_unit_seconds, _splice_settings(splice_policy))
+            padded_seconds = padded_samples / sr
+            reused = False
+        intra_audits.append(intra_audit)
 
         boundary = None
         if parts:
@@ -1088,8 +1349,8 @@ def run_natural_units(
         parts.append(clip)
         cursor += clip.numel()
 
-        records.append({
-            "unit_id": unit["unit_id"],
+        record = {
+            "unit_id": unit_id,
             "unit_index": idx,
             "source_start": round(float(unit["source_start"]), 3),
             "source_end": round(float(unit["source_end"]), 3),
@@ -1100,38 +1361,67 @@ def run_natural_units(
             "min_duration_seconds": (
                 round(float(min_unit_seconds), 3)
                 if min_unit_seconds is not None else None),
-            "padded_tail_seconds": round(padded_samples / sr, 3),
+            "padded_tail_seconds": round(float(padded_seconds), 3),
             "text_zh": text,
             "text_en": unit.get("text_en", ""),
             "peak_natural": round(peak_of(clip), 4),
             "peak_fix_attempts": attempts,
             "peak_trace": peak_trace,
             "intra_pause_count": len(intra_targets),
-            "intra_pause_added_seconds": round(intra_added, 3),
-        })
-        pause_note = (
-            f" pause_before={boundary['pause_seconds']:.2f}s"
-            f" (gap {boundary['source_gap_seconds']:.2f}s)"
-            if boundary else "")
-        intra_note = ""
-        if intra_targets:
-            raised = sum(1 for a in intra_audit if a["action"] == "raise_natural")
-            inserted = sum(1 for a in intra_audit if a["action"] == "insert")
-            intra_note = (
-                f" intra[{len(intra_targets)}] raise={raised} insert={inserted}"
-                f" added={intra_added:+.2f}s")
-        print(
-            f"[{idx}/{total}] {unit['unit_id']} natural {clip.numel() / sr:.2f}s "
-            f"(source {unit['source_start']:.2f}-{unit['source_end']:.2f}s)"
-            f"{pause_note}{intra_note} "
-            f"pad=+{padded_samples / sr:.2f}s "
-            f"peak={records[-1]['peak_natural']:.3f} attempts={attempts}",
-            flush=True)
+            "intra_pause_added_seconds": round(float(intra_added), 3),
+        }
+        records.append(record)
+
+        if reused:
+            reused_units += 1
+            print(f"[{idx}/{total}] {unit_id} skipped (clip {entry.get('clip')})",
+                  flush=True)
+        else:
+            pause_note = (
+                f" pause_before={boundary['pause_seconds']:.2f}s"
+                f" (gap {boundary['source_gap_seconds']:.2f}s)"
+                if boundary else "")
+            intra_note = ""
+            if intra_targets:
+                raised = sum(1 for a in intra_audit if a["action"] == "raise_natural")
+                inserted = sum(1 for a in intra_audit if a["action"] == "insert")
+                intra_note = (
+                    f" intra[{len(intra_targets)}] raise={raised} insert={inserted}"
+                    f" added={intra_added:+.2f}s")
+            print(
+                f"[{idx}/{total}] {unit['unit_id']} natural {clip.numel() / sr:.2f}s "
+                f"(source {unit['source_start']:.2f}-{unit['source_end']:.2f}s)"
+                f"{pause_note}{intra_note} "
+                f"pad=+{padded_seconds:.2f}s "
+                f"peak={record['peak_natural']:.3f} attempts={attempts}",
+                flush=True)
 
         if clips_dir:
-            os.makedirs(clips_dir, exist_ok=True)
-            torchaudio.save(os.path.join(clips_dir, f"{idx:06d}.wav"),
-                            clip.unsqueeze(0), sr)
+            clip_name = f"{idx:06d}.wav"
+            if reused:
+                # 命中条目保留（clip 不重写；重排已在循环前完成文件改名同步）
+                pending[unit_id] = dict(entry, unit_index=idx, clip=clip_name)
+            else:
+                os.makedirs(clips_dir, exist_ok=True)
+                # 覆盖同名文件前作废指向它的旧条目，避免下次误命中他人音频
+                for other_id, other in list(pending.items()):
+                    if other_id != unit_id and other.get("clip") == clip_name:
+                        del pending[other_id]
+                torchaudio.save(os.path.join(clips_dir, clip_name),
+                                clip.unsqueeze(0), sr)
+                pending[unit_id] = {
+                    "unit_index": idx,
+                    "clip": clip_name,
+                    "fingerprint": fingerprint,
+                    "record": {key: record[key] for key in _CLIP_RECORD_KEYS},
+                    "intra": intra_audit,
+                }
+            # 原子整写（tmp + os.replace）：中断最多丢失当前单元条目
+            _persist_manifest()
+
+    if manifest_path:
+        print(f"clips manifest 复用 {reused_units}/{total} 个单元：{manifest_path}",
+              flush=True)
 
     settings = _splice_settings(splice_policy)
     if parts:
@@ -1233,6 +1523,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="vad_intervals.json path for T-012 (default: <output dir>/vad_intervals.json)")
     ap.add_argument("--decisions-json", default=None, help="audit JSON of peak/natural decisions")
     ap.add_argument("--clips-dir", default=None, help="optional dir to dump each natural unit clip")
+    ap.add_argument(
+        "--fresh-clips",
+        action="store_true",
+        help="T-054：忽略 clips/manifest.json 的复用命中，全量重合成（仍重写清单）",
+    )
     return ap
 
 
@@ -1352,6 +1647,8 @@ def main(argv=None) -> int:
             splice_policy=splice_policy,
             min_unit_seconds=min_unit_seconds,
             clips_dir=args.clips_dir,
+            fresh_clips=args.fresh_clips,
+            model_fp16=MODEL_FP16,
         )
     finally:
         # DESIGN §4 / F-01 / I-08：正常与异常路径都显式卸载并清缓存

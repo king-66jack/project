@@ -294,9 +294,13 @@ def test_two_blocks_with_narrow_max_cues(env):
 
 
 def test_compress_ladder_feedback_retry(env):
-    """T-033：数字不符不再驱动重试；改用 zh_line_budget_infeasible 触发同一反馈回路。"""
-    # attempt#2 的 unit_0002 译文注入超长文本（> cap 合计 242），触发行宽预算硬失败；
-    # 数字不符不再进入重试反馈，重试后译回正常文本即成功。
+    """T-055：行宽预算超限不再驱动重试，照常发布并保留 warning 审计。
+
+    重试反馈回路本身仍由 error 级硬门驱动（见
+    ``test_compress_feedback_lists_required_term_zh`` 的 term_zh 用例）。
+    """
+    # unit_0002 译文注入超长文本（> cap 合计），旧口径下触发行宽硬失败并重试；
+    # T-055 后预算只记 warning，因此只应有 2 次调用。
     over_budget = dict(_BASE_ZH)
     over_budget[7] = "再来两个例子" + "甲" * 230
     env.state["responses"] = [
@@ -305,16 +309,15 @@ def test_compress_ladder_feedback_retry(env):
         _zh_for(list(range(6, 12))),
     ]
     metrics = _run(env)
-    assert len(env.state["calls"]) == 3
-    retry = env.state["calls"][2]["prompt"]
-    assert "zh_line_budget_infeasible" in retry and "修正要求" in retry
-    assert "字数预算" in retry and "总字数 ≤" in retry
-    assert "number_sequence" not in retry  # 数字软告警不进重试反馈
-    assert '"unit_id": "unit_0002"' in retry
-    assert '"source_cue_ids": [6, 7, 8, 9, 10, 11]' in retry
+    assert len(env.state["calls"]) == 2
+    assert metrics["compress_retry_units"] == 0 and metrics["unresolved_cues"] == 0
     audit = json.loads((env.translate_dir / "units" / "unit_0002.json").read_text(encoding="utf-8"))
-    assert audit["retries"] == 1 and audit["status"] == "ok"
-    assert metrics["compress_retry_units"] == 1 and metrics["unresolved_cues"] == 0
+    assert audit["status"] == "ok" and audit["retries"] == 0
+    budget = [item for item in audit["violations"]
+              if item["check"] in {"zh_line_chars", "zh_line_budget_infeasible"}]
+    assert budget, audit["violations"]
+    assert all(item["level"] == "warning" for item in budget)
+    assert env.bilingual.exists()
 
 
 def test_compress_feedback_lists_required_term_zh(env):
@@ -347,27 +350,28 @@ def test_fold_two_lines_mechanical_step(env):
     assert env.bilingual.read_text(encoding="utf-8").count("甲") == 30
 
 
-def test_unresolved_when_fold_not_allowed(env):
-    """An en-two-line cue that cannot fold is a hard failure, never unresolved success."""
+def test_fold_not_allowed_is_record_only_warning(env):
+    """T-055：en-two-line cue 单行超宽不再硬失败，只记 zh_line_chars warning 并发布。"""
     _set_cues(env, [{"cue_id": 0, "sentence_id": 0, "word_span": [0, 7],
                      "start": 0.0, "end": 4.0,
                      "en_lines": ["A short English cue", "with paired source lines"],
                      "zh_lines": []}])
     bad = {"translations": [{"unit_id": "unit_0001", "zh_text": "乙" * 30}]}
     env.state["responses"] = [dict(bad), dict(bad), dict(bad)]
-    with pytest.raises(TranslationError) as caught:
-        _run(env)
-    assert len(env.state["calls"]) == 3
-    assert all('"unit_id": "unit_0001"' in call["prompt"] for call in env.state["calls"])
-    assert any(item["check"] == "zh_line_chars" for item in caught.value.violations)
-    audit = _failure(env)
-    assert audit["unit_audits"] == [{"unit_id": "unit_0001", "status": "failed"}]
-    assert not (env.translate_dir / "translation.json").exists()
-    _assert_no_bilingual(env)
+    metrics = _run(env)
+    # 预算只记 warning，不进入重试反馈
+    assert len(env.state["calls"]) == 1 and metrics["compress_retry_units"] == 0
+    audit = json.loads((env.translate_dir / "units" / "unit_0001.json").read_text(encoding="utf-8"))
+    assert audit["status"] == "ok" and audit["retries"] == 0
+    assert [item for item in audit["violations"] if item["check"] == "zh_line_chars"]
+    assert all(item["level"] == "warning" for item in audit["violations"])
+    assert not (env.translate_dir / "failure.json").exists()
+    assert (env.translate_dir / "translation.json").exists()
+    assert env.bilingual.read_text(encoding="utf-8").count("乙") == 30
 
 
 def test_metrics_count_merged_over_budget(env, monkeypatch):
-    """SRT over-budget is rejected at atomic publication, not counted as success."""
+    """T-055：SRT 合并超预算只记 metrics 字段，仍原子发布成功。"""
     previous = b"previous validated bilingual srt\n"
     env.bilingual.write_bytes(previous)
 
@@ -377,13 +381,10 @@ def test_metrics_count_merged_over_budget(env, monkeypatch):
 
     monkeypatch.setattr(translate, "write_bilingual_srt", over_budget)
     env.state["responses"] = _responses(env)
-    with pytest.raises(TranslationError) as caught:
-        _run(env)
-    assert any(item["check"] == "srt_budget" for item in caught.value.violations)
-    assert env.bilingual.read_bytes() == previous
+    metrics = _run(env)
+    assert metrics["zh_merged_over_budget"] == 1 and metrics["unresolved_cues"] == 0
+    assert env.bilingual.read_text(encoding="utf-8") == "unvalidated candidate"
     assert not list(env.subtitle.glob("*.translate.tmp"))
-    audit = _failure(env)
-    assert audit["cache_written"] is True and audit["bilingual_published"] is False
     cache = json.loads((env.translate_dir / "translation.json").read_text(encoding="utf-8"))
     assert all(item["zh_text"].strip() for item in cache["units"])
 

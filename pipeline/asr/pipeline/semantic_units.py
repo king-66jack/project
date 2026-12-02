@@ -1,8 +1,15 @@
 """T-027 完整语义单元构造、数字/术语锚与确定性 cue 回映射。
 
 源序只来自 cues.json 的词级闭区间；对外审计统一改写为半开
-``word_span=[first, last+1]``。一个 sentence_id 的连续 cue 游程即一个
+``word_span=[first, last+1]``。cue 的 ``word_span`` 处于 refine 前的
+原始词索引空间：显示文本可能因 delete 编辑（如 dedup 去重）少于区间
+宽度，因此这里只校验 span 有序、互不重叠（允许间隙），不校验连续，
+也不要求显示词数与 span 宽度相等。token 的 ``index`` 是原始词索引空间
+中的存活词索引（与 annotations.json 对应，被 delete 的词没有 token），
+锚点位置统一用单元内序号。一个 sentence_id 的连续 cue 游程即一个
 不可拆分的完整语义单元，预算超限时失败，不拆句、不逐 cue 补译。
+单元级审计分别报告单元之间的 ``span_gaps`` 与单元内部 delete 空洞
+``internal_gap_width``，避免内部有间隙却显示 span_gaps=0 的误读。
 
 回映射不是模糊匹配：数字按 (值, 次数) 多重集核对（T-030 起不看出现
 顺序），术语按 glossary 的规定译名或 keep 原词定位；无可匹配硬锚时以源
@@ -16,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 from collections import Counter
@@ -112,9 +120,56 @@ class SemanticUnit:
         }
 
 
+def _align_display_indices(words: list[str], lo: int, hi: int,
+                           annotations: list[dict] | None,
+                           cue_id: int) -> list[int]:
+    """为存在 delete 间隙的 cue 找回每个显示词的原索引。
+
+    refine 的 delete 编辑（如 dedup 去重）让显示词少于 ``word_span``
+    宽度。按显示词顺序在 ``annotations[lo:hi+1]`` 内贪心取“游标起第一个
+    规范化文本相等的 annotation 索引”，跳过的 annotation 即被删词。
+    缺少 annotations 或对不上任何剩余 annotation 时失败，禁止静默回退
+    ``lo + offset``。
+    """
+    if annotations is None:
+        raise TranslationError(
+            f"cue {cue_id} 显示词少于 word_span 宽度且缺少 annotations",
+            violations=[_violation(
+                None, "source_coverage",
+                f"cue {cue_id} 存在 delete 间隙但 annotations 缺失，无法对齐")])
+    indices: list[int] = []
+    cursor = lo
+    for word in words:
+        target = _norm_token(word)
+        for position in range(cursor, hi + 1):
+            if _norm_token(str(annotations[position].get("text", ""))) == target:
+                indices.append(position)
+                cursor = position + 1
+                break
+        else:
+            raise TranslationError(
+                f"cue {cue_id} 显示词 {word!r} 在 annotations[{cursor}:{hi + 1}] "
+                f"内无法对齐",
+                violations=[_violation(
+                    None, "source_coverage",
+                    f"cue {cue_id} 显示词与 annotations 原始索引无法对齐")])
+    return indices
+
+
 def build_source_tokens(cues: list[Cue], annotations: list[dict] | None = None
                         ) -> tuple[list[dict], dict]:
-    """校验 cue 词覆盖并返回带 cue 归属的源 token 与覆盖审计。"""
+    """校验 cue 词覆盖并返回带 cue 归属的源 token 与覆盖审计。
+
+    cue.word_span 是 refine 前的原始词索引闭区间；显示文本经过 delete
+    编辑后可能少于区间宽度，故只要求 span 严格递增且互不重叠（允许
+    间隙），不要求连续，也不要求显示词数等于区间宽度。
+
+    token 的 ``index`` 是存活词在原始词索引空间的位置：显示词数等于
+    区间宽度时走 ``lo + offset`` 快路径；存在 delete 间隙时由
+    annotations 确定性对齐（见 ``_align_display_indices``）。显示词数多于
+    区间宽度（replace 扩张未在上游重编号）、间隙缺少 annotations 或对不
+    上任何剩余 annotation 时一律失败，不猜、不回退。
+    """
     if not cues:
         raise TranslationError("源 cue 为空", violations=[
             _violation(None, "source_coverage", "没有可翻译的源 cue")])
@@ -122,56 +177,104 @@ def build_source_tokens(cues: list[Cue], annotations: list[dict] | None = None
     if len(set(cue_ids)) != len(cue_ids):
         raise TranslationError("源 cue_id 重复", violations=[
             _violation(None, "source_coverage", "cue_id 必须唯一")])
-    tokens: list[dict] = []
-    expected_start = 0
+    cue_words: list[tuple[Cue, list[str]]] = []
+    cue_token_counts: dict[str, int] = {}
+    cue_span_widths: dict[str, int] = {}
+    previous_end = -1
     for cue in cues:
         words = [word for line in cue.en_lines for word in line.split()]
         lo, hi = cue.word_span
-        if lo != expected_start or hi < lo or len(words) != hi - lo + 1:
+        if lo > hi:
             raise TranslationError(
-                f"cue {cue.cue_id} 词区间不连续: {cue.word_span}, "
-                f"期望起点 {expected_start}，词数 {len(words)}",
+                f"cue {cue.cue_id} word_span 倒置: {cue.word_span}",
                 violations=[_violation(
                     None, "source_coverage",
-                    f"cue {cue.cue_id} word_span 与词数/前序覆盖不一致")])
+                    f"cue {cue.cue_id} word_span 倒置")])
+        if lo <= previous_end:
+            raise TranslationError(
+                f"cue {cue.cue_id} word_span 与前序重叠/倒置: {cue.word_span}, "
+                f"前序终点 {previous_end}",
+                violations=[_violation(
+                    None, "source_coverage",
+                    f"cue {cue.cue_id} word_span 与前序重叠/倒置")])
+        if not words:
+            raise TranslationError(
+                f"cue {cue.cue_id} 显示文本为空: {cue.word_span}",
+                violations=[_violation(
+                    None, "source_coverage",
+                    f"cue {cue.cue_id} en_lines 展开后没有词")])
+        width = hi - lo + 1
+        if len(words) > width:
+            # replace 扩张必须由上游重编号 word_span；本层带病通过会让索引
+            # 越过 hi 撞进下一条 cue。
+            raise TranslationError(
+                f"cue {cue.cue_id} 显示词数 {len(words)} 超过 word_span 宽度 "
+                f"{width}: {cue.word_span}",
+                violations=[_violation(
+                    None, "source_coverage",
+                    f"cue {cue.cue_id} 显示词数超过 word_span 宽度，"
+                    f"replace 扩张须上游重编号")])
+        cue_words.append((cue, words))
+        cue_token_counts[str(cue.cue_id)] = len(words)
+        cue_span_widths[str(cue.cue_id)] = width
+        previous_end = hi
+    if annotations is not None:
+        if not isinstance(annotations, list):
+            raise TranslationError("annotations 必须是数组", violations=[
+                _violation(None, "source_coverage", "词级标注必须是数组")])
+        for position, annotation in enumerate(annotations):
+            if not isinstance(annotation, dict) or annotation.get("idx") != position:
+                raise TranslationError(
+                    f"annotations[{position}] 索引错误",
+                    violations=[_violation(None, "source_coverage",
+                                           "annotations 必须按源序连续")])
+        # 末词可能被 delete，覆盖检查按 cue 末词的原索引上界，而不是 token 末位。
+        last_index = max(cue.word_span[1] for cue in cues)
+        if len(annotations) <= last_index:
+            raise TranslationError(
+                f"annotations 数量 {len(annotations)} 不足以覆盖源词区间"
+                f"（末词索引 {last_index}）",
+                violations=[_violation(None, "source_coverage",
+                                       "annotations 不足以覆盖源词区间")])
+    tokens: list[dict] = []
+    for cue, words in cue_words:
+        lo, hi = cue.word_span
+        width = hi - lo + 1
+        if len(words) == width:
+            indices = [lo + offset for offset in range(width)]
+        else:
+            indices = _align_display_indices(words, lo, hi, annotations, cue.cue_id)
         char_pos = 0
-        for offset, word in enumerate(words):
+        for word, index in zip(words, indices):
             start = char_pos
             char_pos += len(word) + 1
             tokens.append({
-                "index": lo + offset,
+                "index": index,
                 "text": word,
                 "cue_id": cue.cue_id,
                 "char_start": start,
                 "char_end": start + len(word),
                 "punct_after": "",
             })
-        expected_start = hi + 1
     if annotations is not None:
-        if not isinstance(annotations, list) or len(annotations) != len(tokens):
-            raise TranslationError(
-                f"annotations 数量 {len(annotations) if isinstance(annotations, list) else '?'} "
-                f"与源 token {len(tokens)} 不一致",
-                violations=[_violation(None, "source_coverage",
-                                       "词级标注与 cue token 覆盖不一致")])
-        for index, (token, annotation) in enumerate(zip(tokens, annotations)):
-            if not isinstance(annotation, dict) or annotation.get("idx") != index:
-                raise TranslationError(
-                    f"annotations[{index}] 索引错误",
-                    violations=[_violation(None, "source_coverage",
-                                           "annotations 必须按源序连续")])
+        # 按存活词的原索引对齐：被 delete 的源词自然没有 token。
+        for token in tokens:
+            annotation = annotations[token["index"]]
             token["annotation_text"] = str(annotation.get("text", ""))
             token["punct_after"] = str(annotation.get("punct_after", ""))
             # cue 文本可能已被纠错层改写；词数/源序是硬门，词面另存审计。
             token["annotation_match"] = (
                 _norm_token(token["text"]) == _norm_token(token["annotation_text"]))
+    # 显示词数 ≤ span 宽度由上方硬门保证，故 span_gaps 恒非负。
+    span_gaps = sum(cue_span_widths.values()) - sum(cue_token_counts.values())
     coverage = {
         "word_span_convention": "half_open",
         "source_token_count": len(tokens),
         "source_cue_count": len(cues),
         "covered_token_indices": [token["index"] for token in tokens],
-        "cue_token_counts": {str(cue.cue_id): cue.word_span[1] - cue.word_span[0] + 1
-                             for cue in cues},
+        "cue_token_counts": cue_token_counts,
+        "cue_span_widths": cue_span_widths,
+        "span_gaps": span_gaps,
         "continuous": True,
         "non_overlapping": True,
         "complete": True,
@@ -549,11 +652,6 @@ def _match_number_occurrences(unit: SemanticUnit, zh_text: str
     return matches, warnings
 
 
-def validate_numbers(unit: SemanticUnit, zh_text: str) -> list[dict]:
-    """T-033：数字门只告警不阻断，恒返回空违规；告警由审计读取。"""
-    return []
-
-
 NUMBER_WARNINGS_SCHEMA_VERSION = 1
 NUMBER_WARNING_TYPES = ("missing", "extra", "count")
 _TYPE_RANK = {name: rank for rank, name in enumerate(NUMBER_WARNING_TYPES)}
@@ -710,25 +808,24 @@ def _literal_source_anchors(unit: SemanticUnit, text: str) -> list[dict]:
     只有源中每次出现都能在译文中精确找到同次数时才启用；找不到则忽略，
     由源 token/cue 边界投影保证仍可确定性映射。
     """
-    candidates: dict[str, list[dict]] = {}
-    for token in unit.tokens:
+    candidates: dict[str, list[tuple[int, dict]]] = {}
+    for position, token in enumerate(unit.tokens):
         raw = token["text"].strip(".,;:!?()[]{}")
         if len(raw) < 2 or not any(char.isupper() for char in raw):
             continue
         if not raw.isupper() and not any(char.isupper() for char in raw[1:]):
             continue
-        candidates.setdefault(raw.casefold(), []).append(token)
+        candidates.setdefault(raw.casefold(), []).append((position, token))
     anchors: list[dict] = []
-    for tokens in candidates.values():
-        matches = _literal_matches(text, tokens[0]["text"], casefold=True)
-        if len(matches) != len(tokens):
+    for entries in candidates.values():
+        matches = _literal_matches(text, entries[0][1]["text"], casefold=True)
+        if len(matches) != len(entries):
             continue
-        for token, (start, end) in zip(tokens, matches):
+        for (position, token), (start, end) in zip(entries, matches):
             anchors.append({
                 "kind": "literal", "value": token["text"],
                 "source_start": token["char_start"], "source_end": token["char_end"],
-                "token_start": token["index"] - unit.word_span[0],
-                "token_end": token["index"] - unit.word_span[0] + 1,
+                "token_start": position, "token_end": position + 1,
                 "cue_id": token["cue_id"], "target_start": start, "target_end": end,
             })
     return anchors
@@ -880,36 +977,77 @@ def _attach_hint_anchors(unit: SemanticUnit, chain: list[dict], hints: list[dict
 
 
 def cue_line_budget(cue, cfg: dict) -> dict:
-    """单个源 cue 的可用行数与 cap_c（T-033 唯一口径）。
+    """单个源 cue 的中文显示预算（T-033 唯一口径）。
 
-    可用行数沿用 ``_fold_fragment`` 既有口径（en 2 行 -> 1 行、en 1 行 -> 2
-    行、其余 0 行），并与 ``split.total_max_lines`` 取小；每行上限取
-    ``split.zh_max_chars_per_line``。
+    ``cap`` 是“行宽与语速取小”的每 cue 中文字数上限：
+
+    - 行宽 cap：``lines × split.zh_max_chars_per_line``。可用行数沿用
+      ``_fold_fragment`` 既有口径（en 2 行 -> 1 行、en 1 行 -> 2 行、其余
+      0 行），并与 ``split.total_max_lines`` 取小；
+    - 语速 cap：``floor(split.zh_cps_max × duration)``。
+
+    超短 cue（``duration < 1 / zh_cps_max``，如 0.08s）物理上不可能达到
+    ``zh_cps_max``，按行宽 cap 显示并由校验器记 ``zh_cps_exempt`` warning；
+    其余 cue 一律取两者较小值，绝不静默放宽正常 cue。时长无效
+    （``duration <= 0``）时 ``cps_cap=0``、``duration_valid=False``，``cap``
+    归 0 交给校验器报错。
+
+    T-048 v2：``soft_cap`` 是 cap 之上的确定性宽容带上限，
+    ``soft_cap = min(line_cap, cap + max(2, ceil(0.2×cap)))``（纯整数算术），
+    恒 ``<= line_cap``；``duration <= 0`` 时不给无效时长开宽容带（``soft_cap
+    = 0``），``cps_exempt`` 时 ``cap = line_cap`` 故 ``soft_cap = line_cap``。
     """
     zh_max = int(_cfg_value(cfg, "split", "zh_max_chars_per_line"))
     total_max_lines = int(_cfg_value(cfg, "split", "total_max_lines"))
+    cps_max = float(_cfg_value(cfg, "split", "zh_cps_max"))
     en_lines = len(cue.en_lines)
     lines = 1 if en_lines == 2 else 2 if en_lines == 1 else 0
     lines = max(0, min(lines, total_max_lines - en_lines))
+    line_cap = lines * zh_max
+    duration = max(0.0, float(cue.end) - float(cue.start))
+    duration_valid = duration > 0
+    cps_cap = int(math.floor(cps_max * duration + 1e-9)) if duration_valid else 0
+    cps_exempt = duration_valid and cps_cap < 1
+    cap = line_cap if cps_exempt else min(line_cap, cps_cap)
+    soft_cap = (0 if not duration_valid
+                else min(line_cap, cap + max(2, (cap + 4) // 5)))
     return {"cue_id": cue.cue_id, "en_lines": en_lines, "lines": lines,
-            "cap": lines * zh_max, "zh_max_chars_per_line": zh_max}
+            "cap": cap, "soft_cap": soft_cap,
+            "zh_max_chars_per_line": zh_max, "line_cap": line_cap,
+            "duration": duration, "duration_valid": duration_valid,
+            "cps_max": cps_max, "cps_cap": cps_cap, "cps_exempt": cps_exempt}
 
 
 def unit_line_budget(unit: SemanticUnit, cfg: dict) -> dict:
-    """T-033 唯一行宽预算口径：Σ(每 cue 可用行数 × 每行字数) = Σcap_c。
+    """T-033 唯一显示预算口径（行宽 + 语速）：Σcap 与逐 cue 明细。
 
+    ``total_cap`` = Σ 有效 cap（行宽与语速取小）；``total_line_cap`` 只汇总
+    行宽部分，供审计区分“行宽放得下但语速放不下”的情形。``exempt_cue_ids``
+    列出物理上达不到 ``zh_cps_max`` 的超短 cue。T-048 v2 另汇总
+    ``cue_soft_caps``（与 ``cue_ids`` 同序）与 ``total_soft_cap``（宽容带目标）。
     ``translate.py`` / ``translate_validate.py`` 只调用本函数或
-    ``cue_line_budget``，不另设常量、不复制 22/1–2 行口径。
+    ``cue_line_budget``，不另设常量、不复制行宽 20/1–2 行/宽容带口径。
     """
     entries = [cue_line_budget(cue, cfg) for cue in unit.cues]
     return {
         "zh_max_chars_per_line": entries[0]["zh_max_chars_per_line"] if entries
         else int(_cfg_value(cfg, "split", "zh_max_chars_per_line")),
+        "cps_max": entries[0]["cps_max"] if entries
+        else float(_cfg_value(cfg, "split", "zh_cps_max")),
         "cue_ids": [item["cue_id"] for item in entries],
         "cue_lines": [item["lines"] for item in entries],
         "cue_caps": [item["cap"] for item in entries],
+        "cue_soft_caps": [item["soft_cap"] for item in entries],
+        "cue_line_caps": [item["line_cap"] for item in entries],
+        "cue_cps_caps": [item["cps_cap"] for item in entries],
+        "cue_durations": [item["duration"] for item in entries],
+        "cue_cps_exempt": [item["cps_exempt"] for item in entries],
+        "exempt_cue_ids": [item["cue_id"] for item in entries
+                           if item["cps_exempt"]],
         "total_lines": sum(item["lines"] for item in entries),
         "total_cap": sum(item["cap"] for item in entries),
+        "total_soft_cap": sum(item["soft_cap"] for item in entries),
+        "total_line_cap": sum(item["line_cap"] for item in entries),
         "cues": entries,
     }
 
@@ -921,12 +1059,24 @@ def _visible_len(text: str) -> int:
 def _budget_violation(unit: SemanticUnit, text: str, budget: dict, *,
                       reason: str, deficit: int,
                       blocked_cue_ids: list[int]) -> dict:
+    entries = budget["cues"]
     return _violation(
         unit.unit_id, "zh_line_budget_infeasible", reason,
         total_visible=_visible_len(text),
         total_cap=budget["total_cap"],
-        cue_caps={str(item["cue_id"]): item["cap"] for item in budget["cues"]},
-        cue_lines={str(item["cue_id"]): item["lines"] for item in budget["cues"]},
+        total_soft_cap=budget["total_soft_cap"],
+        total_line_cap=budget["total_line_cap"],
+        cue_caps={str(item["cue_id"]): item["cap"] for item in entries},
+        cue_soft_caps={str(item["cue_id"]): item["soft_cap"]
+                       for item in entries},
+        cue_line_caps={str(item["cue_id"]): item["line_cap"] for item in entries},
+        cue_cps_caps={str(item["cue_id"]): item["cps_cap"] for item in entries},
+        cue_durations={str(item["cue_id"]): round(item["duration"], 3)
+                       for item in entries},
+        cue_cps_exempt={str(item["cue_id"]): item["cps_exempt"]
+                        for item in entries},
+        exempt_cue_ids=list(budget["exempt_cue_ids"]),
+        cue_lines={str(item["cue_id"]): item["lines"] for item in entries},
         deficit=deficit,
         blocked_cue_ids=blocked_cue_ids)
 
@@ -955,18 +1105,32 @@ def _preferred_boundary(text: str, cut: int) -> bool:
 
 
 def _balanced_boundaries(unit: SemanticUnit, text: str, anchors: list[dict],
-                         caps: list[int], initial: list[int]
+                         caps: list[int], initial: list[int], *,
+                         soft_caps: list[int] | None = None
                          ) -> tuple[list[int] | None, dict]:
-    """T-033 二次均衡：超 cap_c 的段向相邻余量段平移切点。
+    """T-033/T-048v2 二次均衡：超 ``soft_cap`` 的段向相邻余量段平移切点。
 
+    ``caps`` 是**物理硬上限**（调用方传 ``budget["cue_line_caps"]``），
+    ``soft_caps`` 是**均衡目标**（调用方传 ``budget["cue_soft_caps"]``）；
+    ``soft_caps=None`` 时退化为 ``soft_caps = caps``（旧调用方/旧测试行为）。
     返回 (切点, 失败信息)。失败信息为空 dict 表示成功；否则至少含
     ``reason`` / ``deficit`` / ``blocked_cue_ids``。锚目标区间只在
     ``_boundary_window`` 的许可区间内移动，锚点自身位置从不移动。
+
+    宽容带只放宽“是否接受”与“切点上限”：每段 <= ``soft_caps`` 时原样返回
+    ``initial``（不移动切点）；越界才平移，且优先落在 ``soft_caps`` 内，只有
+    剩余部分物理上必须超出软目标时才允许用到 ``caps``。仅 ``n > Σcaps`` 判
+    不可行（D 档），``n <= Σcaps`` 一律切出合法段。
+
+    ``n <= Σsoft_caps``（A/B 档）时额外把“后续每段 <= 软目标”作为预留约束，
+    保证软目标内可放下的译文每段都落进 ``soft_caps``（否则末段会吃掉余数而
+    假性越档）；该预留因锚窗口约束无解时按物理后缀和放宽，仍无解才失败。
     """
     count = len(unit.cues)
     text_len = len(text)
-    if all(_visible_len(text[start:end]) <= cap
-           for start, end, cap in zip(initial, initial[1:], caps)):
+    targets = list(soft_caps) if soft_caps is not None else list(caps)
+    if all(_visible_len(text[start:end]) <= target
+           for start, end, target in zip(initial, initial[1:], targets)):
         return initial, {}
     visible_at = [0] * (text_len + 1)
     running = 0
@@ -978,61 +1142,105 @@ def _balanced_boundaries(unit: SemanticUnit, text: str, anchors: list[dict],
     total_cap = sum(caps)
     if total_visible > total_cap:
         return None, {
-            "reason": f"译文 {total_visible} 字 > 行宽预算合计 {total_cap}",
+            "reason": f"译文 {total_visible} 字 > 行宽/语速预算合计 {total_cap}",
             "deficit": total_visible - total_cap,
             "blocked_cue_ids": list(unit.source_cue_ids)}
-    suffix = [0] * (count + 1)
+    suffix_line = [0] * (count + 1)
     for index in range(count - 1, -1, -1):
-        suffix[index] = suffix[index + 1] + caps[index]
-    prefix = [0] * (count + 1)
+        suffix_line[index] = suffix_line[index + 1] + caps[index]
+    suffix_soft = [0] * (count + 1)
+    for index in range(count - 1, -1, -1):
+        suffix_soft[index] = suffix_soft[index + 1] + targets[index]
+    prefix_line = [0] * (count + 1)
     for index in range(count):
-        prefix[index + 1] = prefix[index] + caps[index]
-    chosen = [0]
-    previous_visible = 0
-    for index in range(count - 1):
-        low, high = _boundary_window(unit, anchors, index, text_len)
-        low = max(low, chosen[-1] + 1)
-        visible_low = max(total_visible - suffix[index + 1],
-                          previous_visible + 1)
-        visible_high = min(previous_visible + caps[index], prefix[index + 1])
-        if low > high or visible_low > visible_high:
-            return None, {
-                "reason": f"cue {unit.cues[index].cue_id}/"
-                          f"{unit.cues[index + 1].cue_id} 切点预算不可行",
-                "deficit": max(0, visible_low - visible_high),
-                "blocked_cue_ids": [unit.cues[index].cue_id,
-                                    unit.cues[index + 1].cue_id]}
-        best: tuple[tuple, int] | None = None
-        for position in range(low, high + 1):
-            visible = visible_at[position]
-            if visible < visible_low or visible > visible_high:
-                continue
-            # 平移幅度优先（最小移动），其次标点/空白边界，同分歧取靠前。
-            key = (1 if _splits_ascii_word(text, position) else 0,
-                   abs(position - initial[index + 1]),
-                   0 if _preferred_boundary(text, position) else 1,
-                   position)
-            if best is None or key < best[0]:
-                best = (key, position)
-        if best is None:
-            return None, {
-                "reason": f"cue {unit.cues[index].cue_id}/"
-                          f"{unit.cues[index + 1].cue_id} 切点预算不可行",
-                "deficit": max(0, visible_low - visible_high),
-                "blocked_cue_ids": [unit.cues[index].cue_id,
-                                    unit.cues[index + 1].cue_id]}
-        chosen.append(best[1])
-        previous_visible = visible_at[best[1]]
-    chosen.append(text_len)
-    for position, (start, end, cap) in enumerate(
-            zip(chosen, chosen[1:], caps)):
-        if _visible_len(text[start:end]) > cap:
+        prefix_line[index + 1] = prefix_line[index] + caps[index]
+    prefix_soft = [0] * (count + 1)
+    for index in range(count):
+        prefix_soft[index + 1] = prefix_soft[index] + targets[index]
+
+    def solve(reserve: list[int], soft_target: bool
+              ) -> tuple[list[int] | None, dict]:
+        chosen = [0]
+        previous_visible = 0
+        for index in range(count - 1):
+            low, high = _boundary_window(unit, anchors, index, text_len)
+            low = max(low, chosen[-1] + 1)
+            # 预留：后续每段至少 1 字且必须能在 reserve 后缀内落完。
+            visible_low = max(total_visible - reserve[index + 1],
+                              previous_visible + 1)
+            visible_high = min(previous_visible + caps[index],
+                               prefix_line[index + 1])
+            if low > high or visible_low > visible_high:
+                return None, {
+                    "reason": f"cue {unit.cues[index].cue_id}/"
+                              f"{unit.cues[index + 1].cue_id} 切点预算不可行",
+                    "deficit": max(0, visible_low - visible_high),
+                    "blocked_cue_ids": [unit.cues[index].cue_id,
+                                        unit.cues[index + 1].cue_id]}
+            # 优先软目标；软目标内无解时按物理上限兜底（C/D 档照常切分）。
+            limit = visible_high
+            if soft_target:
+                visible_soft = min(previous_visible + targets[index],
+                                   prefix_soft[index + 1])
+                if visible_soft >= visible_low:
+                    limit = visible_soft
+            best: tuple[tuple, int] | None = None
+            for position in range(low, high + 1):
+                visible = visible_at[position]
+                if visible < visible_low or visible > limit:
+                    continue
+                # 平移幅度优先（最小移动），其次标点/空白边界，同分歧取靠前。
+                key = (1 if _splits_ascii_word(text, position) else 0,
+                       abs(position - initial[index + 1]),
+                       0 if _preferred_boundary(text, position) else 1,
+                       position)
+                if best is None or key < best[0]:
+                    best = (key, position)
+            if best is None:
+                return None, {
+                    "reason": f"cue {unit.cues[index].cue_id}/"
+                              f"{unit.cues[index + 1].cue_id} 切点预算不可行",
+                    "deficit": max(0, visible_low - limit),
+                    "blocked_cue_ids": [unit.cues[index].cue_id,
+                                        unit.cues[index + 1].cue_id]}
+            chosen.append(best[1])
+            previous_visible = visible_at[best[1]]
+        chosen.append(text_len)
+        return chosen, {}
+
+    # 确定性尝试顺序：软目标+软预留 → 软目标+物理预留 → 纯物理上限。
+    attempts: list[tuple[list[int], bool]] = []
+    if total_visible <= sum(targets):
+        attempts.append((suffix_soft, True))
+    attempts.append((suffix_line, True))
+    attempts.append((suffix_line, False))
+    failure: dict = {}
+    chosen: list[int] | None = None
+    for reserve, soft_target in attempts:
+        chosen, failure = solve(reserve, soft_target)
+        if chosen is not None:
+            break
+    if chosen is None:
+        return None, failure
+    tiers: list[str] = []
+    over_soft_cue_ids: list[int] = []
+    for position, (start, end, cap, target) in enumerate(
+            zip(chosen, chosen[1:], caps, targets)):
+        size = _visible_len(text[start:end])
+        if size > cap:
             return None, {
                 "reason": f"cue {unit.cues[position].cue_id} 段 "
-                          f"{_visible_len(text[start:end])} 字 > cap {cap}",
-                "deficit": _visible_len(text[start:end]) - cap,
+                          f"{size} 字 > cap {cap}",
+                "deficit": size - cap,
                 "blocked_cue_ids": [unit.cues[position].cue_id]}
-    return chosen, {}
+        # tiers 只区分“软目标内 / 超出软目标但物理可行”；精确 A/B/C/D
+        # 由校验层依据 cue_line_budget 的 cap/soft_cap/line_cap 给出。
+        tiers.append("within_soft" if size <= target else "over_soft")
+        if size > target:
+            over_soft_cue_ids.append(unit.cues[position].cue_id)
+    if not over_soft_cue_ids:
+        return chosen, {}
+    return chosen, {"tiers": tiers, "over_soft_cue_ids": over_soft_cue_ids}
 
 
 def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
@@ -1096,21 +1304,36 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
         boundaries = _ratio_boundaries(unit, len(text), text)
     budget = unit_line_budget(unit, cfg)
     if len(unit.cues) > 1:
-        # T-033：行宽预算仍是切分硬约束；总字数 ≤ Σcap_c 时必须切出合法段。
+        # T-033/T-048v2 两遍确定性均衡：
+        # 1) 以 cap（行宽/语速取小）为均衡目标——n <= Σcap（A 档）时按 cap 落段，
+        #    不移动切点以外的任何口径、不产生宽容带 warning 与重试；
+        # 2) 只有第 1 遍不可行（n > Σcap，B/C/D 档）才退到宽容带：caps 退为
+        #    物理行宽上限，soft_cap 作均衡目标，只有 n > Σline_cap（D 档）才报错。
+        initial_boundaries = boundaries
         boundaries, budget_failure = _balanced_boundaries(
-            unit, text, anchors, budget["cue_caps"], boundaries)
+            unit, text, anchors, budget["cue_caps"], initial_boundaries)
         diagnostics["line_budget"] = budget
         if boundaries is None:
-            raise TranslationError(
-                f"{unit.unit_id} 行宽预算不可行",
-                violations=[_budget_violation(
-                    unit, text, budget,
-                    reason=budget_failure.get("reason", "行宽预算不可行"),
-                    deficit=int(budget_failure.get("deficit", 0)),
-                    blocked_cue_ids=list(
-                        budget_failure.get("blocked_cue_ids", [])))],
-                diagnostics={**diagnostics,
-                             "line_budget_failure": budget_failure})
+            boundaries, budget_failure = _balanced_boundaries(
+                unit, text, anchors, budget["cue_line_caps"],
+                initial_boundaries, soft_caps=budget["cue_soft_caps"])
+            if budget_failure:
+                # 审计只读：宽容带平移结果，不参与判定。
+                diagnostics["tolerance"] = budget_failure
+        if boundaries is None:
+            # 只记录：总字数 > Σcap 时不再中止作业。保留锚/比例初值切点，
+            # 让超长片段进入 SRT；zh_line_chars/行合并只记 warning。
+            boundaries = initial_boundaries
+            budget_warning = _budget_violation(
+                unit, text, budget,
+                reason=budget_failure.get("reason", "行宽预算不可行"),
+                deficit=int(budget_failure.get("deficit", 0)),
+                blocked_cue_ids=list(
+                    budget_failure.get("blocked_cue_ids", [])))
+            budget_warning["level"] = "warning"
+            budget_warning["record_only"] = True
+            diagnostics["budget_warning"] = budget_warning
+            diagnostics["line_budget_failure"] = budget_failure
     if mapping_algorithm == "source_cue_token_boundary_projection_v1":
         diagnostics["virtual_boundary_anchors"] = [
             {"kind": "source_boundary", "source_token_index": sum(
@@ -1151,6 +1374,9 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
         "demoted_anchors": demoted_anchors,
         "number_warnings": list(number_warnings),
         "fragments": fragments,
+        "tolerance": diagnostics.get("tolerance", {}),
+        "budget_warning": diagnostics.get("budget_warning"),
+        "line_budget_failure": diagnostics.get("line_budget_failure"),
         "source_token_coverage": [
             {"index": token["index"], "cue_id": token["cue_id"]}
             for token in unit.tokens
@@ -1163,9 +1389,17 @@ def build_semantic_units(cues: list[Cue], glossary: dict | None = None,
                          cfg: dict | None = None, *,
                          annotations: list[dict] | None = None,
                          courses_path=None, templates_dir=None) -> list[SemanticUnit]:
-    """按连续 sentence_id 游程构造不可拆分的完整语义单元。"""
+    """按连续 sentence_id 游程构造不可拆分的完整语义单元。
+
+    单元的 ``word_span`` 是首 cue 起点到末 cue 终点 +1 的半开区间（覆盖
+    原始索引空间）；``tokens`` 保留 token 的原索引（被 delete 的词无
+    token，故索引可能跳过），锚点与数字/术语区间一律用单元内序号。
+    """
     cfg = cfg if cfg is not None else load_config()
     source_tokens, _ = build_source_tokens(cues, annotations)
+    by_cue: dict[int, list[dict]] = {}
+    for token in source_tokens:
+        by_cue.setdefault(token["cue_id"], []).append(token)
     surfaces, meta = _prepare_glossary(glossary, cfg)
     morph_map = _morph_index(surfaces)
     from pipeline.translate_blocks import _resolve_domain
@@ -1174,6 +1408,8 @@ def build_semantic_units(cues: list[Cue], glossary: dict | None = None,
     base = templates_dir if templates_dir is not None else (
         Path(__file__).resolve().parents[1] / "templates")
     template = (base / "translate_unit.md").read_text(encoding="utf-8")
+    zh_max_chars = int(_cfg_value(cfg, "split", "zh_max_chars_per_line"))
+    zh_cps_max = float(_cfg_value(cfg, "split", "zh_cps_max"))
     groups: list[list[Cue]] = []
     for cue in cues:
         if groups and cue.sentence_id == groups[-1][0].sentence_id:
@@ -1188,12 +1424,14 @@ def build_semantic_units(cues: list[Cue], glossary: dict | None = None,
         lo, hi = group[0].word_span[0], group[-1].word_span[1] + 1
         tokens: list[dict] = []
         char_pos = 0
-        for source in source_tokens[lo:hi]:
-            token = dict(source)
-            token["char_start"] = char_pos
-            token["char_end"] = char_pos + len(token["text"])
-            char_pos = token["char_end"] + 1
-            tokens.append(token)
+        # 按 cue 归属拼装：原始索引空间允许间隙，不能按 [lo, hi) 直接切片。
+        for cue in group:
+            for source in by_cue.get(cue.cue_id, []):
+                token = dict(source)
+                token["char_start"] = char_pos
+                token["char_end"] = char_pos + len(token["text"])
+                char_pos = token["char_end"] + 1
+                tokens.append(token)
         text = " ".join(token["text"] for token in tokens)
         owner = [token["cue_id"] for token in tokens]
         records = (_scan_term_occurrences(text, owner, surfaces, meta, morph_map)
@@ -1210,17 +1448,29 @@ def build_semantic_units(cues: list[Cue], glossary: dict | None = None,
             term = {key: record[key] for key in ("term", "zh", "policy")}
             if term not in terms:
                 terms.append(term)
+        cue_budgets = []
+        for cue in group:
+            display = cue_line_budget(cue, cfg)
+            cue_budgets.append({
+                "cue_id": cue.cue_id,
+                "sec": round(cue.end - cue.start, 2),
+                "cap": display["cap"],
+                "soft_cap": display["soft_cap"],
+                "line_cap": display["line_cap"],
+                "cps_exempt": display["cps_exempt"],
+            })
         payload = {
             "unit_id": unit_id,
             "word_span": [lo, hi],
             "source_cue_ids": [cue.cue_id for cue in group],
             "en_text": en_text,
             "terms": terms,
-            "cues": [{"cue_id": cue.cue_id, "sec": round(cue.end - cue.start, 2)}
-                     for cue in group],
+            "cues": cue_budgets,
         }
         prompt = template.replace("{{domain}}", domain).replace(
-            "{{payload}}", json.dumps(payload, ensure_ascii=False))
+            "{{payload}}", json.dumps(payload, ensure_ascii=False)).replace(
+            "{{zh_max_chars_per_line}}", str(zh_max_chars)).replace(
+            "{{zh_cps_max}}", f"{zh_cps_max:g}")
         units.append(SemanticUnit(
             unit_id=unit_id,
             word_span=(lo, hi),
@@ -1239,16 +1489,35 @@ def build_semantic_units(cues: list[Cue], glossary: dict | None = None,
 
 def semantic_coverage(units: list[SemanticUnit], source_tokens: list[dict],
                       cues: list[Cue]) -> dict:
-    """独立复核单元/token/cue 三者连续、不重叠、完整覆盖。"""
+    """独立复核单元/token/cue 三者有序、不重叠、完整覆盖。
+
+    token ``index`` 处于原始词索引空间且跳过被 delete 的词，故这里只要
+    求有序、不重叠（允许源词间隙），不要求逐号连续。``span_gaps`` 只统计
+    单元之间的间隙；单元内部因 delete 造成的空洞另由
+    ``internal_gap_width = Σ(单元 span 宽度 − 单元 token 数)`` 统计，
+    避免“内部有 36 个删除间隙却报 span_gaps=0”的误读。
+    """
     expected_tokens = [token["index"] for token in source_tokens]
     actual_tokens = [token["index"] for unit in units for token in unit.tokens]
     expected_cues = [cue.cue_id for cue in cues]
     actual_cues = [cid for unit in units for cid in unit.source_cue_ids]
     spans = [unit.word_span for unit in units]
-    continuous = all(left[1] == right[0] for left, right in zip(spans, spans[1:]))
+    continuous = all(left[1] <= right[0] for left, right in zip(spans, spans[1:]))
+    spans_contiguous = all(left[1] == right[0]
+                           for left, right in zip(spans, spans[1:]))
+    span_gaps = sum(max(0, right[0] - left[1])
+                    for left, right in zip(spans, spans[1:]))
+    internal_gap_width = sum((unit.word_span[1] - unit.word_span[0])
+                             - len(unit.tokens) for unit in units)
+    aligned = all(
+        bool(unit.cues)
+        and unit.word_span == (unit.cues[0].word_span[0],
+                               unit.cues[-1].word_span[1] + 1)
+        for unit in units)
     complete = (actual_tokens == expected_tokens and actual_cues == expected_cues
-                and bool(spans) and spans[0][0] == 0
-                and spans[-1][1] == len(source_tokens))
+                and bool(spans) and bool(cues) and aligned
+                and spans[0][0] == cues[0].word_span[0]
+                and spans[-1][1] == cues[-1].word_span[1] + 1)
     audit = {
         "word_span_convention": "half_open",
         "unit_spans": [list(span) for span in spans],
@@ -1257,6 +1526,9 @@ def semantic_coverage(units: list[SemanticUnit], source_tokens: list[dict],
         "source_cue_ids": actual_cues,
         "continuous": continuous,
         "non_overlapping": continuous,
+        "spans_contiguous": spans_contiguous,
+        "span_gaps": span_gaps,
+        "internal_gap_width": internal_gap_width,
         "complete": complete,
     }
     if not complete or not continuous:

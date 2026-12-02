@@ -19,6 +19,12 @@ ROOT = Path(__file__).resolve().parents[2]
 c = load_production("stage3_compress")
 r = load_production("stage4_render")
 
+# Historic real-job artifact (2026-11-28 T-007 run) used only as the "before"
+# evidence frame.  It was removed by the 12-01 artifact prune, so the forensic
+# replay below is skipped when it is missing instead of failing on ffmpeg.
+OLD_JOB_VIDEO = (ROOT / "tests" / ".real_t007" / "20261128T040800-25c25212" /
+                 "jobs" / "20261128120801-edf8773f" / "output" / "dubbed.mp4")
+
 LONG_EN = (
     "This is a deliberately long semantic unit for subtitle acceptance. "
     "It contains several complete sentences and enough words to require "
@@ -217,6 +223,10 @@ def _extract_frame(video, timestamp, output):
     assert output.is_file() and output.stat().st_size > 0
 
 
+@pytest.mark.skipif(
+    not OLD_JOB_VIDEO.is_file(),
+    reason="真实产物缺失（取证回放跳过）：tests/.real_t007/.../dubbed.mp4",
+)
 def test_real_smoke30_rerun_preserves_timeline_and_fixes_first_cue_readability():
     """Reuse real ASR/TTS intermediates; rerun only CPU compress + render."""
     scratch = ROOT / "tests" / ".real_subcut" / "smoke30_rerun"
@@ -276,9 +286,7 @@ def test_real_smoke30_rerun_preserves_timeline_and_fixes_first_cue_readability()
 
     # Keep compact before/after evidence and a frame from the first repaired cue.
     _extract_frame(output, 1.0, scratch / "frame_1s_after.png")
-    old_job_video = (ROOT / "tests" / ".real_t007" / "20261128T040800-25c25212" /
-                     "jobs" / "20261128120801-edf8773f" / "output" / "dubbed.mp4")
-    _extract_frame(old_job_video, 1.0, scratch / "frame_1s_before.png")
+    _extract_frame(OLD_JOB_VIDEO, 1.0, scratch / "frame_1s_before.png")
     evidence = {
         "inputs": {key: str(value) for key, value in zip(
             ("video", "manifest", "vad_intervals", "natural_wav"), inputs)},

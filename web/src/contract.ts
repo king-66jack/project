@@ -173,6 +173,13 @@ export interface JobClient {
    */
   listJobs?(): Promise<JobsPayload>;
   deleteJob?(id: string): Promise<DeleteJobResult>;
+  /**
+   * 重跑任务（DESIGN §7.8）：`POST /api/jobs/{id}/retry` → 200 完整 payload
+   * （status=queued / stage=null / percent=0 / error=null，artifacts 保留）。
+   * 仅 failed/cancelled 可重跑，其余 409 job_not_retryable，不存在 404 job_not_found。
+   * 仅生产 client 实现；demo 只读 client 不实现（UI 以方法是否存在决定展示入口）。
+   */
+  retryJob?(id: string): Promise<JobPayload>;
   createJob(file: File | null, voiceId: string): Promise<CreateJobResult>;
   getJob(id: string): Promise<JobPayload>;
   cancelJob(id: string): Promise<{ status: JobStatus }>;
