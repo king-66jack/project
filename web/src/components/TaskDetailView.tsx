@@ -1,17 +1,21 @@
 /** 任务详情：进度、常驻媒体/字幕预览、取消、删除与下载。 */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ArtifactKind, Disposition, JobPayload } from '../contract.ts';
-import { isTerminal } from '../contract.ts';
+import type { ArtifactKind, Disposition, JobFailures, JobPayload } from '../contract.ts';
+import { failedUnitCount, isPartialSuccess, isTerminal } from '../contract.ts';
 import type { SrtCue } from '../lib/srt.ts';
 import { findCueIndexAtTime, srtTimeToSeconds } from '../lib/srt.ts';
 import { ArtifactDownloads } from './ArtifactDownloads.tsx';
 import { ErrorState } from './ErrorState.tsx';
 import { JobProgress } from './JobProgress.tsx';
 import { SubtitlePreview } from './SubtitlePreview.tsx';
+import { TranslationFailures } from './TranslationFailures.tsx';
 import { VideoPreview } from './VideoPreview.tsx';
-import { IconArrowLeft, IconExpand, IconRefresh, IconTrash, IconVideo } from './icons.tsx';
+import { IconArrowLeft, IconExpand, IconRefresh, IconTrash, IconVideo, IconWarning } from './icons.tsx';
 import { isRetryableJob } from './JobHistory.tsx';
 import { enterFullscreen } from '../lib/fullscreen.ts';
+
+/** 整级翻译失败的错误码：给出全局原因，并可展开失败单元清单（有清单时）。 */
+const SYSTEMIC_TRANSLATION_CODES = ['translation_systemic', 'translation_failed'];
 
 interface TaskDetailViewProps {
   job: JobPayload | null;
@@ -31,6 +35,8 @@ interface TaskDetailViewProps {
   /** 缺省即不提供重跑入口（demo 只读 client 不实现 retryJob）。 */
   onRetry?: () => void;
   retrying?: boolean;
+  /** 缺省即不提供「查看失败单元」入口（demo 只读 client 不实现 getJobFailures）。 */
+  onLoadFailures?: () => Promise<JobFailures>;
   onBack: () => void;
   onRestart: () => void;
   onRetryDetail: () => void;
@@ -43,12 +49,18 @@ interface TaskDetailViewProps {
 
 export function TaskDetailView({
   job, loading, error, demoMode, backLabel, displayPercent, cues, srtLoading, srtError, sseError,
-  cancelRequesting, cancelError, deleting, deleteError, onRetry, retrying = false, onBack, onRestart,
-  onRetryDetail, onRetrySrt, onConfirmCancel, onReconnect, onDelete, resolveUrl,
+  cancelRequesting, cancelError, deleting, deleteError, onRetry, retrying = false, onLoadFailures,
+  onBack, onRestart, onRetryDetail, onRetrySrt, onConfirmCancel, onReconnect, onDelete, resolveUrl,
 }: TaskDetailViewProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   /** 重跑使用独立确认状态，不复用删除确认（DESIGN §8.1 落盘条）。 */
   const [confirmRetry, setConfirmRetry] = useState(false);
+  /** 失败单元清单按需展开：不展开不发请求（§7.10 只读端点）。 */
+  const [failuresOpen, setFailuresOpen] = useState(false);
+  const [failures, setFailures] = useState<JobFailures | null>(null);
+  const [failuresLoading, setFailuresLoading] = useState(false);
+  const [failuresError, setFailuresError] = useState<string | null>(null);
+  const failuresSeqRef = useRef(0);
   const [mediaCueIndex, setMediaCueIndex] = useState<number | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const monitorFrameRef = useRef<HTMLDivElement>(null);
@@ -63,6 +75,51 @@ export function TaskDetailView({
     setMediaCueIndex(null);
     pendingSeekRef.current = null;
   }, [job?.id, videoUrl, bilingualUrl]);
+
+  /** 状态变化即丢弃旧清单：重跑后旧失败单元不再代表当前任务。 */
+  useEffect(() => {
+    setFailures(null);
+    setFailuresError(null);
+    setFailuresLoading(false);
+    setFailuresOpen(false);
+  }, [job?.id, job?.status]);
+
+  /** 清单只在展开时拉取一次；失败可重试，重试与首次走同一路径（不轮询）。 */
+  const loadFailures = useCallback(() => {
+    if (!onLoadFailures) return;
+    const seq = failuresSeqRef.current + 1;
+    failuresSeqRef.current = seq;
+    setFailuresLoading(true);
+    setFailuresError(null);
+    onLoadFailures()
+      .then((payload) => {
+        if (failuresSeqRef.current === seq) setFailures(payload);
+      })
+      .catch((failure: unknown) => {
+        if (failuresSeqRef.current !== seq) return;
+        setFailuresError(failure instanceof Error ? failure.message : String(failure));
+      })
+      .finally(() => {
+        if (failuresSeqRef.current === seq) setFailuresLoading(false);
+      });
+  }, [onLoadFailures]);
+
+  function toggleFailures(): void {
+    if (failuresOpen) {
+      setFailuresOpen(false);
+      return;
+    }
+    setFailuresOpen(true);
+    if (!failures && !failuresLoading) loadFailures();
+  }
+
+  const partial = job ? isPartialSuccess(job) : false;
+  const failedCount = job ? failedUnitCount(job) : 0;
+  const systemicTranslation =
+    job != null &&
+    job.status === 'failed' &&
+    SYSTEMIC_TRANSLATION_CODES.includes(job.error?.code ?? '');
+  const showFailuresEntry = onLoadFailures != null && (partial || systemicTranslation);
 
   const syncMediaCue = useCallback(() => {
     const video = videoRef.current;
@@ -111,7 +168,9 @@ export function TaskDetailView({
     ? ['任务失败，暂无预览', '当前任务没有可预览的成片或双语字幕；错误详情显示在进度区。']
     : job?.status === 'cancelled'
       ? ['任务已取消，暂无预览', '当前任务未产生可预览的成片或双语字幕；已落盘产物仍会显示在下载区。']
-      : ['正在准备预览', '双语字幕与烧录成片落盘后，可在这里直接校对和播放。'];
+      : job?.status === 'completed_partial'
+        ? ['部分完成，暂无预览', '当前任务没有找到可预览的成片或双语字幕；已落盘产物仍会显示在下载区。']
+        : ['正在准备预览', '双语字幕与烧录成片落盘后，可在这里直接校对和播放。'];
 
   return (
     <div className="view view-detail">
@@ -135,7 +194,12 @@ export function TaskDetailView({
                   disabled={retrying || deleting}
                   title="重新运行任务，已完成的阶段沿用缓存"
                 >
-                  <IconRefresh size={15} />{retrying ? '正在重新运行…' : '重新运行'}
+                  <IconRefresh size={15} />
+                  {retrying
+                    ? '正在重新运行…'
+                    : partial && failedCount > 0
+                      ? `重跑这 ${failedCount} 个单元`
+                      : '重新运行'}
                 </button>
               ) : null}
               {onDelete ? (
@@ -165,6 +229,43 @@ export function TaskDetailView({
         </section>
       ) : (
         <>
+          {partial || systemicTranslation ? (
+            <div
+              className={partial ? 'translation-notice is-partial' : 'translation-notice is-stopped'}
+              role="status"
+            >
+              <div className="translation-notice-text">
+                <strong>{partial ? '部分完成' : '翻译未完成'}</strong>
+                <p>
+                  {partial
+                    ? `共 ${failedCount} 个翻译单元未通过校验，已用英文原文占位出片。成片与字幕可正常下载，重跑只会重译这些单元。`
+                    : '连续出现未通过校验的翻译单元，任务在翻译阶段停止，没有生成成片。可展开失败单元查看原因；处理后重新运行，已通过的阶段沿用缓存。'}
+                </p>
+              </div>
+              {showFailuresEntry ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={toggleFailures}
+                  aria-expanded={failuresOpen}
+                >
+                  <IconWarning size={15} />
+                  {failuresOpen ? '收起失败单元' : '查看失败单元'}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {failuresOpen ? (
+            <TranslationFailures
+              failures={failures}
+              loading={failuresLoading}
+              error={failuresError}
+              onRetry={loadFailures}
+              onClose={() => setFailuresOpen(false)}
+            />
+          ) : null}
+
           <section className="detail-progress" aria-labelledby="progress-title">
             <h2 id="progress-title" className="sr-only">处理进度</h2>
             <JobProgress
@@ -179,7 +280,13 @@ export function TaskDetailView({
             />
             {confirmRetry ? (
               <div className="detail-retry-confirm" role="alertdialog" aria-label="确认重新运行当前任务">
-                <p>重新运行任务 <code>{job.id}</code>？已完成的阶段会跳过，进度从 0 重算；旧产物在覆盖前仍可下载。</p>
+                <p>
+                  重新运行任务 <code>{job.id}</code>？
+                  {partial && failedCount > 0
+                    ? `翻译只会重译这 ${failedCount} 个失败单元，其余单元命中缓存；`
+                    : '已完成的阶段会跳过，'}
+                  进度从 0 重算，旧产物在覆盖前仍可下载。
+                </p>
                 <div className="confirm-actions">
                   <button type="button" className="btn btn-secondary btn-sm" disabled={retrying}
                     onClick={() => { setConfirmRetry(false); onRetry?.(); }}>

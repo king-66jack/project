@@ -19,7 +19,8 @@ pytest.importorskip("httpx")
 
 from api_helpers import seed_job
 
-PAYLOAD_FIELDS = {"id", "status", "stage", "percent", "error", "artifacts"}
+PAYLOAD_FIELDS = {"id", "status", "stage", "percent", "failed_unit_count", "error",
+                  "artifacts"}
 FAILED_ERROR = {"code": "tts_failed", "message": "synthetic peak failure"}
 
 
@@ -39,7 +40,7 @@ def _raw_events(job_id, store):
 # ------------------------------------------------------------ happy paths ---
 
 
-@pytest.mark.parametrize("status", ["failed", "cancelled"])
+@pytest.mark.parametrize("status", ["failed", "cancelled", "completed_partial"])
 def test_retry_returns_fresh_queued_payload_and_keeps_artifacts(api_client, status):
     client, runner, _, _ = api_client
     job_id = "job-{0}".format(status)
@@ -50,19 +51,22 @@ def test_retry_returns_fresh_queued_payload_and_keeps_artifacts(api_client, stat
         stage="tts",
         percent=42,
         error=FAILED_ERROR if status == "failed" else None,
+        failed_unit_count=4 if status == "completed_partial" else 0,
     )
     before = client.get("/api/jobs/{0}".format(job_id)).json()
+    assert before["failed_unit_count"] == (4 if status == "completed_partial" else 0)
 
     response = client.post("/api/jobs/{0}/retry".format(job_id))
     assert response.status_code == 200, response.text
     payload = response.json()
 
-    # DESIGN §7.2 exact payload, §7.8 fresh progress view.
+    # DESIGN §7.2 exact payload, §7.8 fresh progress view (T-060: count reset 0).
     assert set(payload) == PAYLOAD_FIELDS
     assert payload["id"] == job_id
     assert payload["status"] == "queued"
     assert payload["stage"] is None
     assert payload["percent"] == 0
+    assert payload["failed_unit_count"] == 0
     assert payload["error"] is None
     # Old artifacts survive the retry (still downloadable, §7.6).
     assert payload["artifacts"] == before["artifacts"]
@@ -85,6 +89,7 @@ def test_retry_returns_fresh_queued_payload_and_keeps_artifacts(api_client, stat
     assert persisted["status"] == "queued"
     assert persisted["stage"] is None
     assert persisted["percent"] == 0
+    assert persisted["failed_unit_count"] == 0
     assert persisted["error"] is None
 
 
@@ -217,6 +222,7 @@ def test_retry_appends_events_only_and_replay_keeps_old_events(api_client):
     assert newest["payload"]["status"] == "queued"
     assert newest["payload"]["stage"] is None
     assert newest["payload"]["percent"] == 0
+    assert newest["payload"]["failed_unit_count"] == 0
     assert newest["payload"]["error"] is None
     # Trigger time lives in the appended event (§7.5 replay source), not the payload.
     assert isinstance(newest.get("ts"), str) and newest["ts"]

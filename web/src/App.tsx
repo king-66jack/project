@@ -12,6 +12,12 @@ import { createDemoClient } from './demo/client.ts';
 import type { SrtCue } from './lib/srt.ts';
 import { parseSrt } from './lib/srt.ts';
 import { clearLastJobId, readLastJobId, writeLastJobId } from './lib/lastJob.ts';
+import { acceptDisplayPercent } from './lib/progress.ts';
+import {
+  HISTORY_REFRESH_INTERVAL_MS,
+  shouldPollHistory,
+  shouldRefreshOnVisible,
+} from './lib/historyRefresh.ts';
 import type { UploadErrorInfo } from './components/CreateTaskView.tsx';
 import { CreateTaskView } from './components/CreateTaskView.tsx';
 import type { JobDeleteErrorInfo } from './components/JobHistory.tsx';
@@ -154,6 +160,13 @@ export default function App() {
     typeof client.importGlossary === 'function' &&
     typeof client.deleteGlossary === 'function';
 
+  /**
+   * 失败单元清单（DESIGN §7.10）：只有生产 client 实现 getJobFailures；
+   * demo 只读 client 不实现 → 详情页无「查看失败单元」入口，也不发请求。
+   */
+  const readJobFailures =
+    typeof client.getJobFailures === 'function' ? client.getJobFailures.bind(client) : undefined;
+
   const [file, setFile] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState<UploadErrorInfo | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -180,12 +193,25 @@ export default function App() {
   const unsubscribeRef = useRef<(() => void) | null>(null);
   const subscribedJobIdRef = useRef<string | null>(null);
   const jobIdRef = useRef<string | null>(null);
+  /** 后台刷新标记与列表快照：定时器读 ref，不因列表更新重建 interval。 */
+  const historySilentRef = useRef(false);
+  const historyJobsRef = useRef<JobPayload[] | null>(null);
+  historyJobsRef.current = historyJobs;
 
-  /** 服务端 payload 是唯一事实来源；百分比显示单调钳制，不回退。 */
+  /** 历史拉取入口：silent=后台刷新，不动 loading/错误条。 */
+  const requestHistoryRefresh = useCallback((silent = false) => {
+    historySilentRef.current = silent;
+    setHistoryReload((n) => n + 1);
+  }, []);
+
+  /**
+   * 服务端 payload 是唯一事实来源（T-067）：百分比照实显示，不再单调钳制——
+   * retry/重跑归零与跨阶段回落都是合法更新，只挡非数字与越界值。
+   */
   const applyPayload = useCallback((payload: JobPayload) => {
     if (jobIdRef.current !== null && payload.id !== jobIdRef.current) return;
     setJob(payload);
-    setDisplayPercent((prev) => (payload.percent > prev ? payload.percent : prev));
+    setDisplayPercent((prev) => acceptDisplayPercent(prev, payload.percent));
     setSseError(null);
   }, []);
 
@@ -311,37 +337,66 @@ export default function App() {
     };
   }, [client, mode, route.view, route.jobId, detailAttempt, job?.id, navigate, openSubscription]);
 
-  // 历史列表加载；demo 只读 client 不提供 listJobs/deleteJob。
+  /**
+   * 历史列表加载；demo 只读 client 不提供 listJobs/deleteJob。
+   * `historySilentRef` 标记的是一次后台刷新（轮询/回到前台）：不动 loading 与错误条，
+   * 避免列表被「加载中」与既有数据来回替换。
+   */
   useEffect(() => {
     if (!canManageHistory || !client.listJobs) {
       setHistoryJobs(null);
       return;
     }
+    const silent = historySilentRef.current;
+    historySilentRef.current = false;
     let cancelled = false;
-    setHistoryLoading(true);
-    setHistoryError(null);
+    if (!silent) {
+      setHistoryLoading(true);
+      setHistoryError(null);
+    }
     client
       .listJobs()
       .then((payload) => {
         if (!cancelled) setHistoryJobs(payload.jobs);
       })
       .catch((error: unknown) => {
-        if (!cancelled) setHistoryError(error instanceof Error ? error.message : String(error));
+        if (cancelled || silent) return;
+        setHistoryError(error instanceof Error ? error.message : String(error));
       })
       .finally(() => {
-        if (!cancelled) setHistoryLoading(false);
+        if (!cancelled && !silent) setHistoryLoading(false);
       });
     return () => {
       cancelled = true;
     };
   }, [client, canManageHistory, historyReload]);
 
-  // 当前任务终态：清恢复键并刷新历史；进行中变化同步到任务库行。
+  /**
+   * 任务库后台刷新（T-067）：页面重新可见时立即拉一次；可见且列表里仍有未结束任务时
+   * 按 30s 静默轮询。复用 listJobs，不建第二条 SSE 通道，隐藏页面不发请求。
+   */
+  useEffect(() => {
+    if (!canManageHistory) return;
+    const onVisibilityChange = () => {
+      if (shouldRefreshOnVisible(document.hidden)) requestHistoryRefresh(true);
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    const timer = window.setInterval(() => {
+      if (!shouldPollHistory(document.hidden, historyJobsRef.current)) return;
+      requestHistoryRefresh(true);
+    }, HISTORY_REFRESH_INTERVAL_MS);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.clearInterval(timer);
+    };
+  }, [canManageHistory, requestHistoryRefresh]);
+
+  // 当前任务终态：清恢复键并静默刷新历史；进行中变化同步到任务库行。
   useEffect(() => {
     if (client.mode !== 'api' || !job) return;
     if (isTerminal(job.status)) {
       clearLastJobId();
-      setHistoryReload((n) => n + 1);
+      requestHistoryRefresh(true);
       return;
     }
     setHistoryJobs((prev) => {
@@ -351,7 +406,7 @@ export default function App() {
         ? prev.map((item) => (item.id === job.id ? job : item))
         : [job, ...prev];
     });
-  }, [client, job]);
+  }, [client, job, requestHistoryRefresh]);
 
   useEffect(() => {
     let cancelled = false;
@@ -455,6 +510,7 @@ export default function App() {
         percent: 0,
         error: null,
         artifacts: [],
+        failed_unit_count: 0,
       });
       setDisplayPercent(0);
       openSubscription(created.id);
@@ -619,8 +675,7 @@ export default function App() {
       });
       if (mode === 'api') writeLastJobId(payload.id);
       if (job?.id === payload.id) {
-        // 旧终态可能停在 100%，applyPayload 的单调钳制会复用它，故先复位再接受 queued 首帧。
-        setDisplayPercent(payload.percent);
+        // T-067：applyPayload 已接受服务端归零（queued/percent=0）首帧，无需先复位。
         applyPayload(payload);
         openSubscription(payload.id);
       }
@@ -946,6 +1001,7 @@ export default function App() {
               deleteError={historyActionError}
               retrying={retryingJobId !== null && retryingJobId === job?.id}
               onRetry={canManageHistory && job ? () => handleRetryJob(job) : undefined}
+              onLoadFailures={job && readJobFailures ? () => readJobFailures(job.id) : undefined}
               onBack={() => navigate(detailOrigin)}
               onRestart={handleRestart}
               onRetryDetail={() => setDetailAttempt((n) => n + 1)}

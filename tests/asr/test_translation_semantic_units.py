@@ -179,10 +179,9 @@ def _failure(env):
     return audit
 
 
-def _assert_no_success_publication(env):
-    assert not env.bilingual.exists()
-    assert not (env.translate_dir / "translation.json").exists()
-    assert env.en_path.read_bytes() == env.en_bytes
+# 注：旧辅助 ``_assert_no_success_publication``（单元失败绝不发布）随 T-059
+# completed_partial 语义删除；「失败不覆盖上一轮 SRT」的原子性取证改由
+# ``test_atomic_publish_failure_leaves_no_partial_srt_or_temp``（srt_missing）承担。
 
 
 def _assert_number_warning(warnings, *, type, value, source_count,
@@ -381,9 +380,6 @@ def test_cross_cue_sentence_is_one_llm_request_and_neighbor_is_not_context(case_
 
 @pytest.mark.parametrize("response", [
     {"translations": []},
-    {"translations": [{"unit_id": "unit_0002", "zh_text": "错单元"}]},
-    {"translations": [{"unit_id": "unit_0001", "zh_text": "甲"},
-                      {"unit_id": "unit_0001", "zh_text": "乙"}]},
     {"translations": [{"unit_id": "unit_0001", "zh_text": "   "}]},
     {"translations": [{"unit_id": "unit_0001", "zh_text": "甲", "alignment": []}]},
     {"translations": [{"cue_id": 0, "zh": "旧协议"}]},
@@ -396,6 +392,32 @@ def test_unit_id_exact_match_and_response_shape_hard_gate(case_dir, response):
                                 courses_path=env.root / "courses.yaml")[0]
     ok, violations, _ = validate_semantic_response(unit, response, env.cfg)
     assert not ok and any(item["level"] == "error" for item in violations)
+
+
+@pytest.mark.parametrize("response,check", [
+    # 错单元号：按本单元解释、只记录
+    ({"translations": [{"unit_id": "unit_0002", "zh_text": "错单元号也照译"}]},
+     "unit_id_set"),
+    # 每单元应恰好一项：取首项、只记录
+    ({"translations": [{"unit_id": "unit_0001", "zh_text": "第一项译文"},
+                       {"unit_id": "unit_0001", "zh_text": "第二项译文"}]},
+     "unit_id_set"),
+])
+def test_unit_id_form_gate_is_record_only(case_dir, response, check):
+    """T-066：``unit_id`` 形式门（精确匹配/每单元一项）降 warning + record_only。
+
+    ok=True、不出 error、不驱动重试；按首项/本单元解释后仍能确定性回映射出片。
+    """
+    env = _make_env(case_dir)
+    unit = build_semantic_units(env.cues[:2], _glossary(), env.cfg,
+                                courses_path=env.root / "courses.yaml")[0]
+    ok, violations, mapping = validate_semantic_response(unit, response, env.cfg)
+    assert ok is True, violations
+    assert not any(item["level"] == "error" for item in violations)
+    hits = [item for item in violations if item["check"] == check]
+    assert hits and all(item["level"] == "warning"
+                        and item["record_only"] is True for item in hits)
+    assert set(mapping["applied"]) == set(unit.source_cue_ids)
 
 
 def test_deterministic_number_term_anchor_mapping_is_complete(case_dir):
@@ -439,10 +461,23 @@ def test_smoke30_cues_6_8_golden_mapping_has_no_swallowed_or_misattached_clause(
 
 
 def test_unmappable_empty_cue_fragment_is_rejected(case_dir):
+    """T-066：无锚点可用的切点只记 ``unmappable`` warning + record_only。
+
+    切点退化为源 cue/token 边界投影，片段仍可出片（旧“unmappable → error”
+    已被映射缺陷降级取代）。
+    """
     cues = _cues([[["This is source cue alpha"], ["This is source cue beta"]]])
     unit = build_semantic_units(cues, _glossary(), _cfg())[0]
-    ok, violations, _ = validate_semantic_response(unit, _response(unit.unit_id, "好"), _cfg())
-    assert not ok and any(item["check"] == "unmappable" for item in violations)
+    ok, violations, mapping = validate_semantic_response(
+        unit, _response(unit.unit_id, "好"), _cfg())
+    assert ok is True, violations
+    unmappable = [item for item in violations if item["check"] == "unmappable"]
+    assert unmappable
+    assert all(item["level"] == "warning" and item["record_only"] is True
+               for item in unmappable)
+    assert not any(item["level"] == "error" for item in violations)
+    assert set(mapping["applied"]) == set(unit.source_cue_ids)
+    assert all(str(text).strip() for text in mapping["applied"].values())
 
 
 @pytest.mark.parametrize("zh,expected", [
@@ -826,31 +861,64 @@ def test_long_sentence_is_not_split_for_cue_word_or_token_budget(case_dir):
 
 
 def test_long_sentence_prompt_budget_failure_never_calls_or_splits(case_dir):
+    """T-066：prompt 预算超限降级（warning+record_only）——不调用、不拆、不失败。
+
+    单元必须保持完整（不因预算拆 cue/拆单元），降级单元落 en_text 占位照常出片；
+    不进 ``failures.json``、不计 ``failed_unit_count``、不触发 systemic。
+    """
     lines = [f"This is clause {index} and it must remain in the same complete unit"
              for index in range(4)]
     env = _make_env(case_dir, [[[line] for line in lines]], cfg=_cfg(llm__max_prompt_tokens=1))
     client = RecordingClient([])
-    with pytest.raises(TranslationError) as caught:
-        _process(env, client)
+    metrics = _process(env, client)
     assert client.call_log == []
-    assert any(item["check"] == "prompt_budget" for item in caught.value.violations)
-    audit = _failure(env)
-    assert len(audit["units"]) == 1 and len(audit["units"][0]["source_cue_ids"]) == 4
-    _assert_no_success_publication(env)
+    assert metrics["degraded_unit_count"] == 1 and metrics["failed_unit_count"] == 0
+    assert not (env.translate_dir / "failures.json").exists()
+    assert env.bilingual.is_file()
+    degraded = json.loads(
+        (env.translate_dir / "degraded.json").read_text(encoding="utf-8"))
+    assert degraded["status"] == "degraded" and degraded["degraded_unit_count"] == 1
+    assert degraded["units"][0]["unit_id"] == "unit_0001"
+    assert degraded["units"][0]["fallback_text"] == " ".join(lines)
+    audit = json.loads(
+        (env.translate_dir / "units" / "unit_0001.json").read_text(encoding="utf-8"))
+    assert audit["status"] == "degraded"
+    assert {item["check"] for item in audit["violations"]} == {"prompt_budget"}
+    assert all(item["level"] == "warning" and item["record_only"] is True
+               for item in audit["violations"])
+    # 不拆单元：单元清单仍是 1 个 4-cue 完整单元。
+    units_json = json.loads(
+        (env.translate_dir / "units.json").read_text(encoding="utf-8"))
+    assert len(units_json["units"]) == 1
+    assert units_json["units"][0]["source_cue_ids"] == [0, 1, 2, 3]
 
 
 def test_output_token_budget_failure_retries_whole_unit_without_cache(case_dir):
-    env = _make_env(case_dir, cfg=_cfg(llm__num_predict_translate=1))
+    """T-066：输出预算超限同属降级门 —— 不再整单元重试，首轮即跳过并出片。
+
+    旧“重试 3 次后整作业失败”语义已被取代；保留的不变量：只调 1 次、
+    ``num_predict`` 透传配置值、不进缓存/failures.json、不触发 systemic。
+    """
+    env = _make_env(case_dir, [[["One complete source sentence"]]],
+                    cfg=_cfg(llm__num_predict_translate=1))
     response = _response("unit_0001", _default_translations()["unit_0001"])
     client = RecordingClient([response, response, response])
-    with pytest.raises(TranslationError) as caught:
-        _process(env, client)
-    assert len(client.call_log) == 3 and all(call["num_predict"] == 1 for call in client.call_log)
-    assert {item["check"] for item in caught.value.violations} == {"output_budget"}
+    metrics = _process(env, client)
+    assert len(client.call_log) == 1
+    assert all(call["num_predict"] == 1 for call in client.call_log)
     assert estimate_tokens(json.dumps(response, ensure_ascii=False)) > 1
-    _assert_no_success_publication(env)
-    unit_audit = json.loads((env.translate_dir / "units" / "unit_0001.json").read_text(encoding="utf-8"))
-    assert len(unit_audit["raw_output"]) == 3
+    audit = json.loads(
+        (env.translate_dir / "units" / "unit_0001.json").read_text(encoding="utf-8"))
+    assert audit["status"] == "degraded"
+    assert {item["check"] for item in audit["violations"]} == {"output_budget"}
+    assert all(item["level"] == "warning" and item["record_only"] is True
+               for item in audit["violations"])
+    assert not (env.translate_dir / "failures.json").exists()
+    assert not (env.translate_dir / "translation.json").exists()
+    assert metrics["degraded_unit_count"] == 1 and metrics["failed_unit_count"] == 0
+    assert env.bilingual.is_file()
+    assert env.bilingual.read_text(encoding="utf-8").count(
+        "One complete source sentence") == 2  # 英文行 + en_text 占位中文行
 
 
 def test_subtitle_line_char_budget_failure_does_not_publish(case_dir):
@@ -894,28 +962,45 @@ def test_subtitle_cps_tolerance_tier_c_retries_once_and_publishes(case_dir):
     assert tolerance[0]["retry_recommended"] is True
 
 
-def test_missing_translation_has_no_per_cue_recovery_call(case_dir):
+def test_missing_translation_has_no_per_cue_recovery_call(case_dir, capsys):
+    """缺译仍重试整单元（无逐 cue 救援）；重试用尽只隔离该单元并出片。
+
+    T-059：不再整作业失败——落 ``failures.json``、中文行落 en_text 占位、
+    stdout 末行 ``translation_partial: failed=1``。
+    """
     env = _make_env(case_dir, [[["This is the first source cue"],
                                 ["This is the second source cue"]]])
     client = RecordingClient([{"translations": []}] * 3)
-    with pytest.raises(TranslationError) as caught:
-        _process(env, client)
+    metrics = _process(env, client)
     assert len(client.call_log) == 3
     expected = "This is the first source cue This is the second source cue"
     for call in client.call_log:
         assert expected in call["prompt"]
         assert '"source_cue_ids": [0, 1]' in call["prompt"]
         assert '"unit_id": "unit_0001"' in call["prompt"]
-    assert any(item["check"] == "unit_id_set" for item in caught.value.violations)
     audit = json.loads((env.translate_dir / "units" / "unit_0001.json").read_text(encoding="utf-8"))
     assert audit["retries"] == 2 and audit["status"] == "failed"
-    _assert_no_success_publication(env)
+    assert any(item["check"] == "unit_id_set" for item in audit["violations"])
+    failures = json.loads(
+        (env.translate_dir / "failures.json").read_text(encoding="utf-8"))
+    assert failures["status"] == "completed_partial" and failures["failed_unit_count"] == 1
+    assert failures["units"][0]["unit_id"] == "unit_0001"
+    assert failures["units"][0]["fallback_text"] == expected
+    assert metrics["failed_unit_count"] == 1
+    assert env.bilingual.is_file()
+    last_line = capsys.readouterr().out.rstrip().splitlines()[-1]
+    assert last_line.startswith("translation_partial: failed=1; failures=")
 
 
 def test_retry_resends_same_complete_unit_then_succeeds(case_dir):
+    """整体重试重发同一完整单元（缺译驱动），第 2 次成功即出片。
+
+    T-066：错 unit_id 已降 ``record_only`` warning 不再驱动重试，故重试
+    由仍是 error 的缺译取证。
+    """
     env = _make_env(case_dir, cfg=_cfg(translate__compress_max_retries=1))
     client = RecordingClient([
-        _response("unit_9999", "错单元"),
+        {"translations": []},
         _response("unit_0001", _default_translations()["unit_0001"]),
         _response("unit_0002", _default_translations()["unit_0002"])])
     metrics = _process(env, client)
@@ -926,22 +1011,27 @@ def test_retry_resends_same_complete_unit_then_succeeds(case_dir):
     assert '"source_cue_ids": [0, 1]' in retry["prompt"] and "unit_id_set" in retry["prompt"]
     audit = json.loads((env.translate_dir / "units" / "unit_0001.json").read_text(encoding="utf-8"))
     assert audit["retries"] == 1 and len(audit["raw_output"]) == 2
+    assert metrics["failed_unit_count"] == 0
 
 
 def test_retry_limit_never_exceeded_for_same_unit(case_dir):
+    """同一单元至多首调 + ``compress_max_retries`` 次重试；用尽后只隔离该单元。"""
     env = _make_env(case_dir, [[["One complete source sentence"]]],
                     cfg=_cfg(translate__compress_max_retries=2))
-    client = RecordingClient([_response("unit_9999", "错单元")] * 3)
-    with pytest.raises(TranslationError):
-        _process(env, client)
+    client = RecordingClient([{"translations": []}] * 3)
+    metrics = _process(env, client)
     assert len(client.call_log) == 3
     assert all('"unit_id": "unit_0001"' in call["prompt"] for call in client.call_log)
     audit = json.loads((env.translate_dir / "units" / "unit_0001.json").read_text(encoding="utf-8"))
     assert audit["retries"] == 2 and len(audit["raw_output"]) == 3
-    _assert_no_success_publication(env)
+    assert audit["status"] == "failed"
+    assert metrics["failed_unit_count"] == 1
+    assert not (env.translate_dir / "translation.json").exists()
+    assert not (env.translate_dir / "degraded.json").exists()
 
 
 def test_truncated_response_is_audited_and_retry_limited(case_dir):
+    """单元级 llm_error（截断）重试用尽 → failures.json 隔离，raw_output 全留痕。"""
     env = _make_env(case_dir, [[["One complete source sentence"]]],
                     cfg=_cfg(translate__compress_max_retries=1))
     errors = []
@@ -950,50 +1040,70 @@ def test_truncated_response_is_audited_and_retry_limited(case_dir):
         error.raw_output = '{"translations":[{"unit_id":"unit_0001","zh_text":'
         errors.append(error)
     client = RecordingClient(errors)
-    with pytest.raises(TranslationError) as caught:
-        _process(env, client)
+    metrics = _process(env, client)
     assert len(client.call_log) == 2
-    assert {item["check"] for item in caught.value.violations} == {"llm_error"}
     audit = json.loads((env.translate_dir / "units" / "unit_0001.json").read_text(encoding="utf-8"))
     assert audit["raw_output"] == [error.raw_output for error in errors]
-    _assert_no_success_publication(env)
+    assert audit["status"] == "failed"
+    failures = json.loads(
+        (env.translate_dir / "failures.json").read_text(encoding="utf-8"))
+    assert {item["check"] for item in failures["units"][0]["violations"]} == {"llm_error"}
+    assert metrics["failed_unit_count"] == 1
 
 
 def test_later_unit_failure_keeps_partial_cache_but_never_publishes(case_dir):
-    """T-052 A4：失败前已过单元必须落盘（不再整片归零），但绝不发布半成品。"""
+    """T-052 A4 + T-059：失败前已过单元必须落盘，失败单元只占位出片。
+
+    旧“绝不发布半成品”的整作业失败语义已被 completed_partial 取代：缓存只收
+    ``ok`` 单元，双语 SRT 用失败单元 ``en_text`` 占位发布，en.srt 不被改写。
+    """
     env = _make_env(case_dir)
     client = RecordingClient([
         _response("unit_0001", _default_translations()["unit_0001"])]
         + [{"translations": []}] * 3)
-    with pytest.raises(TranslationError):
-        _process(env, client)
+    metrics = _process(env, client)
     first = json.loads((env.translate_dir / "units" / "unit_0001.json").read_text(encoding="utf-8"))
     second = json.loads((env.translate_dir / "units" / "unit_0002.json").read_text(encoding="utf-8"))
     assert first["status"] == "ok" and second["status"] == "failed"
-    audit = _failure(env)
-    assert [item["status"] for item in audit["unit_audits"]] == ["ok", "failed"]
-    assert audit["bilingual_published"] is False
-    assert audit["cache_written"] is True
+    assert metrics["failed_unit_count"] == 1
+    assert not (env.translate_dir / "failure.json").exists()
     # A4：只有 ok 单元进缓存，失败单元绝不入缓存。
     cache = json.loads(
         (env.translate_dir / "translation.json").read_text(encoding="utf-8"))
     assert [item["unit_id"] for item in cache["units"]] == ["unit_0001"]
+    assert cache["failed_unit_count"] == 1
     assert cache["schema_version"] == SEMANTIC_SCHEMA_VERSION
-    # 发布面仍然干净：无半成品双语 SRT，en.srt 未被改写。
-    assert not env.bilingual.exists()
+    failures = json.loads(
+        (env.translate_dir / "failures.json").read_text(encoding="utf-8"))
+    assert failures["status"] == "completed_partial"
+    assert [item["unit_id"] for item in failures["units"]] == ["unit_0002"]
+    # 出片面：失败单元中文行落 en_text 占位，成功单元照常中文，en.srt 未改写。
+    text = env.bilingual.read_text(encoding="utf-8")
+    assert text.count("Then the client") == 2  # 英文行 + 占位中文行
+    assert "Then the client receives a response" in text
+    assert "客户端" in text
     assert env.en_path.read_bytes() == env.en_bytes
 
 
 def test_failure_preserves_previous_bilingual_bytes_and_english_source(case_dir):
+    """T-059：单单元失败的 completed_partial 照常发布，覆盖上一轮双语 SRT。
+
+    旧断言“单元失败绝不发布、保留上一轮字节”随整作业失败粒度一起被取代；
+    “失败不覆盖上一轮 SRT”的原子性取证改由 ``test_atomic_publish_failure_
+    leaves_no_partial_srt_or_temp``（srt_missing 硬门）承担。
+    """
     env = _make_env(case_dir, [[["One complete source sentence"]]])
     previous = b"previous validated bilingual srt\n"
     env.bilingual.write_bytes(previous)
     client = RecordingClient([{"translations": []}] * 3)
-    with pytest.raises(TranslationError):
-        _process(env, client)
-    assert env.bilingual.read_bytes() == previous
+    metrics = _process(env, client)
+    assert metrics["failed_unit_count"] == 1
+    assert env.bilingual.read_bytes() != previous
+    assert "One complete source sentence" in env.bilingual.read_text(encoding="utf-8")
     assert env.en_path.read_bytes() == env.en_bytes
-    assert not (env.translate_dir / "translation.json").exists()
+    assert not list(env.subtitle.glob("*.translate.tmp"))
+    assert not (env.translate_dir / "translation.json").exists()  # 无 ok 单元即无缓存
+    assert (env.translate_dir / "failures.json").is_file()
 
 
 def test_legacy_cue_cache_is_not_silently_reused(case_dir):

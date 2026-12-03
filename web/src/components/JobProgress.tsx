@@ -1,12 +1,19 @@
 /**
  * 任务进度：SSE 驱动，阶段枚举含 compress（DESIGN §7.5 / §8.1）。
- * 百分比单调前进（App 层钳制）；失败展示 {code,message}；取消中/终态可区分。
+ * 百分比照实显示服务端进度（T-067 起不再单调钳制，retry 归零与跨阶段回落都接受）；
+ * 失败展示 {code,message}；取消中/终态可区分。
  * 进度只保留单一状态摘要、一条连续轨与轻量阶段标签；百分比仅供辅助技术读取。
  */
 import type { JobPayload } from '../contract.ts';
-import { STAGE_LABELS, STAGE_ORDER, STATUS_LABELS, isTerminal } from '../contract.ts';
+import { STAGE_LABELS, STAGE_ORDER, STATUS_LABELS, isPartialSuccess, isTerminal } from '../contract.ts';
 import { CancelButton } from './CancelButton.tsx';
 import { ErrorState } from './ErrorState.tsx';
+
+/** 整级翻译失败给出可读标题：用户不必认识错误码就知道停在哪一步、要不要重跑。 */
+const FAILURE_TITLES: Record<string, string> = {
+  translation_systemic: '翻译失败，未出片',
+  translation_failed: '翻译失败，未出片',
+};
 
 interface JobProgressProps {
   job: JobPayload;
@@ -30,7 +37,7 @@ export function JobProgress({
   onReconnect,
 }: JobProgressProps) {
   const stageIndex = job.stage ? STAGE_ORDER.indexOf(job.stage) : -1;
-  const succeeded = job.status === 'succeeded';
+  const succeeded = job.status === 'succeeded' || isPartialSuccess(job);
   const percent = Math.round(displayPercent);
   const stageSummary = job.stage
     ? STAGE_LABELS[job.stage]
@@ -98,7 +105,11 @@ export function JobProgress({
       ) : null}
 
       {job.status === 'failed' && job.error ? (
-        <ErrorState title="任务失败" code={job.error.code} message={job.error.message} />
+        <ErrorState
+          title={FAILURE_TITLES[job.error.code] ?? '任务失败'}
+          code={job.error.code}
+          message={job.error.message}
+        />
       ) : null}
 
       <CancelButton status={job.status} requesting={cancelRequesting} error={cancelError} onConfirmCancel={onConfirmCancel} />

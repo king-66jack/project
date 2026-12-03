@@ -48,9 +48,11 @@ def test_job_schema_layout_and_completed_stage_reentry(tmp_path):
         paths = store.paths("job-a")
         assert all(path.is_dir() for path in (paths.input, paths.work, paths.output))
         data = json.loads(paths.job_json.read_text(encoding="utf-8"))
-        assert set(data) == {"schema_version", "id", "status", "stage", "percent", "error", "voice_id", "artifacts"}
+        assert set(data) == {"schema_version", "id", "status", "stage", "percent",
+                             "failed_unit_count", "error", "voice_id", "artifacts"}
         assert data["schema_version"] == SCHEMA_VERSION == 1
         assert data["status"] == "succeeded"
+        assert data["failed_unit_count"] == 0
         assert all(set(item) == {"kind", "path"} for item in data["artifacts"])
         assert len(calls) == len(STAGE_PLANS)
         before = dict(calls)

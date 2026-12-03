@@ -26,6 +26,29 @@ from typing import Any, Dict, List, Sequence
 from .context import JobContext, asr_subtitle_path, prepare_stage_config
 from .models import Stage
 
+# T-067 (DESIGN §8.1 / SPEC §6): the ASR stage is *one* child process that runs
+# extraction, split/VAD, ASR, forced alignment, refine and the translate step.
+# Its whole band (``AsrStage.start_percent`` -> ``AsrStage.end_percent``) used to
+# be one frozen number, so the UI sat at 2% for the entire ASR+align+translate
+# run.  The band is therefore split into observable milestones: the Runner
+# samples the job's own ``work/asr`` tree (never the child's stdout protocol)
+# and advances the percent monotonically inside the band.
+#
+#   2  -> 30   asr proper   (wav extracted / VAD split / transcript)
+#   30 -> 35   forced alignment
+#   35 -> 40   translate     (per-unit progress from ``translate/units/*.json``)
+ASR_MILESTONE_PERCENT = {
+    "wav": 8.0,
+    "split": 14.0,
+    "transcript": 26.0,
+    "alignment": 35.0,
+}
+# Lower/upper bound of the translate sub-phase inside the ASR band.
+ASR_TRANSLATE_PERCENT = (35.0, 40.0)
+# ``translate`` progress comes from ``units/*.json``; never report the last
+# fraction of a point before the stage itself commits its end percent.
+ASR_TRANSLATE_TAIL_RESERVE = 0.5
+
 
 class StagePlan:
     """Declarative description of one pipeline stage (no side effects at import)."""
@@ -92,6 +115,13 @@ def _publish_file(src: Path, dst: Path) -> Path:
 
 
 class AsrStage(StagePlan):
+    """ASR + aligner + refine + translate, one child of the ASR venv.
+
+    ``start_percent``/``end_percent`` stay the frozen 2 -> 40 band (T-004); the
+    sub-band milestones live in :data:`ASR_MILESTONE_PERCENT` and
+    :data:`ASR_TRANSLATE_PERCENT` and are only *read* by the Runner (T-067).
+    """
+
     stage = Stage.ASR
     venv = "asr"
     start_percent = 2
@@ -415,6 +445,9 @@ STAGE_PLANS: Sequence[StagePlan] = (
 
 
 __all__ = [
+    "ASR_MILESTONE_PERCENT",
+    "ASR_TRANSLATE_PERCENT",
+    "ASR_TRANSLATE_TAIL_RESERVE",
     "AsrStage",
     "CompressStage",
     "RenderStage",

@@ -20,8 +20,10 @@ from .context import JobContext, RunnerSettings, build_context
 from .models import (
     ARTIFACT_KINDS,
     DEFAULT_VOICE_ID,
+    RETRYABLE_STATUSES,
     SCHEMA_VERSION,
     STAGE_VALUES,
+    STATUS_VALUES,
     TERMINAL_STATUSES,
     JobState,
     Stage,
@@ -29,7 +31,7 @@ from .models import (
     make_error,
 )
 from .paths import JobPaths, job_paths
-from .process import ProcessManager, ProcessResult, pid_alive
+from .process import ProcessManager, ProcessResult, archive_stage_log, pid_alive
 from .runner import (
     JobConflict,
     JobNotFound,
@@ -90,6 +92,7 @@ __all__ = [
     "JobStore",
     "ProcessManager",
     "ProcessResult",
+    "RETRYABLE_STATUSES",
     "Runner",
     "RunnerError",
     "RunnerSettings",
@@ -97,10 +100,12 @@ __all__ = [
     "STAGE_ORDER",
     "STAGE_PLANS",
     "STAGE_VALUES",
+    "STATUS_VALUES",
     "Stage",
     "StagePlan",
     "Status",
     "TERMINAL_STATUSES",
+    "archive_stage_log",
     "build_context",
     "create_runner",
     "get_runner",

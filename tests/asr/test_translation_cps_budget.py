@@ -354,7 +354,11 @@ def test_ultra_short_cue_line_width_is_record_only_warning():
 
 
 def test_cps_tolerance_tier_b_at_0_16s_and_zero_duration_error():
-    """0.16s -> cap=1、soft=3：2 字落 B 档 warning；duration=0 仍 error。"""
+    """0.16s -> cap=1、soft=3：2 字落 B 档 warning；duration=0 只记 warning。
+
+    T-066：``duration<=0`` 由 error 降为 ``zh_cps`` warning + ``record_only``
+    （数据侧版式问题，不再使单元失败）。
+    """
     cfg = _cfg()
     unit16 = _single_unit(_cue(354, ["Yeah."], 0.0, 0.16), cfg)
     ok, violations, _ = validate_semantic_response(
@@ -372,9 +376,11 @@ def test_cps_tolerance_tier_b_at_0_16s_and_zero_duration_error():
     unit0 = _single_unit(_cue(355, ["Yeah."], 5.0, 5.0), cfg)
     ok, violations, _ = validate_semantic_response(
         unit0, _resp(unit0, "耶"), cfg)
-    assert ok is False
+    assert ok is True
     assert [item["check"] for item in violations] == ["zh_cps"]
     assert "时长无效" in violations[0]["reason"]
+    assert violations[0]["level"] == "warning"
+    assert violations[0]["record_only"] is True
 
 
 def test_a2_ascii_only_short_cue_no_cps_noise():

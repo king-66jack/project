@@ -74,57 +74,65 @@ def _prompt_unit_ids(client):
 
 
 def test_thirteenth_unit_failure_lands_first_twelve_then_rerun_translates_rest(case_dir):
-    """25 单元第 13 个失败 → 12 条落盘；重跑只译 13..25。"""
+    """25 单元第 13 个失败 → 其余照常缓存并出片（completed_partial）；重跑只译 13。
+
+    T-059：单元失败不再整作业失败，循环继续；失败单元永不入缓存，重跑时
+    只有它需要重译（12 条与 14..25 全部命中缓存）。
+    """
     env = _make_env(case_dir, _groups(),
                     cfg=_cfg(translate__compress_max_retries=0))
-    client = RecordingClient(_ok_responses(1, 12) + [{"translations": []}])
+    client = RecordingClient(_ok_responses(1, 12) + [{"translations": []}]
+                             + _ok_responses(14, UNIT_COUNT))
 
-    with pytest.raises(TranslationError):
-        _process(env, client)
+    metrics = _process(env, client)
 
-    assert len(client.call_log) == 13
+    assert len(client.call_log) == UNIT_COUNT
     cache_path = env.translate_dir / "translation.json"
     cache = _read_cache(env)
     assert cache["schema_version"] == SEMANTIC_SCHEMA_VERSION
     assert cache["word_span_convention"] == "half_open"
-    assert [item["unit_id"] for item in cache["units"]] == [
-        _unit_id(number) for number in range(1, 13)]
+    expected_ids = [_unit_id(number) for number in range(1, UNIT_COUNT + 1)
+                    if number != 13]
+    assert [item["unit_id"] for item in cache["units"]] == expected_ids
     assert all(item["status"] == "ok" for item in cache["units"])
     assert all(item["zh_text"] == ZH for item in cache["units"])
     assert all(item["unit_fingerprint"] and item["mapping"].get("applied")
                for item in cache["units"])
     assert cache["contract_fingerprint"] == contract_fingerprint(_units(env), env.cfg)
+    assert cache["failed_unit_count"] == metrics["failed_unit_count"] == 1
 
-    # 失败单元不入缓存，且只留失败审计。
+    # 失败单元不入缓存，只留失败审计 + failures.json。
     assert _unit_id(13) not in [item["unit_id"] for item in cache["units"]]
     failed_audit = json.loads(
         (env.translate_dir / "units" / "{0}.json".format(_unit_id(13))
          ).read_text(encoding="utf-8"))
     assert failed_audit["status"] == "failed"
-
-    failure = json.loads(
-        (env.translate_dir / "failure.json").read_text(encoding="utf-8"))
-    assert failure["status"] == "failed"
-    assert failure["cache_written"] is True
-    assert failure["bilingual_published"] is False
-    # 原子写：无 .tmp、无半截 JSON。
+    failures = json.loads(
+        (env.translate_dir / "failures.json").read_text(encoding="utf-8"))
+    assert failures["status"] == "completed_partial"
+    assert [item["unit_id"] for item in failures["units"]] == [_unit_id(13)]
+    assert failures["units"][0]["fallback_text"] == SOURCE
+    assert not (env.translate_dir / "failure.json").exists()
+    # 原子写：无 .tmp、无半截 JSON；部分完成照常发布双语 SRT。
     assert not list(env.translate_dir.rglob("*.tmp"))
-    assert not env.bilingual.exists()
+    assert env.bilingual.is_file()
     assert env.en_path.read_bytes() == env.en_bytes
 
-    # 重跑：只译 13..25，其余 12 条复用。
-    rerun = RecordingClient(_ok_responses(13, UNIT_COUNT))
+    # 重跑：只译 13，其余 24 条复用。
+    rerun = RecordingClient(_ok_responses(13, 13))
     metrics = _process(env, rerun)
-    assert len(rerun.call_log) == 13
-    assert _prompt_unit_ids(rerun) == [
-        _unit_id(number) for number in range(13, UNIT_COUNT + 1)]
-    assert metrics["units_cached"] == 12
-    assert metrics["units_translated"] == 13
-    assert metrics["llm_calls"] == 13
+    assert len(rerun.call_log) == 1
+    assert _prompt_unit_ids(rerun) == [_unit_id(13)]
+    assert metrics["units_cached"] == UNIT_COUNT - 1
+    assert metrics["units_translated"] == 1
+    assert metrics["llm_calls"] == 1
+    assert metrics["failed_unit_count"] == 0
+    assert not (env.translate_dir / "failures.json").exists()
     assert cache_path.exists()
     final = _read_cache(env)
     assert [item["unit_id"] for item in final["units"]] == [
         _unit_id(number) for number in range(1, UNIT_COUNT + 1)]
+    assert final["failed_unit_count"] == 0
     assert env.bilingual.is_file()
     assert env.en_path.read_bytes() == env.en_bytes
 
@@ -190,7 +198,12 @@ def test_write_cache_is_atomic_and_skips_failed_units(case_dir, monkeypatch):
 
 
 def test_flush_write_failure_is_best_effort_and_keeps_old_cache(case_dir, monkeypatch):
-    """落盘失败：翻译照常受控失败，旧 translation.json 字节不变。"""
+    """落盘失败：增量 flush 只是 warning，收尾全量写失败仍受控失败且旧缓存不变。
+
+    T-059：第 13 个单元失败本应走 completed_partial；本用例把 ``_write_cache``
+    整体打断，验证收尾全量缓存写失败时旧 ``translation.json`` 字节不变、不发布
+    半成品（该路径仍整作业受控失败）。
+    """
     env = _make_env(case_dir, _groups(),
                     cfg=_cfg(translate__compress_max_retries=0))
     cache_path = env.translate_dir / "translation.json"
@@ -202,7 +215,8 @@ def test_flush_write_failure_is_best_effort_and_keeps_old_cache(case_dir, monkey
         raise OSError("simulated disk full")
 
     monkeypatch.setattr(translate, "_write_cache", boom)
-    client = RecordingClient(_ok_responses(1, 12) + [{"translations": []}])
+    client = RecordingClient(_ok_responses(1, 12) + [{"translations": []}]
+                             + _ok_responses(14, UNIT_COUNT))
 
     with pytest.raises(TranslationError):
         _process(env, client)

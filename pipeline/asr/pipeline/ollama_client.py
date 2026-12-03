@@ -2,13 +2,14 @@
 
 M10 仲裁（M12 翻译复用）的 /api/generate 结构化调用客户端：
   - OllamaClient.chat_json: 单次结构化调用（format=JSON Schema 直传、
-    stream=False、keep_alive=0（config llm.keep_alive，SPEC §7 禁止保温
-    常驻）、options 每请求覆写 num_ctx/temperature/
+    stream=False、keep_alive=config llm.keep_alive（T-066：阶段内驻留
+    ``5m``，阶段结束统一显式卸载）、options 每请求覆写 num_ctx/temperature/
     seed/num_predict，数值全部来自 config llm.*，R9）；HTTP 错误 / JSON
     解析失败 / 非对象响应重试 <= llm.max_retries，耗尽抛 OllamaError
     （调用方记 unresolved，R12 不中断）；首次调用 timeout=llm.timeout_first
     （含冷加载），其余 llm.timeout_normal；
-  - unload: 结束显式卸载 POST /api/generate {"keep_alive": 0}（§11）；
+  - unload: 结束显式卸载 POST /api/generate {"keep_alive": 0}（§11，T-066
+    保留为阶段末唯一卸载点，阶段内不反复加载/卸载）；
   - check_ready: 前置检查（llm.model 已填真实 tag、Ollama 可达、模型已
     拉取），未通过抛 RuntimeError（CLI 打印错误退出；inference 3.4 捕获后
     R12 降级跳过）。
@@ -84,8 +85,8 @@ def _generate(
 ) -> str:
     """POST /api/generate 单次调用 -> response 文本（薄函数，测试 monkeypatch 点）。
 
-    契约（§11）：format=JSON Schema、stream=False、keep_alive=0
-    （SPEC §7：请求结束即卸载，不得保温常驻）、
+    契约（§11）：format=JSON Schema、stream=False、keep_alive 取 config
+    ``llm.keep_alive``（T-066：阶段内驻留，阶段末 ``unload`` 显式卸载）、
     options 每请求覆写 num_ctx/temperature/seed/num_predict（R9）。
     """
     payload = {
@@ -122,12 +123,9 @@ class OllamaClient:
         self.temperature = _llm_value(cfg, "temperature")
         self.seed = _llm_value(cfg, "seed")
         self.keep_alive = _llm_value(cfg, "keep_alive")
-        # SPEC §7 / DESIGN §4：请求必须显式 keep_alive=0（结束即卸载），
-        # 8GB 显存禁止模型常驻；config 回退成保温时长时立即失败而非静默驻留。
-        if self.keep_alive not in (0, "0"):
-            raise ValueError(
-                "config llm.keep_alive 必须为 0（SPEC §7：不得依赖保温过期）: "
-                f"{self.keep_alive!r}")
+        # T-066（SPEC §6 2026-12-06 增补）：不再强制 0 —— 接受配置值
+        # （默认 ``5m`` 阶段内驻留），卸载只由阶段末 ``unload()``/inference
+        # finally 显式执行，阶段内不反复加载/卸载。
         self.timeout_first = float(_llm_value(cfg, "timeout_first"))
         self.timeout_normal = float(_llm_value(cfg, "timeout_normal"))
         self.max_retries = int(_llm_value(cfg, "max_retries"))

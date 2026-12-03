@@ -9,6 +9,7 @@ Frozen contracts: docs/DESIGN.md §7 (paths/fields/SSE/artifacts), docs/SPEC.md
     POST /api/jobs/{id}/cancel              cancel  -> {status}
     DELETE /api/jobs/{id}                   delete  -> {id,deleted:true} (§7.7)
     GET  /api/jobs/{id}/events              SSE     -> id/data frames
+    GET  /api/jobs/{id}/failures            translate unit failures (§7.10)
     GET  /api/voices                        voice catalogue (Odette default)
     GET  /api/glossaries                    course glossary catalogue (§7.9)
     POST /api/glossaries/{course}           import a course glossary (§7.9)

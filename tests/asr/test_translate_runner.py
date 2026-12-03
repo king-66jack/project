@@ -182,6 +182,17 @@ def _failure(env) -> dict:
     return audit
 
 
+def _failures(env) -> dict:
+    """T-059 ``translate/failures.json``（终态 completed_partial 审计清单）。"""
+    return json.loads(
+        (env.translate_dir / "failures.json").read_text(encoding="utf-8"))
+
+
+def _cache(env) -> dict:
+    return json.loads(
+        (env.translate_dir / "translation.json").read_text(encoding="utf-8"))
+
+
 def _assert_no_bilingual(env):
     assert not env.bilingual.exists()
     assert (env.subtitle / f"{env.video}.en.srt").read_bytes() == env.en_bytes
@@ -237,7 +248,7 @@ def test_llm_call_contract(env):
     assert first["options"]["num_predict"] == cfg["llm"]["num_predict_translate"]
     assert first["options"]["temperature"] == 0
     assert first["options"]["seed"] == 42
-    assert first["keep_alive"] == 0
+    assert first["keep_alive"] == cfg["llm"]["keep_alive"] == "5m"  # T-066 阶段内驻留
     assert '"unit_id": "unit_0001"' in first["prompt"]
     assert '"source_cue_ids": [0, 1, 2, 3, 4, 5]' in first["prompt"]
     assert "we studied data the router forwards each packet here" in first["prompt"]
@@ -394,34 +405,89 @@ def test_metrics_count_merged_over_budget(env, monkeypatch):
     assert all(item["zh_text"].strip() for item in cache["units"])
 
 
-def test_missing_cue_targeted_recovery(env):
-    """A missing unit response retries only the whole unit; no cue-5 rescue call."""
-    env.state["responses"] = [{"translations": []}] * 3
-    with pytest.raises(TranslationError) as caught:
-        _run(env)
-    assert len(env.state["calls"]) == 3
+def test_missing_cue_targeted_recovery(env, capsys):
+    """A missing unit response retries only the whole unit; no cue-5 rescue call.
+
+    T-059：重试用尽只落 ``failures.json`` 并继续下一单元，不再整作业失败
+    （旧断言“整作业抛 TranslationError”已被单元失败隔离取代）。
+    """
+    env.state["responses"] = [{"translations": []}] * 3 + _responses(env)[1:]
+    metrics = _run(env)
+    assert len(env.state["calls"]) == 4
     expected = "we studied data the router forwards each packet here very carefully now and then we move on to the next topic right after this"
-    for call in env.state["calls"]:
+    for call in env.state["calls"][:3]:
         assert expected in call["prompt"]
         assert '"source_cue_ids": [0, 1, 2, 3, 4, 5]' in call["prompt"]
         assert '"source_cue_ids": [5]' not in call["prompt"]
-    assert any(item["check"] == "unit_id_set" for item in caught.value.violations)
-    assert not (env.translate_dir / "translation.json").exists()
-    _assert_no_bilingual(env)
+    failures = _failures(env)
+    assert failures["status"] == "completed_partial"
+    assert [item["unit_id"] for item in failures["units"]] == ["unit_0001"]
+    assert any(item["check"] == "unit_id_set"
+               for item in failures["units"][0]["violations"])
+    assert metrics["failed_unit_count"] == 1
+    # 失败单元不入缓存，成功单元照常缓存并出片（en_text 占位）。
+    assert [item["unit_id"] for item in _cache(env)["units"]] == ["unit_0002"]
+    assert _cache(env)["failed_unit_count"] == 1
+    assert metrics["units_translated"] == 2 and metrics["units_cached"] == 0
+    # 失败单元中文行落 en_text 英文占位，成功单元照常中文（双语 SRT 可发布）。
+    assert failures["units"][0]["fallback_text"] == expected
+    bi = env.bilingual.read_text(encoding="utf-8")
+    assert "we studied data" in bi and "五个例子" in bi
+    assert "路由器转发每个数据包" not in bi
+    assert capsys.readouterr().out.rstrip().splitlines()[-1].startswith(
+        "translation_partial: failed=1; failures=")
+
+
+def test_failures_mid_loop_snapshot_has_no_terminal_status(env, monkeypatch):
+    """中途取消/被杀：增量落盘的 failures.json 不得宣称终态。
+
+    单元失败中途落盘只写审计键（schema_version/video/failed_unit_count/
+    units/generated_at），**不写** ``status``；终态 ``status`` 只在作业真
+    跑完时写（``completed_partial``/``systemic``）。服务端以 job.json 状态
+    兜底，两侧兼容。
+    """
+    env.state["responses"] = [{"translations": []}] * 3 + _responses(env)[1:]
+    real_write = translate._write_failures
+
+    def kill_after_snapshot(*args, **kwargs):
+        real_write(*args, **kwargs)
+        raise SystemExit("simulated mid-loop kill")
+
+    monkeypatch.setattr(translate, "_write_failures", kill_after_snapshot)
+    with pytest.raises(SystemExit):
+        _run(env)
+
+    snapshot = _failures(env)
+    assert "status" not in snapshot
+    assert set(snapshot) == {
+        "schema_version", "video", "failed_unit_count", "units", "generated_at"}
+    assert snapshot["failed_unit_count"] == 1
+    assert [item["unit_id"] for item in snapshot["units"]] == ["unit_0001"]
+    assert snapshot["video"] == env.video
+    # 中途快照不是终态：不得留下 completed_partial 文案产物。
+    assert not (env.translate_dir / "metrics.json").exists()
+
+    # 同一批次跑完时终态 status 照常写入 completed_partial。
+    monkeypatch.setattr(translate, "_write_failures", real_write)
+    env.state["responses"] = [{"translations": []}] * 3 + _responses(env)[1:]
+    _run(env)
+    assert _failures(env)["status"] == "completed_partial"
 
 
 def test_missing_cue_targeted_failure_cached_as_empty(env):
     """Empty responses never become cache entries; a later valid run really retries."""
-    env.state["responses"] = [{"translations": []}] * 3
-    with pytest.raises(TranslationError):
-        _run(env)
-    assert not (env.translate_dir / "translation.json").exists()
-    _assert_no_bilingual(env)
+    env.state["responses"] = [{"translations": []}] * 3 + _responses(env)[1:]
+    _run(env)
+    assert [item["unit_id"] for item in _cache(env)["units"]] == ["unit_0002"]
 
-    env.state["responses"] = _responses(env)
+    env.state["responses"] = _responses(env)[:1]
     metrics = _run(env)
-    assert metrics["llm_calls"] == 2 and metrics["units_cached"] == 0
+    assert metrics["llm_calls"] == 1 and metrics["units_cached"] == 1
+    assert metrics["failed_unit_count"] == 0
+    assert not (env.translate_dir / "failures.json").exists()
     assert env.bilingual.is_file()
+    assert [item["unit_id"] for item in _cache(env)["units"]] == [
+        "unit_0001", "unit_0002"]
 
 
 def test_invalid_content_cue_targeted_recovery_success(env):
@@ -437,41 +503,60 @@ def test_invalid_content_cue_targeted_recovery_success(env):
 
 
 def test_invalid_content_cue_targeted_failure_caches_empty_only(env):
+    """A1 占位串仍是 error：重试用尽后只落失败审计与 failures.json，不入缓存。"""
     bad = {"translations": [{"unit_id": "unit_0001", "zh_text": "缺失"}]}
-    env.state["responses"] = [dict(bad), dict(bad), dict(bad)]
-    with pytest.raises(TranslationError) as caught:
-        _run(env)
-    assert any(item["check"] == "content_valid" for item in caught.value.violations)
-    assert not (env.translate_dir / "translation.json").exists()
-    _assert_no_bilingual(env)
-    audit = _failure(env)
-    assert len(audit["unit_audits"]) == 1 and audit["unit_audits"][0]["status"] == "failed"
+    env.state["responses"] = [dict(bad), dict(bad), dict(bad)] + _responses(env)[1:]
+    metrics = _run(env)
+    assert len(env.state["calls"]) == 4
+    failures = _failures(env)
+    assert any(item["check"] == "content_valid"
+               for item in failures["units"][0]["violations"])
+    assert failures["units"][0]["retries"] == 2
+    assert [item["unit_id"] for item in _cache(env)["units"]] == ["unit_0002"]
+    audit = json.loads(
+        (env.translate_dir / "units" / "unit_0001.json").read_text(encoding="utf-8"))
+    assert audit["status"] == "failed" and audit["retries"] == 2
+    assert metrics["failed_unit_count"] == 1
+    assert env.bilingual.is_file()
 
 
 def test_llm_error_does_not_cache_empty(env):
-    env.state["responses"] = [OllamaError("boom")] * 3
-    with pytest.raises(TranslationError) as caught:
-        _run(env)
-    assert {item["check"] for item in caught.value.violations} == {"llm_error"}
-    assert not (env.translate_dir / "translation.json").exists()
-    _assert_no_bilingual(env)
+    """单元级 llm_error 重试用尽 → failures.json 隔离，不入缓存；重跑只译该单元。
 
-    env.state["responses"] = _responses(env)
+    非单元级的 ``llm_error`` 只有 ``check_ready`` 前置检查（仍整作业失败，
+    见 ``test_llm_precheck_error_still_fails_whole_job``）。
+    """
+    env.state["responses"] = [OllamaError("boom")] * 3 + _responses(env)[1:]
+    _run(env)
+    failures = _failures(env)
+    assert {item["check"] for item in failures["units"][0]["violations"]} == {"llm_error"}
+    assert [item["unit_id"] for item in _cache(env)["units"]] == ["unit_0002"]
+
+    env.state["responses"] = _responses(env)[:1]
     metrics = _run(env)
-    assert metrics["llm_calls"] == 2 and metrics["units_cached"] == 0
+    assert metrics["llm_calls"] == 1 and metrics["units_cached"] == 1
+    assert env.bilingual.is_file()
 
 
-def test_llm_error_degrades_without_crash(env):
-    """Legacy English-only degradation is replaced by controlled hard failure."""
-    env.state["responses"] = [OllamaError("boom")] * 3
+def test_llm_precheck_error_still_fails_whole_job(env, monkeypatch):
+    """非单元级失败不动：Ollama 前置检查（check_ready）失败仍整作业受控失败。
+
+    取代旧 ``test_llm_error_degrades_without_crash``（单元级 llm_error 已改为
+    T-059 单元失败隔离，整作业失败只剩前置检查这条路径）。
+    """
+    def unreachable(base_url):
+        raise RuntimeError("ollama unreachable")
+
+    monkeypatch.setattr(oc, "_list_models", unreachable)
     with pytest.raises(TranslationError) as caught:
         _run(env)
-    assert len(env.state["calls"]) == 3
+    assert caught.value.code == "translation_failed"
     assert {item["check"] for item in caught.value.violations} == {"llm_error"}
+    assert env.state["calls"] == []  # 前置检查失败，一个单元都没发起
     audit = _failure(env)
-    assert audit["unit_audits"][0]["status"] == "failed"
+    assert audit["bilingual_published"] is False
+    assert not (env.translate_dir / "failures.json").exists()
     assert not (env.translate_dir / "metrics.json").exists()
-    assert not (env.translate_dir / "translation.json").exists()
     _assert_no_bilingual(env)
 
 

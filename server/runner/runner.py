@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -44,16 +45,24 @@ from .context import (
 )
 from .models import (
     ARTIFACT_KINDS,
+    RETRYABLE_STATUSES,
     SCHEMA_VERSION,
     TERMINAL_STATUSES,
     JobState,
     Stage,
     Status,
+    coerce_failed_unit_count,
     make_error,
 )
 from .paths import JobPaths, safe_stem
 from .process import ProcessManager, ProcessResult
-from .stages import STAGE_PLANS, StagePlan
+from .stages import (
+    ASR_MILESTONE_PERCENT,
+    ASR_TRANSLATE_PERCENT,
+    ASR_TRANSLATE_TAIL_RESERVE,
+    STAGE_PLANS,
+    StagePlan,
+)
 from .store import JobStore, atomic_write_bytes
 
 STAGE_ORDER = tuple(plan.stage.value for plan in STAGE_PLANS)
@@ -112,6 +121,39 @@ STAGE_STATE_MISSING_CHECK = "stage_state_missing"
 # translate stage writes its failure audit into ``<refine>/<stem>/translate/``.
 ASR_REFINE_DIRNAME = "refine"
 TRANSLATION_FAILURE_NAME = "failure.json"
+# T-059 (DESIGN §5.19) also writes ``<refine>/<stem>/translate/failures.json``
+# (the unit-level failure list).  The Runner only *reads* that file for the count
+# fallback below; it never writes or deletes it (T-059 owns its lifecycle).
+# T-059/T-060 frozen translate markers.  ``translation_failed`` and
+# ``translation_systemic`` arrive on the child's stderr with a non-zero exit
+# (whole-job failure, ``stage1`` failure state); ``translation_partial`` arrives
+# on stdout of a successful stage and lands the terminal ``completed_partial``
+# status plus ``failed_unit_count`` (2026-12-06 ruling a).
+TRANSLATION_MARKER_CODES = ("translation_failed", "translation_systemic")
+TRANSLATION_PARTIAL_MARKER = "translation_partial:"
+# Trailing path keys accepted per failure marker code.  T-059 writes the
+# systemic marker as ``translation_systemic: <msg>; failures=<path>`` while
+# DESIGN §5.19 phrases it like the existing ``audit=`` form, so both are
+# accepted; ``translation_failed`` stays strict (``audit=`` only) so no
+# unrelated log line can be misclassified.
+TRANSLATION_MARKER_PATH_KEYS = {
+    "translation_failed": ("audit=",),
+    "translation_systemic": ("audit=", "failures="),
+}
+# ``failures.json`` field carrying the failed unit count (DESIGN §5.19).
+TRANSLATION_FAILED_UNIT_COUNT_KEY = "failed_unit_count"
+_PARTIAL_FAILED_PATTERN = re.compile(r"failed\s*=\s*(\d+)")
+# T-067: translate prints ``[translate] <video>: <cues> cue / <units> 完整单元``
+# once before the unit loop; that line is the cheap "total units" source for the
+# sub-stage percent (``translate/units.json`` is the exact fallback).
+_TRANSLATE_TOTAL_PATTERN = re.compile(r"(\d+)\s*完整单元")
+# T-067: sampling cadence of the ASR sub-stage percent watcher.
+PROGRESS_POLL_SECONDS = 2.0
+# Joining the watcher must never delay the stage outcome.
+PROGRESS_JOIN_SECONDS = 10.0
+# T-067: only file-system/clock granularity is forgiven when the percent sampler
+# decides whether a ``translate/`` artifact belongs to the current run.
+PROGRESS_CLOCK_SLACK_SECONDS = 1.0
 
 
 @dataclass(frozen=True)
@@ -375,39 +417,223 @@ def _tail(path: Path, limit: int = 600) -> str:
     return text
 
 
+def _marker_exception_line(line: str, marker: str) -> Optional[str]:
+    """Return ``line`` when it carries ``marker`` at a legitimate position.
+
+    The marker is either bare (``translation_failed: ...``) or the message of a
+    traceback line (``pipeline.semantic_units.TranslationError:
+    translation_failed: ...``); log lines that merely mention the marker inside
+    other text (``INFO ...: ...``, ``worker output: ...``) are rejected, exactly
+    like the pre-T-060 code did.
+    """
+    if line.startswith(marker):
+        return line
+    exception_prefix, separator, tail = line.partition("TranslationError: ")
+    if not separator or not tail.startswith(marker):
+        return None
+    if exception_prefix:
+        if not exception_prefix.endswith("."):
+            return None
+        if not all(part.isidentifier() for part in exception_prefix[:-1].split(".")):
+            return None
+    return line
+
+
+def _marker_path_value(marker_line: str, keys: Sequence[str]) -> Optional[str]:
+    """Return the trailing ``<key><path>`` value of a marker line (word-boundary)."""
+    for key in keys:
+        prefix, separator, value = marker_line.rpartition(key)
+        if separator and prefix[-1:].isspace() and value.strip():
+            return value.strip()
+    return None
+
+
 def _translation_failure_marker(path: Path) -> Optional[str]:
-    """Return the complete T-027 stderr marker, including its audit path."""
+    """Return the complete translate stderr marker line, including its path.
+
+    Recognises the frozen T-027 ``translation_failed:`` marker and the T-059
+    ``translation_systemic:`` marker (design §5.19); the caller maps the line to
+    ``error.code`` through :func:`_translation_failure_code`.
+    """
     try:
         text = Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
     for line in reversed(text.splitlines()):
-        if line.startswith("translation_failed:"):
-            marker = line
-        else:
-            exception_prefix, separator, marker = line.partition(
-                "TranslationError: "
-            )
-            if not separator:
+        for code in TRANSLATION_MARKER_CODES:
+            if _marker_exception_line(line, code + ":") is None:
                 continue
-            if exception_prefix:
-                if not exception_prefix.endswith("."):
-                    continue
-                if not all(
-                    part.isidentifier()
-                    for part in exception_prefix[:-1].split(".")
-                ):
-                    continue
-            if not marker.startswith("translation_failed:"):
+            if _marker_path_value(line, TRANSLATION_MARKER_PATH_KEYS[code]) is None:
                 continue
-        prefix, separator, audit_path = marker.rpartition("audit=")
-        if (
-            separator
-            and prefix[-1:].isspace()
-            and audit_path.strip()
-        ):
             return line
     return None
+
+
+def _translation_failure_code(marker_line: str) -> str:
+    """Map a matched failure marker line to its frozen ``error.code``."""
+    for code in TRANSLATION_MARKER_CODES:
+        if _marker_exception_line(marker_line, code + ":") is not None:
+            return code
+    return "translation_failed"
+
+
+def _read_tail_text(path: Path, limit: int = 65536) -> str:
+    """Read at most the last ``limit`` bytes of a stage log (UTF-8 replaced)."""
+    try:
+        with open(Path(path), "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - int(limit)))
+            data = handle.read()
+    except OSError:
+        return ""
+    return data.decode("utf-8", "replace")
+
+
+def _failures_unit_count(path: Path) -> int:
+    """``failed_unit_count`` of a T-059 ``failures.json`` (0 when unusable)."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    if not isinstance(data, dict):
+        return 0
+    return coerce_failed_unit_count(data.get(TRANSLATION_FAILED_UNIT_COUNT_KEY, 0))
+
+
+def _translation_partial_failed_count(path: Path) -> Optional[int]:
+    """Return ``N`` of the successful stage's stdout ``translation_partial:`` line.
+
+    T-059 writes ``translation_partial: failed=<N>; failures=<abs path>`` as the
+    last stdout line and exits 0.  ``<N>`` is authoritative; ``failures.json`` is
+    only a fallback, and an unreadable/missing file must never fail the stage.
+    ``None`` means "no such line" -- a stage must then leave the counter alone
+    (the translate step runs inside ASR and is not repeated by stage1, so a
+    later stage must never zero a count an earlier one reported).
+    """
+    line = None
+    for candidate in reversed(_read_tail_text(path).splitlines()):
+        if candidate.startswith(TRANSLATION_PARTIAL_MARKER):
+            line = candidate
+            break
+    if line is None:
+        return None
+    match = _PARTIAL_FAILED_PATTERN.search(line)
+    if match is not None:
+        try:
+            return max(0, int(match.group(1)))
+        except ValueError:  # pragma: no cover - regex guarantees digits
+            return 0
+    failures = _marker_path_value(line, ("failures=",))
+    return 0 if failures is None else _failures_unit_count(Path(failures))
+
+
+def _written_this_run(path: Path, not_before: Optional[float]) -> bool:
+    """``path`` was written by the current run (mtime not older than its start).
+
+    ``not_before=None`` means "no run context" (direct helper use): every file
+    counts.  A vanished file is never evidence, so it is not counted.
+    """
+    if not_before is None:
+        return True
+    try:
+        written = float(Path(path).stat().st_mtime)
+    except OSError:  # pragma: no cover - vanished between glob and stat
+        return False
+    return written >= float(not_before) - PROGRESS_CLOCK_SLACK_SECONDS
+
+
+def _translate_units_done(translate_dir: Path, not_before: Optional[float] = None) -> int:
+    """Number of ``translate/units/*.json`` audits of the *current* run (T-067).
+
+    ``pipeline/asr/pipeline/translate.py`` (T-059) writes one audit per unit as
+    soon as the unit is finalised, so the file count is the only incremental
+    progress signal of the translate step.  ``not_before`` drops the audits a
+    previous run left on disk (a retry keeps ``units/``): they describe units
+    that are already translated, so counting them would jump the bar to the top
+    of its band before the loop produced anything.  Enumeration errors mean "no
+    evidence", never a failed stage.
+    """
+    done = 0
+    try:
+        for item in Path(translate_dir).joinpath("units").glob("*.json"):
+            if item.is_file() and _written_this_run(item, not_before):
+                done += 1
+    except OSError:  # pragma: no cover - unreadable work tree
+        return 0
+    return done
+
+
+def _translate_total_units(translate_dir: Path, log_path: Optional[Path]) -> Optional[int]:
+    """Total units of the current translate run (stdout line first, then JSON)."""
+    if log_path is not None:
+        for candidate in reversed(_read_tail_text(log_path).splitlines()):
+            match = _TRANSLATE_TOTAL_PATTERN.search(candidate)
+            if match is not None:
+                try:
+                    total = int(match.group(1))
+                except ValueError:  # pragma: no cover - regex guarantees digits
+                    total = 0
+                if total > 0:
+                    return total
+    try:
+        data = json.loads(Path(translate_dir, "units.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    units = data.get("units") if isinstance(data, dict) else None
+    if not isinstance(units, list) or not units:
+        return None
+    return len(units)
+
+
+def _round_percent(value: float) -> float:
+    return round(float(value), 1)
+
+
+def _translate_loop_finished(translate_dir: Path, not_before: Optional[float]) -> bool:
+    """``metrics.json`` of the *current* run exists: the unit loop is over.
+
+    Only ``metrics.json`` is a completion signal: ``translate.py`` writes it once,
+    after the loop (T-059).  ``failures.json`` must **not** be used as one -- the
+    pipeline rewrites it after *every* failed unit, so "file exists therefore the
+    loop is done" pinned the bar at the top of the band from the first failure on
+    and never moved again (the 39.5 stall).  ``not_before`` rejects the previous
+    run's metrics, which a retry leaves on disk.
+    """
+    metrics = Path(translate_dir) / "metrics.json"
+    if not metrics.is_file():
+        return False
+    return _written_this_run(metrics, not_before)
+
+
+def _translate_percent(
+    translate_dir: Path,
+    log_path: Optional[Path],
+    total: Optional[int] = None,
+    not_before: Optional[float] = None,
+) -> Optional[float]:
+    """Sub-stage percent of the translate step inside ``ASR_TRANSLATE_PERCENT``.
+
+    Monotonic by construction: only the unit count feeds the interpolation, and
+    the last fraction is reserved for the stage's own ``end_percent`` commit.
+    ``not_before`` is the wall clock of the current ASR launch; it keeps the
+    artifacts of a previous run (retry) out of the interpolation.
+    """
+    low, high = ASR_TRANSLATE_PERCENT
+    base = Path(translate_dir)
+    if not base.is_dir():
+        return None
+    if _translate_loop_finished(base, not_before):
+        # Loop finished: the stage is about to commit its end percent.
+        return _round_percent(high - ASR_TRANSLATE_TAIL_RESERVE)
+    if total is None:
+        total = _translate_total_units(base, log_path)
+    done = _translate_units_done(base, not_before)
+    if not total or total <= 0:
+        return low if done <= 0 else None
+    span = max(0.0, (high - ASR_TRANSLATE_TAIL_RESERVE) - low)
+    ratio = min(1.0, max(0.0, float(done) / float(total)))
+    return _round_percent(low + span * ratio)
 
 
 class Runner:
@@ -923,21 +1149,31 @@ class Runner:
         return self.store.load(job_id)
 
     def retry(self, job_id: str) -> JobState:
-        """DESIGN §7.8: queue a failed/cancelled job with a *fresh* progress view.
+        """DESIGN §7.8: queue a failed/cancelled/completed_partial job afresh.
 
-        ``stage``/``percent``/``error`` are reset (the old code only cleared
-        ``status``/``error``, so the progress bar started mid-way and the failed
-        stage kept being reported); ``artifacts``/``stage_state``/``work/`` are
-        kept so completed stages are still skipped, and ``cancel.flag`` is cleared
-        so the retried run is not cancelled on entry.  The state check and the
-        enqueue run under the runner state lock so a double click can never
-        double-queue.
+        ``stage``/``percent``/``error``/``failed_unit_count`` are reset (the old
+        code only cleared ``status``/``error``, so the progress bar started
+        mid-way and the failed stage kept being reported); ``artifacts``/
+        ``stage_state``/``work/`` are kept so completed stages are still skipped,
+        and ``cancel.flag`` is cleared so the retried run is not cancelled on
+        entry.  The state check and the enqueue run under the runner state lock
+        so a double click can never double-queue.
+
+        ``completed_partial`` is retryable (SPEC §5, 2026-12-06 ruling a): the
+        translation cache makes the rerun translate only the failed units while
+        every other unit keeps hitting ``translation.json``.  For that to happen
+        the rerun must actually reach the translate step, so the ``asr``/
+        ``stage1`` entries of ``stage_state`` are dropped when the replaced run
+        left failed units (see :meth:`_reset_translation_stage_state`).
         """
         with self._state_lock:
             state = self.status(job_id)
-            if state.status not in (Status.FAILED.value, Status.CANCELLED.value):
-                raise JobConflict("job {0} is {1}, retry needs failed/cancelled".format(
-                    job_id, state.status))
+            if state.status not in RETRYABLE_STATUSES:
+                raise JobConflict(
+                    "job {0} is {1}, retry needs failed/cancelled/completed_partial".format(
+                        job_id, state.status
+                    )
+                )
             paths = self.store.paths(job_id)
             if paths.cancel_flag.exists():
                 try:
@@ -947,13 +1183,66 @@ class Runner:
             # The previous attempt's translate audit describes the failure this
             # rerun replaces; left on disk it keeps feeding the UI stale details.
             self._clear_translation_failure(paths)
+            # T-060/T-067: ``translate`` lives inside the asr/stage1 stages, so a
+            # kept fingerprint makes ``_stage_complete`` skip them -- the rerun
+            # then re-reads the previous run's ``translation_partial:`` line and
+            # lands ``completed_partial`` again without translating anything
+            # (no-op retry).  Dropping only those two entries keeps every other
+            # finished stage skipped.
+            if self._replaces_failed_units(state):
+                self._reset_translation_stage_state(job_id)
             state.status = Status.QUEUED.value
             state.stage = None
             state.percent = 0
+            # T-060 / DESIGN §7.2: the partial-completion counter describes the
+            # run being replaced, so it starts from 0 like stage/percent/error.
+            state.failed_unit_count = 0
             state.error = None
             self.store.emit(state)
             self._try_enqueue(job_id)
         return state
+
+    @staticmethod
+    def _replaces_failed_units(state: JobState) -> bool:
+        """The replaced run ended with failed translate units (T-060)."""
+        return (
+            state.status == Status.COMPLETED_PARTIAL.value
+            or coerce_failed_unit_count(state.failed_unit_count) > 0
+        )
+
+    def _reset_translation_stage_state(self, job_id: str) -> None:
+        """Drop the ``asr``/``stage1`` fingerprints so translate runs again.
+
+        Both stages host the translate step (T-059), i.e. their completed entry
+        is the only reason a rerun would skip it.  A missing/unreadable
+        ``stage_state`` is not an error: the run then honestly starts at ASR
+        anyway (T-052 A6), and the unit cache still keeps every finished unit.
+        """
+        try:
+            stage_state = self.store.load_stage_state(job_id)
+        except (OSError, ValueError) as exc:  # pragma: no cover - defensive
+            LOGGER.warning("cannot read stage_state of %s: %s", job_id, exc)
+            return
+        stages = stage_state.get("stages")
+        if not isinstance(stages, dict):
+            return
+        dropped = [
+            name
+            for name in (Stage.ASR.value, Stage.STAGE1.value)
+            if stages.pop(name, None) is not None
+        ]
+        if not dropped:
+            return
+        try:
+            self.store.save_stage_state(job_id, stage_state)
+        except OSError as exc:  # pragma: no cover - locked/unwritable job dir
+            LOGGER.warning("cannot reset stage_state of %s: %s", job_id, exc)
+            return
+        LOGGER.info(
+            "retry of %s re-enters translate: reset stage_state entries %s",
+            job_id,
+            ", ".join(dropped),
+        )
 
     def delete(self, job_id: str) -> JobState:
         """DESIGN §7.7: user-initiated removal of one terminal job's directory.
@@ -1064,6 +1353,9 @@ class Runner:
                     return
                 if self._stage_complete(plan, ctx, stage_state):
                     state.stage = plan.stage.value
+                    # T-067: a skipped ASR/stage1 stage keeps the partial counter
+                    # its last real run reported (its log was not truncated).
+                    self._apply_translation_partial_marker(plan, state, paths)
                     state.advance_percent(plan.end_percent)
                     self.store.emit(state)
                     continue
@@ -1072,7 +1364,14 @@ class Runner:
                     return  # failure/cancel already finalized
             # ------------------------------------------------------ success ---
             self._collect_artifacts(ctx, stage_state, state)
-            state.status = Status.SUCCEEDED.value
+            # T-060 / DESIGN §5.19 + §7.2 (2026-12-06 ruling a): units that
+            # failed validation below the systemic threshold were published with
+            # their ``en_text`` fallback, so the job ends in the 7th terminal
+            # state ``completed_partial`` (never ``succeeded`` + count).
+            if coerce_failed_unit_count(state.failed_unit_count) > 0:
+                state.status = Status.COMPLETED_PARTIAL.value
+            else:
+                state.status = Status.SUCCEEDED.value
             state.error = None
             state.advance_percent(100)
             self.store.emit(state)
@@ -1121,6 +1420,17 @@ class Runner:
         with self._state_lock:
             self._current = (state.id, manager)
         started = time.monotonic()
+        # T-067 / DESIGN §8.1: the ASR child runs asr+align+translate in one
+        # process, so the Runner samples the job's own work tree while it runs
+        # and advances the percent inside the 2 -> 40 band.  Every other stage
+        # keeps its single start/end jump; the watcher is a no-op there.  The
+        # wall clock of the launch is what separates this run's artifacts from
+        # the ones a previous attempt left behind.
+        progress_not_before = time.time()
+        progress_stop = threading.Event()
+        progress_thread = self._start_progress_watch(
+            plan, ctx, progress_stop, progress_not_before
+        )
         try:
             result: ProcessResult = manager.run(
                 argv,
@@ -1131,8 +1441,15 @@ class Runner:
                 env_extra=self.stage_env(),
             )
         finally:
+            progress_stop.set()
+            if progress_thread is not None:
+                progress_thread.join(PROGRESS_JOIN_SECONDS)
             with self._state_lock:
                 self._current = None
+        for archived in getattr(result, "archived_logs", ()) or ():
+            LOGGER.info(
+                "stage %s log of the previous run archived: %s", plan.stage.value, archived
+            )
 
         if result.cancelled or paths.cancel_flag.exists():
             self._finish_cancelled(ctx, result.cancelled, note=result.kill_note)
@@ -1146,11 +1463,16 @@ class Runner:
                     paths.stage_err_log_path(plan.log_name())
                 )
                 if translation_marker is not None:
+                    # T-059/T-060: ``translation_failed`` (non-unit level) and
+                    # ``translation_systemic`` (systemic threshold) share the
+                    # frozen ``stage1`` failure state and never reach TTS; only
+                    # ``error.code`` differs.  The message keeps the marker line,
+                    # which carries the failures.json/audit path for the user.
                     state.stage = Stage.STAGE1.value
                     state.artifacts = []
                     self._fail(
                         ctx,
-                        "translation_failed",
+                        _translation_failure_code(translation_marker),
                         "exit code {0}: {1}".format(result.returncode, translation_marker),
                     )
                     return False
@@ -1181,6 +1503,16 @@ class Runner:
             )
             return False
 
+        # T-060/T-067 / DESIGN §5.19 + §7.2: the translate stage runs inside ASR
+        # (and is reachable again through stage1), so a *successful* stage whose
+        # stdout ends with ``translation_partial: failed=<N>; ...`` means
+        # "completed with N failed units".  A stage without the line (every run
+        # with 0 failed units, and every run where the translate step was
+        # skipped) leaves the counter untouched; it is 0 by default and reset by
+        # ``retry`` (DESIGN §7.8/§7.2).  ``_run_job`` turns a non-zero counter
+        # into the ``completed_partial`` terminal status.
+        self._apply_translation_partial_marker(plan, state, paths)
+
         self._commit_stage(plan, ctx, stage_state, fingerprint, outputs, result, started)
         published = plan.publish(ctx)
         if published:
@@ -1188,6 +1520,103 @@ class Runner:
         state.advance_percent(plan.end_percent)
         self.store.emit(state)
         return True
+
+    def _apply_translation_partial_marker(
+        self, plan: StagePlan, state: JobState, paths: JobPaths
+    ) -> None:
+        """Read ``translation_partial: failed=<N>`` from the stage's own stdout.
+
+        Only the ASR/stage1 stages can carry the marker; ``None`` means "the
+        line is absent" and leaves the counter alone (see
+        :func:`_translation_partial_failed_count`).
+        """
+        if plan.stage not in (Stage.ASR, Stage.STAGE1):
+            return
+        count = _translation_partial_failed_count(paths.log_path(plan.log_name()))
+        if count is not None:
+            state.failed_unit_count = count
+
+    # ------------------------------------------------- T-067 sub-progress ---
+
+    def _start_progress_watch(
+        self,
+        plan: StagePlan,
+        ctx: JobContext,
+        stop_event: threading.Event,
+        not_before: Optional[float] = None,
+    ) -> Optional[threading.Thread]:
+        """Start the in-stage percent sampler for stages that own a sub-band.
+
+        Only ASR qualifies today (T-067 / DESIGN §8.1); every other stage keeps
+        its single ``_enter_stage`` -> ``end_percent`` jump, so no thread is
+        spawned there at all.  ``not_before`` is the wall clock of this launch:
+        the files it *writes* are the only progress evidence, artifacts of an
+        earlier run (retry) must not move the bar.
+        """
+        if plan.stage != Stage.ASR:
+            return None
+        thread = threading.Thread(
+            target=self._watch_asr_progress,
+            args=(ctx, stop_event, not_before),
+            name="asr-progress-{0}".format(ctx.state.id),
+            daemon=True,
+        )
+        thread.start()
+        return thread
+
+    def _watch_asr_progress(
+        self,
+        ctx: JobContext,
+        stop_event: threading.Event,
+        not_before: Optional[float] = None,
+    ) -> None:
+        """Advance percent inside the ASR band while the child runs (T-067).
+
+        Sampling is strictly additive: ``JobState.advance_percent`` refuses a
+        smaller value, so a slow/unreadable work tree can only stall the bar, it
+        can never move it backwards.  ``store.emit`` appends one ordinary event,
+        i.e. the §7.5 payload shape and the append-only ``events.jsonl``
+        contract are untouched.
+        """
+        state = ctx.state
+        while not stop_event.wait(PROGRESS_POLL_SECONDS):
+            try:
+                target = self._asr_sub_progress(ctx, not_before)
+            except OSError:  # unreadable work tree: keep the current value
+                continue
+            if target is None:
+                continue
+            with self._state_lock:
+                if float(target) <= float(state.percent):
+                    continue
+                state.advance_percent(target)
+                try:
+                    self.store.emit(state)
+                except (KeyError, ValueError, OSError):
+                    return
+
+    def _asr_sub_progress(
+        self, ctx: JobContext, not_before: Optional[float] = None
+    ) -> Optional[float]:
+        """Percent of the ASR band from the job's own work tree (read-only)."""
+        base = ctx.paths.stage_dir("asr")
+        stem = ctx.stem
+        percent: Optional[float] = None
+        milestones = (
+            ("wav", base / "audio" / "{0}.wav".format(stem)),
+            ("split", base / "split" / stem / "vad_intervals.json"),
+            ("transcript", base / "transcript" / stem / "full.txt"),
+            ("alignment", base / "alignment" / stem / "full.json"),
+        )
+        for name, candidate in milestones:
+            if candidate.is_file():
+                percent = ASR_MILESTONE_PERCENT[name]
+        log_path = ctx.paths.log_path(Stage.ASR.value)
+        for translate_dir in sorted(base.glob("refine/*/translate")):
+            value = _translate_percent(translate_dir, log_path, not_before=not_before)
+            if value is not None and (percent is None or float(value) > float(percent)):
+                percent = value
+        return percent
 
     # ---------------------------------------------------------- stage state ---
 

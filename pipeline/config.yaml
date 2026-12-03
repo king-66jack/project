@@ -33,6 +33,9 @@ stage1_segment:
     base_url: http://127.0.0.1:11434
     model: qwen3:4b-instruct-2507-q4_K_M
     timeout: 120
+    # T-066/SPEC §6：阶段内驻留（阶段开始加载一次、阶段内复用、阶段末
+    # finally 显式卸载 POST keep_alive=0），不再即调即卸。
+    keep_alive: 5m
     min_keep_ratio: 0.5        # LLM 清洗输出最短保留比例，低于则拒绝（防误删）
   rules:
     # 字数上限不硬编码：= survey 实测语速 chars_per_sec_median × max_unit_seconds（I-06）

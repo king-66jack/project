@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pytest
+
 sys.dont_write_bytecode = True
 TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parents[1]
@@ -76,6 +78,11 @@ class TranslationMarkerProcess(SyntheticProcess):
         elif self.marker_mode == "embedded_log":
             marker = ("worker output: pipeline.semantic_units.TranslationError: "
                       f"translation_failed: synthetic missing unit; audit={audit.resolve()}\n")
+        elif self.marker_mode == "systemic":
+            # T-059/T-060: the systemic threshold keeps the frozen stage1 failure
+            # state, only ``error.code`` differs from ``translation_failed``.
+            marker = ("pipeline.semantic_units.TranslationError: translation_systemic: "
+                      "5 consecutive unit failures; failures={0}\n".format(audit.resolve()))
         else:
             marker = ("pipeline.semantic_units.TranslationError: translation_error: "
                       f"synthetic missing unit; audit={audit.resolve()}\n")
@@ -174,6 +181,33 @@ class RunnerTranslationFailureTests(unittest.TestCase):
                 self.assertEqual(state.error["code"], "asr_failed")
                 self.assertEqual(stage_names(self.order, job_id), ["asr"])
                 self.assertEqual(state.artifacts, [])
+
+    def test_systemic_marker_maps_to_stage1_with_its_own_code(self):
+        """T-063：``translation_systemic:`` marker → failed/stage1/translation_systemic。"""
+        self.marker_mode = "systemic"
+        create_job(self.store, "job-systemic")
+        paths = self.store.paths("job-systemic")
+        self.runner._run_job("job-systemic")
+
+        state = self.store.load("job-systemic")
+        job_data = json.loads(paths.job_json.read_text(encoding="utf-8"))
+        audit_path = (paths.stage_dir("asr") / "refine" / "source" / "translate"
+                      / "failure.json")
+        self.assertEqual(state.status, "failed")
+        self.assertEqual(state.stage, "stage1")
+        self.assertEqual(state.error["code"], "translation_systemic")
+        self.assertIn(str(audit_path.resolve()), state.error["message"])
+        self.assertIn("5 consecutive unit failures", state.error["message"])
+        self.assertEqual(job_data, state.to_job_dict())
+        self.assertEqual(state.artifacts, [])
+        self.assertEqual(self.store.events("job-systemic")[-1]["payload"],
+                         state.to_payload())
+        self.assertEqual(stage_names(self.order, "job-systemic"), ["asr"])
+        for stage in ("tts", "compress", "render"):
+            self.assertNotIn(stage, stage_names(self.order, "job-systemic"))
+            self.assertFalse(paths.stage_dir(stage).exists(), stage)
+        # The count field is not a partial success: a failed job keeps 0.
+        self.assertEqual(state.failed_unit_count, 0)
 
     def test_success_path_stage_order_is_unchanged(self):
         self.marker_mode = "success"
@@ -278,6 +312,7 @@ class ActualInferenceTranslationProcess:
 
 
 class ActualInferenceTranslationFailureTests(unittest.TestCase):
+    @pytest.mark.replay
     def test_real_inference_translation_failure_emits_marker_and_maps_to_stage1(self):
         root = TESTS_DIR / ".tmp" / "t027-runner" / "actual-inference"
         root.mkdir(parents=True, exist_ok=True)

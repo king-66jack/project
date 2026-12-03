@@ -17,7 +17,9 @@ cue/token 边界投影定位。术语锚之间的乱序、重叠、与字面锚�
 ``level="warning"`` + ``record_only``（与 T-056（C）同口径：形式类锚序问题
 不重试、不中止单元/作业，由边界投影兜底）；数字/字面锚只作确定性提示，
 破坏源序或重叠时降级为提示并由边界投影兜底。
-锚点之间的目标区间按源 token 余量确定性分配；空隙或空片段使整单元失败。
+锚点之间的目标区间按源 token 余量确定性分配；无可用锚点、空隙/切点
+非严格递增、空片段一律只记 ``unmappable`` warning + ``record_only``
+（T-066），分别退化为 cue 边界投影与 en_text 占位，不再使单元失败。
 全过程无 fuzzy 匹配、无 LLM 自报对齐。
 """
 
@@ -849,9 +851,26 @@ def validate_terms(unit: SemanticUnit, zh_text: str) -> tuple[list[dict], list[d
     return violations, anchors
 
 
+def _project_boundary(unit: SemanticUnit, boundary: int, target_len: int) -> int:
+    """源 cue/token 余量投影出的确定性切点（T-066 无锚点兜底口径）。"""
+    counts = [sum(token["cue_id"] == cue.cue_id for token in unit.tokens)
+              for cue in unit.cues]
+    total = sum(counts)
+    if total <= 0:
+        return 0
+    used = sum(counts[:boundary + 1])
+    return (target_len * used + total // 2) // total
+
+
 def _allocate_boundary(unit: SemanticUnit, boundary: int, anchors: list[dict],
-                       target_len: int) -> int:
-    """由最近锚点、源 token 余量和目标字符区间唯一计算 cue 切点。"""
+                       target_len: int,
+                       warnings: list[dict] | None = None) -> int:
+    """由最近锚点、源 token 余量和目标字符区间唯一计算 cue 切点。
+
+    T-066：两侧都没有可用锚点时不再使单元失败——只追加一条
+    ``unmappable`` warning + record_only，切点退化为源 cue/token 边界投影
+    （``_project_boundary``，与 ``_ratio_boundaries`` 同口径）。
+    """
     cue_end = boundary + 1
     left_ids = {item.cue_id for item in unit.cues[:cue_end]}
     right_ids = {item.cue_id for item in unit.cues[cue_end:]}
@@ -862,8 +881,14 @@ def _allocate_boundary(unit: SemanticUnit, boundary: int, anchors: list[dict],
     right_anchor = min(right, key=lambda item: (item["target_start"], item["source_start"]),
                        default=None)
     if left_anchor is None and right_anchor is None:
-        raise TranslationError("单元内没有可用锚点", violations=[
-            _violation(unit.unit_id, "unmappable", "多 cue 单元没有任何数字/术语锚")])
+        projected = _project_boundary(unit, boundary, target_len)
+        if warnings is not None:
+            warnings.append(_record_only(_violation(
+                unit.unit_id, "unmappable",
+                f"cue {unit.cues[boundary].cue_id}/"
+                f"{unit.cues[boundary + 1].cue_id} 无可用锚点，"
+                f"切点退化为 cue 边界投影 {projected}")))
+        return projected
     token_counts = {cue.cue_id: sum(t["cue_id"] == cue.cue_id for t in unit.tokens)
                     for cue in unit.cues}
     cue_token_end = sum(token_counts[item.cue_id] for item in unit.cues[:cue_end])
@@ -1356,10 +1381,10 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
             _violation(unit.unit_id, "zh_empty", "zh_text 为空")])
     number_matches, number_warnings = _match_number_occurrences(unit, text)
     term_violations, term_anchors = validate_terms(unit, text)
-    # T-056（C）：术语命中 violation 已降级为 warning + record_only，只有
-    # error 级条目（其余硬门）才中止映射。
+    # T-056（C）：术语命中 violation 已降级为 warning + record_only；
+    # T-066 删除恒空的 ``term_errors`` 分支（术语门自 T-056 起只产 warning，
+    # 旧“术语硬门失败”抛出点不可达）。
     violations = list(term_violations)
-    term_errors = [item for item in violations if item.get("level") == "error"]
     number_anchors: list[dict] = []
     for source, target in number_matches:
         number_anchors.append({
@@ -1377,9 +1402,6 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
         "term_anchors": term_anchors,
         "fragments": [],
     }
-    if term_errors:
-        raise TranslationError("术语硬门失败", violations=term_errors,
-                               diagnostics=diagnostics)
     literal_anchors = _literal_source_anchors(unit, text)
     diagnostics["literal_anchors"] = literal_anchors
     # T-030：术语锚是硬锚；数字/字面锚只作确定性提示。本轮宽容化：锚序/重叠/归属
@@ -1411,9 +1433,11 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
     elif anchors:
         cuts: list[int] = []
         for index in range(len(unit.cues) - 1):
-            cut = _allocate_boundary(unit, index, anchors, len(text))
+            cut = _allocate_boundary(unit, index, anchors, len(text),
+                                     violations)
             # T-030：切点必须严格递增且每个后续 cue 至少 1 字，并避免切断
-            # ASCII 专名。可行域为空时仍由下方切点/空片段硬门受控失败。
+            # ASCII 专名。T-066：可行域为空/切点退化时不再抛错，由下方
+            # 「切点非严格递增」与「空区间」两级降级兜底。
             cuts.append(_adjust_cut(
                 text, cut, (cuts[-1] if cuts else 0) + 1,
                 len(text) - (len(unit.cues) - 1 - index)))
@@ -1453,6 +1477,16 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
             budget_warning["record_only"] = True
             diagnostics["budget_warning"] = budget_warning
             diagnostics["line_budget_failure"] = budget_failure
+    if len(unit.cues) > 1 and any(
+            left >= right for left, right in zip(boundaries, boundaries[1:])):
+        # T-066：切点非严格递增（空隙/重叠）不再使单元失败——记 warning +
+        # record_only，整单元回映射退化为源 cue/token 边界投影兜底。
+        violations.append(_record_only(_violation(
+            unit.unit_id, "unmappable",
+            f"切点非严格递增，回映射退化为 cue 边界投影: {boundaries}")))
+        diagnostics["boundary_fallback"] = list(boundaries)
+        mapping_algorithm = "source_cue_token_boundary_projection_v1"
+        boundaries = _ratio_boundaries(unit, len(text), text)
     if mapping_algorithm == "source_cue_token_boundary_projection_v1":
         diagnostics["virtual_boundary_anchors"] = [
             {"kind": "source_boundary", "source_token_index": sum(
@@ -1460,20 +1494,21 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
                 for cue in unit.cues[:index + 1]),
              "target_span": [cut, cut]}
             for index, cut in enumerate(boundaries[1:-1])]
-    if any(left >= right for left, right in zip(boundaries, boundaries[1:])):
-        raise TranslationError("回映射产生空隙或重叠", violations=[
-            _violation(unit.unit_id, "unmappable", f"切点非严格递增: {boundaries}")],
-            diagnostics={**diagnostics, "boundaries": boundaries})
     fragments: list[dict] = []
     for cue, start, end in zip(unit.cues, boundaries, boundaries[1:]):
         raw = text[start:end]
         zh = raw.strip()
         if not zh:
-            raise TranslationError("回映射产生空 cue 片段", violations=[
-                _violation(unit.unit_id, "unmappable",
-                           f"cue {cue.cue_id} 目标区间 [{start},{end}) 为空")],
-                diagnostics={**diagnostics, "boundaries": boundaries,
-                             "fragments": fragments})
+            # T-066：空区间不再使单元失败——记 warning + record_only，该 cue
+            # 用自身英文原文占位（与 T-059 单元占位 ``fallback="en_text"``
+            # 同口径；非空保证最终覆盖检查与 SRT 发布照常通过）。
+            violations.append(_record_only(_violation(
+                unit.unit_id, "unmappable",
+                f"cue {cue.cue_id} 目标区间 [{start},{end}) 为空，"
+                f"按 en_text 占位")))
+            zh = " ".join(line.strip() for line in cue.en_lines if line.strip())
+            raw = zh
+            diagnostics.setdefault("empty_span_cue_ids", []).append(cue.cue_id)
         fragments.append({
             "cue_id": cue.cue_id, "target_span": [start, end],
             "word_span": [cue.word_span[0], cue.word_span[1] + 1],
@@ -1481,6 +1516,12 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
         })
     diagnostics["fragments"] = fragments
     diagnostics["boundaries"] = boundaries
+    # T-066：映射阶段新增的 ``unmappable`` warning（无锚点/切点/空区间）与
+    # 锚序阶段同口径，统一进 ``anchor_warnings`` 审计、不进 error 集。
+    anchor_warnings = [item for item in violations
+                       if item.get("level") == "warning"
+                       and item.get("check") == "unmappable"]
+    diagnostics["anchor_warnings"] = anchor_warnings
     return {
         "algorithm": mapping_algorithm,
         "target_text": text,

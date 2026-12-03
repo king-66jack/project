@@ -9,8 +9,8 @@ zh 内以 "\\n" 分行。返回 (ok, violations)：
 - 本步不实现压缩重试（M12 以 violations 驱动阶梯，属 runner 职责）。
 
 校验门（§10 + M11 修订单，§9.1 数值均出自 config，R9）：
-1. cue_id 重复 -> error（整块拒）；〔T-051〕缺/多两条由确定性回映射保证，
-   不再重复报；
+1. cue_id 重复 -> warning + record_only，保留末次〔T-066 降级；
+   整块不再拒〕；〔T-051〕缺/多两条由确定性回映射保证，不再重复报；
 1b. content_valid（A1，error）：占位词整串 / 诊断串 / 无 CJK
     （全 ASCII 仅 keep 术语整串例外）拒绝；占位词/诊断串按整串归一化
     判定（去首尾全/半角括号引号句读 + 去空白 + casefold，
@@ -18,7 +18,10 @@ zh 内以 "\\n" 分行。返回 (ok, violations)：
     确定性回映射片段若为源文（cue.en_lines / unit.en_text）保留的纯 ASCII
     子串，则仅记 language_purity warning，不再 error；〔T-051〕整单元
     A1 改由 ``_unit_ascii_pass`` 有界放行（单 token + 源文子串 + TLD/
-    2–5 位全大写缩写/域名 + 非可译词黑名单）；
+    2–5 位全大写缩写/域名 + 非可译词黑名单）；〔T-066〕片段复核态下，
+    源文保留的**纯短标识符**片段（`S2`/`Lecture 18` 编号形态，<=4 token、
+    <=24 可见字符）只记 language_purity warning + record_only；整单元
+    无 CJK 的英文-only 成功、占位/诊断串、非源文乱码仍 error；
 2. 逐 cue 行数预算：en_lines + zh_lines <= split.total_max_lines(3)；
    en 2 行 -> zh 恰 1 行；en 1 行 -> zh <= 2 行；zh 每行非空白字符
    <= split.zh_max_chars_per_line(20，T-051 与 T-025 统一)；
@@ -28,7 +31,8 @@ zh 内以 "\\n" 分行。返回 (ok, violations)：
    且 retry_recommended=true（tier=C，最多 1 次整体重试）；超过物理 `line_cap`
    的版式问题由行宽门（zh_line_chars）只记 warning，不再中止作业。超短 cue
    （时长 < 1/8 s）物理不可达，
-   按行宽 cap 显示并只记 zh_cps_exempt warning；`duration<=0` 仍 zh_cps error；
+   按行宽 cap 显示并只记 zh_cps_exempt warning；`duration<=0` 只记
+   zh_cps warning + record_only（T-066 降级，cap 归 0 如实记字数）；
 4. 术语命中（build_blocks 注入项）：policy=translate -> zh 必含术语
    中文译名（zh 含 "/" 时命中任一斜杠分量即可，A 修单）；policy=keep
    -> zh 必含英文原词（大小写不敏感）；
@@ -184,7 +188,11 @@ def _content_valid_reason(zh: str, terms: list[dict], *,
             _squash_ws(str(term.get("term", ""))).casefold()
             for term in terms if term.get("policy") == "keep"
         }
-        if _squash_ws(stripped).casefold() not in keep_names:
+        # T-066：keep 术语比对补 ``core``（已剥首尾全/半角包裹标点）口径，
+        # 与 ``_text_variants`` 同源。旧实现只拿未剥标点的 ``stripped`` 比对，
+        # ``（TCP）`` / ``"TCP"`` 这类带包裹标点的保留原词漏配而误判 error。
+        if (_squash_ws(core).casefold() not in keep_names
+                and _squash_ws(stripped).casefold() not in keep_names):
             if ascii_fragment_ok:
                 return None  # T-049：源文保留片段，降级为 language_purity
             return f"不含 CJK 且不是 keep 术语「{stripped}」"
@@ -217,6 +225,52 @@ def _source_preserved_ascii(zh: str, cue, block) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# T-066：A1 纯标识符片段（``S2`` / ``Lecture 18`` 编号形态）降 language_purity
+# ---------------------------------------------------------------------------
+
+_IDENTIFIER_MAX_CHARS = 12    # 可见字符上限：只放行短标识符/编号，整句英文仍 error
+_IDENTIFIER_MAX_TOKENS = 2    # ``S2`` / ``Lecture 18`` 形态；多词英文短语仍 error
+_IDENTIFIER_TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._#'/&-]*$")
+
+
+def _identifier_fragment_reason(zh, cue, block) -> str | None:
+    """T-066：源文保留的纯 ASCII **编号型短标识符**片段 -> 只记 language_purity。
+
+    放行条件（全部满足；占位词/诊断串由 ``_content_valid_reason`` 先行拒绝，
+    永不被本函数放行）：
+
+    - 非空、无 CJK、token 数 <= ``_IDENTIFIER_MAX_TOKENS``(2)、可见字符
+      <= ``_IDENTIFIER_MAX_CHARS``(12)——只放行 ``S2``/``Lecture 18`` 这一类
+      短标识符/编号，整句英文与多词英文短语仍 error；
+    - 每个 token 形如 ASCII 标识符（字母数字起，允许 ``._#'/&-``）；
+    - 归一化（去空白 + 去首尾 ASCII 标点 + casefold，与 ``_source_preserved_ascii``
+      同一 ``_norm_ascii`` 口径）后是源文子串——非源文乱码不猜、不做模糊匹配；
+    - 编号形态：至少一个 token 含数字（``S2``/``Lecture 18``）。全大写缩写
+      （``TCP``）已由 T-051 形态白名单承载，不在此重复；
+    - 任一 token 命中可译词黑名单（``_ASCII_UNIT_BLACKLIST``）则不放行。
+    """
+    raw = " ".join(str(zh).split())
+    if not raw or _CJK_CHAR.search(raw):
+        return None
+    tokens = raw.split(" ")
+    if len(tokens) > _IDENTIFIER_MAX_TOKENS:
+        return None
+    if _visible(raw) > _IDENTIFIER_MAX_CHARS:
+        return None
+    cores = [token.strip(_ASCII_EDGE_PUNCT) for token in tokens]
+    if not all(cores) or not all(_IDENTIFIER_TOKEN.match(core) for core in cores):
+        return None
+    if any(core.casefold() in _ASCII_UNIT_BLACKLIST for core in cores):
+        return None
+    if not any(any(char.isdigit() for char in core) for core in cores):
+        return None
+    if not _source_preserved_ascii(raw, cue, block):
+        return None
+    return (f"源文编号标识符片段保留「{raw}」（非占位/诊断串 + 源文子串 + "
+            f"短标识符形态，不计 error）")
+
+
+# ---------------------------------------------------------------------------
 # T-051：整单元 A1 有界放行（唯一实现口径，替代 T-050；顺序固定，先拒绝后放行）
 # ---------------------------------------------------------------------------
 
@@ -245,12 +299,21 @@ def _norm_ascii(text) -> str:
 
 
 def _ascii_shape_ok(raw_token: str, norm: str) -> bool:
-    """形态白名单（任一）：TLD 词 / 2–5 位全大写缩写 / 域名形态。"""
+    """形态白名单（任一）：TLD 词 / 2–5 位全大写缩写 / 域名形态 / 编号型标识符。
+
+    T-066：新增编号型标识符（``S2``/``R3``/``win10``，字母起且含数字），
+    覆盖“退化单元整段就是一个幻灯片编号”的真实形态；全大写缩写/TLD/域名
+    口径不变，可译词黑名单仍优先。
+    """
     if norm.rstrip(".") in _TLD_TABLE:
         return True
     if (_ASCII_ABBR_MIN <= len(raw_token) <= _ASCII_ABBR_MAX
             and raw_token.isalpha() and raw_token.isupper()):
         return True
+    if (_IDENTIFIER_TOKEN.match(norm)
+            and any(char.isalpha() for char in norm)
+            and any(char.isdigit() for char in norm)):
+        return True                              # 编号型标识符（字母 + 数字）
     return bool(_ASCII_DOMAIN_FULL.match(norm))
 
 
@@ -334,10 +397,12 @@ def _shape_violations(resp) -> list[dict]:
 
 
 def _cue_id_set_violations(block, entries: list[tuple[int, str]]) -> list[dict]:
-    """门 1〔T-051 合并〕：只保留“重复 cue_id”一条 error。
+    """门 1〔T-051 合并〕：只保留“重复 cue_id”一条，T-066 起降为只记录。
 
     片段由确定性 ``map_unit_to_cues`` 产出，集合恒等于 ``unit.source_cue_ids``，
     缺/多两条在生产中 0 触发，已删；不在本块的 cue_id 由逐 cue 校验跳过。
+    T-066：重复 cue_id 属形式门（产物仍可出片），``level="warning"`` +
+    ``record_only``，重复项按末次保留、不驱动重试。
     """
     bad: list[dict] = []
     counts: dict[int, int] = {}
@@ -346,8 +411,9 @@ def _cue_id_set_violations(block, entries: list[tuple[int, str]]) -> list[dict]:
     for cue_id, count in counts.items():
         if count > 1:
             bad.append({"cue_id": cue_id, "check": "cue_id_set",
-                        "reason": f"cue_id {cue_id} 重复出现 {count} 次",
-                        "level": "error"})
+                        "reason": f"cue_id {cue_id} 重复出现 {count} 次"
+                                  f"（保留末次，只记录）",
+                        "level": "warning", "record_only": True})
     return bad
 
 
@@ -409,6 +475,16 @@ def _cue_check_violations(block, by_id: dict[int, str], cfg, *,
                         "reason": invalid_reason, "level": "error"})
             continue
 
+        # T-066：片段复核态下，源文保留的编号型短标识符片段（``S2``/
+        # ``Lecture 18``）只记 language_purity warning + record_only，
+        # 不拒块、不进重试驱动集（占位/诊断串/非源文仍走上面的 error）。
+        if ascii_fragment_ok:
+            identifier = _identifier_fragment_reason(zh, cue, block)
+            if identifier is not None:
+                bad.append({"cue_id": cue_id, "check": "language_purity",
+                            "reason": identifier, "level": "warning",
+                            "record_only": True, "identifier_fragment": True})
+
         # 门 2：行数/行宽预算（只记录）。版式超限不再中止作业；内容门
         # （A1/数字/术语）仍然是硬门。SRT 发布端会把超行合并并计数。
         budget = cue_line_budget(cue, cfg)
@@ -428,11 +504,14 @@ def _cue_check_violations(block, by_id: dict[int, str], cfg, *,
         # 门 3：中文语速（T-048 v2 宽容带三档）。`cap`（行宽/语速取小）是
         # 目标，`soft_cap` 以内只记 warning，`soft_cap`~`line_cap` 之间记
         # warning 且 retry_recommended；超过 `line_cap` 的版式问题只在
-        # zh_line_chars 记 warning（只记录），duration<=0 仍 error。
+        # zh_line_chars 记 warning（只记录）。T-066：`duration<=0` 属数据侧
+        # 版式问题，由 error 降为 warning + record_only（cap 归 0 仍如实记录
+        # 字数），不再使片段/单元/作业失败。
         if not budget["duration_valid"]:
             bad.append({"cue_id": cue_id, "check": "zh_cps",
                         "reason": f"cue 时长无效（{budget['duration']:.2f}s）",
-                        "level": "error"})
+                        "level": "warning", "record_only": True,
+                        "duration": budget["duration"], "zh_chars": zh_chars})
         elif budget["cps_exempt"]:
             bad.append({"cue_id": cue_id, "check": "zh_cps_exempt",
                         "reason": f"超短 cue（{budget['duration']:.2f}s < "
@@ -548,6 +627,14 @@ def validate_response(block, resp, cfg=None, *,
 # ---------------------------------------------------------------------------
 
 def _semantic_shape_violations(unit, resp) -> list[dict]:
+    """单元响应形态门。
+
+    T-066：``unit_id`` 形式门（每单元项数、``unit_id`` 精确匹配）降为
+    ``level="warning"`` + ``record_only``——形式不符仍可用首项译文出片，
+    不驱动重试、不置失败。**保留 error**：顶层/条目键形态破坏、
+    ``translations`` 为空（缺译）、``zh_text`` 非字符串或空（占位语义随后
+    仍由 A1 兜底）。
+    """
     bad: list[dict] = []
     if not isinstance(resp, dict) or set(resp) != {"translations"}:
         return [{"unit_id": unit.unit_id, "check": "response_shape",
@@ -556,10 +643,15 @@ def _semantic_shape_violations(unit, resp) -> list[dict]:
     if not isinstance(items, list):
         return [{"unit_id": unit.unit_id, "check": "response_shape",
                  "reason": "translations 应为数组", "level": "error"}]
+    if not items:
+        bad.append({"unit_id": unit.unit_id, "check": "unit_id_set",
+                    "reason": "translations 为空（缺译）", "level": "error"})
+        return bad
     if len(items) != 1:
         bad.append({"unit_id": unit.unit_id, "check": "unit_id_set",
-                    "reason": f"每单元应恰好一项，实际 {len(items)} 项",
-                    "level": "error"})
+                    "reason": f"每单元应恰好一项，实际 {len(items)} 项"
+                              f"（取首项，只记录）",
+                    "level": "warning", "record_only": True})
     for item in items:
         if not isinstance(item, dict) or set(item) != {"unit_id", "zh_text"}:
             bad.append({"unit_id": unit.unit_id, "check": "response_shape",
@@ -568,8 +660,9 @@ def _semantic_shape_violations(unit, resp) -> list[dict]:
             continue
         if item.get("unit_id") != unit.unit_id:
             bad.append({"unit_id": unit.unit_id, "check": "unit_id_set",
-                        "reason": f"unit_id 不精确匹配: {item.get('unit_id')!r}",
-                        "level": "error"})
+                        "reason": f"unit_id 不精确匹配: {item.get('unit_id')!r}"
+                                  f"（按本单元解释，只记录）",
+                        "level": "warning", "record_only": True})
         if not isinstance(item.get("zh_text"), str):
             bad.append({"unit_id": unit.unit_id, "check": "response_shape",
                         "reason": "zh_text 应为字符串", "level": "error"})
@@ -630,7 +723,8 @@ def validate_semantic_response(unit, resp, cfg=None, *,
 
     cfg = cfg if cfg is not None else load_config()
     violations = _semantic_shape_violations(unit, resp)
-    if violations:
+    # T-066：只有 error 级形态问题才终止；``unit_id`` 形式门已降 warning。
+    if any(item.get("level") == "error" for item in violations):
         return False, violations, {}
     item = resp["translations"][0]
     zh_text = item["zh_text"]

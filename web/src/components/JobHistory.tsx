@@ -1,7 +1,14 @@
 /** 历史任务列表：状态筛选、打开任务、终态删除；预览与下载属于任务详情。 */
 import { useMemo, useState } from 'react';
 import type { JobPayload, JobStatus } from '../contract.ts';
-import { ClientError, STAGE_LABELS, STATUS_LABELS, isTerminal } from '../contract.ts';
+import {
+  ClientError,
+  STAGE_LABELS,
+  STATUS_LABELS,
+  failedUnitCount,
+  isPartialSuccess,
+  isTerminal,
+} from '../contract.ts';
 import { jobIdTimeLabel } from '../lib/lastJob.ts';
 import { ErrorState } from './ErrorState.tsx';
 import { IconArrowRight, IconRefresh, IconTrash } from './icons.tsx';
@@ -12,9 +19,12 @@ export interface JobDeleteErrorInfo {
   message: string;
 }
 
-/** 仅 failed/cancelled 允许重跑（DESIGN §7.8）；succeeded 与全部非终态不显示入口。 */
+/**
+ * failed/cancelled/completed_partial 允许重跑（DESIGN §7.8，2026-12-06 裁决 a）：
+ * 部分完成重跑时翻译缓存只重译失败单元；succeeded 与全部非终态不显示入口。
+ */
 export function isRetryableJob(job: JobPayload): boolean {
-  return job.status === 'failed' || job.status === 'cancelled';
+  return job.status === 'failed' || job.status === 'cancelled' || isPartialSuccess(job);
 }
 
 /** 行内二次确认状态：删除与重跑互斥，同一时刻只允许一个确认块打开。 */
@@ -77,7 +87,8 @@ type HistoryFilter = 'all' | 'active' | 'succeeded' | 'closed';
 function matchesFilter(job: JobPayload, filter: HistoryFilter): boolean {
   if (filter === 'all') return true;
   if (filter === 'active') return !isTerminal(job.status);
-  if (filter === 'succeeded') return job.status === 'succeeded';
+  // 部分完成同样出片交付，归入「已完成」筛选，避免它只在「全部状态」里才可见。
+  if (filter === 'succeeded') return job.status === 'succeeded' || isPartialSuccess(job);
   return job.status === 'failed' || job.status === 'cancelled';
 }
 
@@ -182,6 +193,8 @@ export function JobHistory({
             const deleting = deletingId === job.id;
             const retrying = retryingId === job.id;
             const busy = retryingId !== null || deletingId !== null;
+            /** 部分完成：行内只显徽标与待处理单元数，明细在详情页（§8.1 不塞列表行）。 */
+            const pendingUnits = isPartialSuccess(job) ? failedUnitCount(job) : 0;
             return (
               <li key={job.id} className={job.id === activeJobId ? 'history-item active' : 'history-item'}>
                 <div className="history-row">
@@ -195,7 +208,14 @@ export function JobHistory({
                     <IconArrowRight className="history-open-arrow" size={16} />
                   </button>
                   <div className="history-meta">
-                    <span className={`status-badge status-${job.status}`}>{STATUS_LABELS[job.status]}</span>
+                    <span className="history-status">
+                      <span className={`status-badge status-${job.status}`}>{STATUS_LABELS[job.status]}</span>
+                      {isPartialSuccess(job) ? (
+                        <span className="history-partial">
+                          {pendingUnits > 0 ? `${pendingUnits} 个单元待处理` : '有单元待处理'}
+                        </span>
+                      ) : null}
+                    </span>
                     <span className="history-stage">{job.stage ? STAGE_LABELS[job.stage] : '未开始'}</span>
                     <span className="history-percent">{Math.round(job.percent)}%</span>
                     <span className="history-progress" aria-hidden="true">
@@ -239,7 +259,11 @@ export function JobHistory({
                 {confirmingRetry ? (
                   <div className="history-retry-confirm" role="alertdialog" aria-label="确认重新运行任务">
                     <p className="history-retry-confirm-text">
-                      重新运行任务 <code>{job.id}</code>？已完成的阶段会跳过，进度从 0 重算；旧产物在覆盖前仍可下载。
+                      重新运行任务 <code>{job.id}</code>？
+                      {pendingUnits > 0
+                        ? `翻译只会重译这 ${pendingUnits} 个失败单元，其余单元命中缓存；`
+                        : '已完成的阶段会跳过，'}
+                      进度从 0 重算，旧产物在覆盖前仍可下载。
                     </p>
                     <div className="history-delete-confirm-actions">
                       <button type="button" className="btn btn-secondary btn-sm" disabled={busy}

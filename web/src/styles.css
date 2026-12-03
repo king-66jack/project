@@ -396,10 +396,13 @@ input[type='file']::file-selector-button:hover { border-color: var(--gold); back
 .status-succeeded::before { background: var(--green); }
 .status-failed::before { background: var(--red); }
 .status-cancelled::before { background: var(--slate); }
+/* 部分完成（T-062）：同属成功色系，用金点与「已完成」区分，不借用失败红。 */
+.status-completed_partial::before { background: var(--gold); }
 .status-running { border-color: var(--teal); }
 .status-cancelling { border-color: var(--orange); }
 .status-succeeded { border-color: var(--green); }
 .status-failed { border-color: var(--red); }
+.status-completed_partial { border-color: var(--green); }
 .tl-track { position: relative; height: 8px; margin-top: 10px; overflow: hidden; border-radius: 4px; background: var(--panel-3); }
 .tl-fill { position: absolute; inset: 0 auto 0 0; width: 0; transition: width 0.18s var(--ease), background 0.18s var(--ease); }
 .fill-queued, .fill-cancelled { background: var(--slate); }
@@ -407,6 +410,8 @@ input[type='file']::file-selector-button:hover { border-color: var(--gold); back
 .fill-cancelling { background: var(--orange); }
 .fill-succeeded { background: var(--green); }
 .fill-failed { background: var(--red); }
+/* 部分完成照常出片，进度轨用成功色，仅徽标点与待处理数区分。 */
+.fill-completed_partial { background: var(--green); }
 .stage-stepper { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px 12px; list-style: none; margin: 8px 0 0; padding: 0; }
 .stage-label { min-width: 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
 .stage-name { display: block; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -461,6 +466,9 @@ input[type='file']::file-selector-button:hover { border-color: var(--gold); back
 .history-meta { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; min-width: 0; }
 .history-stage { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .history-percent { color: var(--ink); font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+/* 部分完成行内只加一枚待处理计数（明细在详情，§8.1）；与徽标同处第一列，不改三列栅格。 */
+.history-status { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.history-partial { overflow: hidden; color: var(--gold); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .history-progress { grid-column: 1 / -1; height: 3px; overflow: hidden; border-radius: 2px; background: var(--panel-3); }
 .history-progress-fill { display: block; height: 100%; }
 .history-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
@@ -502,6 +510,33 @@ input[type='file']::file-selector-button:hover { border-color: var(--gold); back
 .detail-retry-confirm { margin-top: 14px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel-2); }
 .detail-retry-confirm p { margin: 0 0 10px; color: var(--ink); font-size: 12px; overflow-wrap: anywhere; }
 .detail-retry-confirm code { color: var(--gold); }
+/* 翻译结果说明行（T-062）：部分完成=成功色系提示，整级失败=orange 提示+下方 ErrorState 承载错误体。 */
+.translation-notice { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; padding: 11px 14px; border: 1px solid var(--green); border-radius: var(--radius-sm); background: var(--green-tint); }
+.translation-notice.is-stopped { border-color: var(--orange); background: var(--orange-tint); }
+.translation-notice-text { min-width: 0; flex: 1 1 320px; }
+.translation-notice-text strong { display: block; color: var(--ink); font-size: 13px; }
+.translation-notice-text p { margin: 3px 0 0; color: var(--ink); font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.translation-notice .btn { flex-shrink: 0; }
+.failure-panel { margin-bottom: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); }
+.failure-panel-head { display: flex; align-items: baseline; gap: 10px; }
+.failure-panel-head h2 { margin: 0; font-size: 13.5px; }
+.failure-panel-count { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+.failure-panel-head .btn { margin-left: auto; }
+.failure-panel-empty { display: flex; align-items: center; gap: 9px; margin: 9px 0 0; color: var(--muted); font-size: 12.5px; }
+.failure-list { display: flex; flex-direction: column; gap: 0; list-style: none; max-height: clamp(180px, 34dvh, 380px); margin: 9px 0 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line-soft); }
+.failure-item { padding: 10px 2px; border-bottom: 1px solid var(--line-soft); }
+.failure-item:last-child { border-bottom: 0; }
+.failure-item-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.failure-unit { overflow-wrap: anywhere; color: var(--ink); font-size: 12px; }
+.failure-retries { flex-shrink: 0; color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+.failure-reasons { list-style: none; margin: 6px 0 0; padding: 0; }
+.failure-reasons li { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; color: var(--ink); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.failure-reasons li + li { margin-top: 3px; }
+.failure-check { flex-shrink: 0; padding: 1px 6px; border-radius: var(--radius-xs); background: var(--panel-3); color: var(--muted); font-size: 10.5px; }
+.failure-reason-fallback { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+.failure-fallback { margin: 6px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.failure-fallback span { color: var(--faint); }
+.failure-panel-note { margin: 10px 0 0; color: var(--faint); font-size: 11.5px; line-height: 1.55; }
 .detail-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.9fr);

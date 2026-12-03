@@ -12,6 +12,7 @@ import type {
   GlossariesPayload,
   ImportGlossaryResult,
   JobClient,
+  JobFailures,
   JobPayload,
   JobsPayload,
   JobStatus,
@@ -151,6 +152,15 @@ export const apiClient: JobClient = {
     });
   },
 
+  /**
+   * GET /api/jobs/{id}/failures（§7.10）→ 200 三形状；
+   * `failures.json` 缺失/损坏由服务端兜底成 `status:"none"` 空形状（不是错误），
+   * 只有任务不存在才 404 `job_not_found`，统一错误体经 ClientError 透出。
+   */
+  getJobFailures(id) {
+    return requestJson<JobFailures>(`/api/jobs/${encodeURIComponent(id)}/failures`);
+  },
+
   /** GET /api/jobs/{id}（§7.2）；404 由统一错误体透出。 */
   getJob(id) {
     return requestJson<JobPayload>(`/api/jobs/${encodeURIComponent(id)}`);
@@ -168,7 +178,7 @@ export const apiClient: JobClient = {
    * 事件 id 为递增 seq，data 与 GET /api/jobs/{id} payload 完全同构。
    * 新建 EventSource 不带 Last-Event-ID → 服务端从首条事件全量幂等回放（刷新恢复契约）；
    * 会话内断线由浏览器 EventSource 自动重连并携带 Last-Event-ID 续传，无需前端处理。
-   * 终态（succeeded/failed/cancelled）后关闭连接；异常经 onError 上报，不轮询。
+   * 终态（succeeded/failed/cancelled/completed_partial）后关闭连接；异常经 onError 上报，不轮询。
    */
   subscribeJob(id, onPayload, onError) {
     const es = new EventSource(`/api/jobs/${encodeURIComponent(id)}/events`);

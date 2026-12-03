@@ -215,7 +215,9 @@ def _ollama_generate(cfg, system, payload):
         "prompt": json.dumps(payload, ensure_ascii=False),
         "stream": False,
         "format": "json",
-        "keep_alive": 0,  # SPEC §7: never keep the model resident
+        # T-066/SPEC §6: 阶段内驻留（config stage1_segment.llm.keep_alive，
+        # 默认 5m），阶段末 _unload 显式卸载；不再每次请求 keep_alive=0。
+        "keep_alive": cfg["keep_alive"],
         "options": {"num_predict": NUM_PREDICT, "thinking": False},
     }
     req = urllib.request.Request(
@@ -229,6 +231,27 @@ def _ollama_generate(cfg, system, payload):
     with opener.open(req, timeout=cfg.get("timeout", 120)) as r:
         out = json.load(r)
     return json.loads(out["response"])
+
+
+def _unload(cfg):
+    """T-066/SPEC §6：阶段末显式卸载 —— POST /api/generate {"keep_alive": 0}。
+
+    keep_alive 由 0 改为阶段内驻留值后，本阶段结束必须主动卸载，否则
+    4B 模型会在显存里滞留到 keep_alive 到期，与紧随其后的 TTS/Compress
+    阶段抢 8GB 显存。卸载失败只告警（不影响本阶段产物）。
+    """
+    base = cfg["base_url"].rstrip("/")
+    req = urllib.request.Request(
+        base + "/api/generate",
+        data=json.dumps({"model": cfg["model"], "keep_alive": 0}).encode("utf-8"),
+        headers={"Content-Type": "application/json; charset=utf-8"},
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=30) as r:
+            r.read()
+    except Exception as exc:  # noqa: BLE001 - 卸载失败不改变阶段结果
+        print(f"  Ollama unload failed (ignored): {exc}", flush=True)
 
 
 CLEAN_SYSTEM = (
@@ -418,6 +441,13 @@ def main():
     with open(args.config, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
     s1 = cfg.get("stage1_segment", {})
+    llm_cfg = {} if args.no_llm else s1.get("llm", {})
+    if llm_cfg.get("use", False) and "keep_alive" not in llm_cfg:
+        # T-066/SPEC §6：驻留值只来自 config（F-05：config 是唯一来源，
+        # 不猜默认、不硬编码）。
+        raise ValueError(
+            "stage1_segment.llm.keep_alive missing in pipeline/config.yaml "
+            "(F-05: config is the single source; T-066 阶段内驻留值)")
 
     os.makedirs(args.work_dir, exist_ok=True)
     survey_path = args.survey or os.path.join(args.work_dir, "survey.json")
@@ -427,8 +457,11 @@ def main():
     if args.shorten_input:
         with open(args.shorten_input, encoding="utf-8") as f:
             entries = json.load(f)
-        llm_cfg = {} if args.no_llm else s1.get("llm", {})
-        decisions = shorten_units(entries, survey, llm_cfg)
+        try:
+            decisions = shorten_units(entries, survey, llm_cfg)
+        finally:
+            if llm_cfg.get("use", False):
+                _unload(llm_cfg)
         out_path = args.shorten_output or os.path.join(args.work_dir, "shorten_decisions.json")
         _atomic_write(out_path, json.dumps(decisions, ensure_ascii=False, indent=2))
         n_ok = sum(1 for d in decisions if d["ok"])
@@ -455,8 +488,11 @@ def main():
     units = rule_merge(items, max_chars, max_seconds, max_gap_sec)
     print(f"Rule merge: {len(items)} -> {len(units)} units", flush=True)
 
-    if not args.no_llm:
-        units = llm_cleanup(units, s1.get("llm", {}))
+    if llm_cfg.get("use", False):
+        try:
+            units = llm_cleanup(units, llm_cfg)
+        finally:
+            _unload(llm_cfg)  # T-066/SPEC §6：阶段末显式卸载
 
     _atomic_write(os.path.join(args.work_dir, "units.json"),
                   json.dumps(units, ensure_ascii=False, indent=2))

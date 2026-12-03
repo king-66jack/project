@@ -8,11 +8,12 @@ from runner import ARTIFACT_KINDS, JobState, Status
 
 
 def seed_job(store, job_id="job-api", *, status="succeeded", stage=None, percent=100,
-             error=None, artifacts=True, raw_paths=None):
+             error=None, artifacts=True, raw_paths=None, failed_unit_count=0):
     state = store.create(job_id, voice_id="voice_odette")
     state.status = status
     state.stage = stage
     state.percent = percent
+    state.failed_unit_count = failed_unit_count
     state.error = error
     paths = store.paths(job_id)
     if artifacts:

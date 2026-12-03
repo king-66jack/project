@@ -77,16 +77,19 @@ def test_disk_precheck_507_creates_no_job_directory(api_client, monkeypatch):
     assert not root.exists()
 
 
-def test_query_has_exact_six_fields_and_artifact_urls(api_client):
+def test_query_has_exact_seven_fields_and_artifact_urls(api_client):
     client, runner, _, _ = api_client
     from api_helpers import seed_job
 
     seed_job(runner.store)
     payload = client.get("/api/jobs/job-api").json()
-    assert set(payload) == {"id", "status", "stage", "percent", "error", "artifacts"}
+    # DESIGN §7.2 + 2026-12-05 增补：7 字段，``failed_unit_count`` 缺省 0。
+    assert set(payload) == {
+        "id", "status", "stage", "percent", "failed_unit_count", "error", "artifacts"}
     assert payload["id"] == "job-api"
     assert payload["status"] == "succeeded"
     assert payload["percent"] == 100
+    assert payload["failed_unit_count"] == 0
     assert payload["error"] is None
     assert [item["kind"] for item in payload["artifacts"]] == ["video", "bilingual_srt", "zh_srt", "wav"]
     assert all(set(item) == {"kind", "url"} for item in payload["artifacts"])

@@ -4,13 +4,18 @@
  * 本文件不得引入任何有副作用的生产逻辑。
  */
 
+/**
+ * 状态枚举 7 值：`completed_partial`（部分完成）为 T-060/T-062 裁决 a 新增终态
+ * ——单元级翻译失败未达 systemic 阈值时仍照常出片，失败单元以英文原文占位（SPEC §6）。
+ */
 export type JobStatus =
   | 'queued'
   | 'running'
   | 'cancelling'
   | 'succeeded'
   | 'failed'
-  | 'cancelled';
+  | 'cancelled'
+  | 'completed_partial';
 
 /** 阶段枚举：payload 结构不变，仅既有枚举增加 compress 展示（DESIGN §7.5）。 */
 export type Stage = 'asr' | 'survey' | 'stage1' | 'tts' | 'compress' | 'render';
@@ -38,6 +43,11 @@ export interface JobPayload {
   percent: number;
   error: JobError | null;
   artifacts: Artifact[];
+  /**
+   * 翻译单元失败数（DESIGN §7.2 增补，缺省 0）：列表项/SSE/retry 返回同构携带。
+   * 旧 `job.json` 缺键读 0，故类型为可选；消费方一律经 `failedUnitCount()` 归一。
+   */
+  failed_unit_count?: number;
 }
 
 /** 音色来源（DESIGN §7.4，Lead 批准新增字段）：builtin=内置，uploaded=用户上传。 */
@@ -131,6 +141,32 @@ export interface DeleteJobResult {
 }
 
 /**
+ * 失败翻译单元（DESIGN §7.10 / §5.19）：`units[]` 由服务端逐条透传 failures.json，
+ * 前端不裁剪、不改写；`violations` 形态为服务端审计结构（`{check,reason,level,…}`），
+ * 渲染层经 `lib/failures.ts` 容错读取，不在此处收紧类型。
+ */
+export interface FailureUnit {
+  unit_id: string;
+  status: 'failed';
+  violations: unknown[];
+  retries: number;
+  fallback_text: string;
+}
+
+/** §7.10 三形状：completed_partial=有失败单元但已出片；systemic=达阈值未出片；none=无清单。 */
+export type FailuresStatus = 'completed_partial' | 'systemic' | 'none';
+
+/** GET /api/jobs/{id}/failures 200 响应（DESIGN §7.10，字段集冻结）。 */
+export interface JobFailures {
+  schema_version: number;
+  status: FailuresStatus;
+  failed_unit_count: number;
+  units: FailureUnit[];
+  video: string | null;
+  generated_at: string | null;
+}
+
+/**
  * 刷新恢复 localStorage 键名（SPEC §5 / DESIGN §8.1，Lead 冻结，不得改名）。
  * 仅生产模式读写；demo 只读演示不触碰该键。
  */
@@ -162,6 +198,7 @@ export const STATUS_LABELS: Record<JobStatus, string> = {
   succeeded: '已完成',
   failed: '失败',
   cancelled: '已取消',
+  completed_partial: '部分完成',
 };
 
 export const ARTIFACT_ORDER: readonly ArtifactKind[] = [
@@ -178,10 +215,28 @@ export const ARTIFACT_LABELS: Record<ArtifactKind, string> = {
   wav: '中文配音（WAV）',
 };
 
-const TERMINAL_STATUSES: readonly JobStatus[] = ['succeeded', 'failed', 'cancelled'];
+const TERMINAL_STATUSES: readonly JobStatus[] = [
+  'succeeded',
+  'failed',
+  'cancelled',
+  // 部分完成同样是终态：已出片、不再有进程在跑（T-060 裁决 a）。
+  'completed_partial',
+];
 
 export function isTerminal(status: JobStatus): boolean {
   return TERMINAL_STATUSES.includes(status);
+}
+
+/** 部分完成：出片成功但存在未通过校验的翻译单元（DESIGN §8.1 徽标判定唯一口径）。 */
+export function isPartialSuccess(job: Pick<JobPayload, 'status'>): boolean {
+  return job.status === 'completed_partial';
+}
+
+/** `failed_unit_count` 归一（§7.2 缺省 0）：旧响应缺键、非数字、负数一律按 0。 */
+export function failedUnitCount(job: Pick<JobPayload, 'failed_unit_count'>): number {
+  const count = job.failed_unit_count;
+  if (typeof count !== 'number' || !Number.isFinite(count) || count <= 0) return 0;
+  return Math.floor(count);
 }
 
 /** 统一错误形状：后端错误体为 {code,message}；httpStatus 为 null 表示网络/本地错误。 */
@@ -223,6 +278,12 @@ export interface JobClient {
    * 仅生产 client 实现；demo 只读 client 不实现（UI 以方法是否存在决定展示入口）。
    */
   retryJob?(id: string): Promise<JobPayload>;
+  /**
+   * 失败翻译单元清单（DESIGN §7.10）：`GET /api/jobs/{id}/failures` → 200 三形状，
+   * `failures.json` 缺失/损坏由服务端兜底为 `status:"none"` 空形状（不是错误）。
+   * 仅生产 client 实现；demo 只读 client 不实现（UI 以方法是否存在决定「查看失败单元」入口）。
+   */
+  getJobFailures?(id: string): Promise<JobFailures>;
   /**
    * 课程术语表（DESIGN §7.9）：术语表是**可选资源**——有表默认启用术语门，
    * 无表自动跳过、翻译照常（SPEC §8）。仅生产 client 实现；demo 只读 client 不实现

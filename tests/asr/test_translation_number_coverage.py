@@ -261,10 +261,12 @@ def test_number_warning_record_shape_helpers(case_dir):
 
 
 def test_failed_unit_with_number_mismatch_still_writes_warnings(case_dir, monkeypatch):
-    """硬门 error 与行宽 warning 共存时，数字告警仍落 warnings.json。
+    """单元最终失败时，上一轮尝试产生的数字告警仍落 warnings.json。
 
-    T-055：行宽/行数已降为 warning，"失败单元"改由仍是 error 的 `zh_cps`
-    （cue 时长 <= 0）取证；数字多重集口径本身只出告警（T-033），不驱动重试。
+    T-066 后 ``duration<=0``/行宽等版式门全是 warning，翻译段内已无“映射成功后
+    仍 error”的门；这里用确定性两跳取证：第 1 轮数字不符 + C 档（宽容带唯一
+    一次重试）→ 第 2 轮 A1 占位串（仍是 error）→ 单元重试用尽失败，失败分支
+    仍把第 1 轮的数字告警按 attempt 落盘。T-059：失败只进 failures.json。
     """
     import pipeline.ollama_client as oc
     from pipeline import translate
@@ -272,15 +274,14 @@ def test_failed_unit_with_number_mismatch_still_writes_warnings(case_dir, monkey
     from pipeline.schema import Cue
     from pipeline.srt import write_en_srt
 
-    # 源无数字；译文有弱“一”（数字 extra）+ 超长文本（zh_line_chars warning）。
-    # cue 时长 0（start == end）触发仍是 error 的 zh_cps，使单元受控失败。
+    # 源无数字；译文含弱“一”（数字 extra）且落在 C 档（21 字，cap 16/soft 20）。
     en = "There are items here."
     cfg = load_config()
     cfg["llm"]["model"] = "test-model"
-    cfg["translate"]["compress_max_retries"] = 0  # 失败即止，便于断言审计
+    cfg["translate"]["compress_max_retries"] = 1  # 首轮 C 档重试，次轮 A1 失败
     words = en.split()
     cue = Cue(cue_id=0, sentence_id=0, word_span=(0, len(words) - 1),
-              start=2.0, end=2.0, en_lines=[en], zh_lines=[])
+              start=0.0, end=2.0, en_lines=[en], zh_lines=[])
     refine = case_dir / "refine"
     subtitle = case_dir / "subtitle"
     video_dir = refine / "t033-fail"
@@ -297,27 +298,36 @@ def test_failed_unit_with_number_mismatch_still_writes_warnings(case_dir, monkey
     (gdir / "glossary.json").write_text(json.dumps({"course": "verify-course", "terms": []},
                                                    ensure_ascii=False), encoding="utf-8")
 
-    bad = {"translations": [{"unit_id": "unit_0001",
-                             "zh_text": "这里有一台设备" + "甲" * 40}]}
-    monkeypatch.setattr(oc, "_generate", lambda **kwargs: json.dumps(bad, ensure_ascii=False))
+    numbered = {"translations": [{"unit_id": "unit_0001",
+                                  "zh_text": "这里有一台设备正在处理请求并返回结果数据的"}]}
+    placeholder = {"translations": [{"unit_id": "unit_0001", "zh_text": "缺失"}]}
+    responses = iter([numbered, placeholder])
+    monkeypatch.setattr(oc, "_generate",
+                        lambda **kwargs: json.dumps(next(responses), ensure_ascii=False))
     monkeypatch.setattr(oc, "_list_models", lambda base_url: ["test-model"])
     monkeypatch.setattr(oc, "_unload", lambda base_url, model: None)
-    with pytest.raises(Exception):  # TranslationError → translation_failed
-        translate.process_video("t033-fail", cfg=cfg, refine_dir=refine,
-                                subtitle_dir=subtitle, courses_path=courses,
-                                glossary_dir=case_dir / "glossary")
+    metrics = translate.process_video("t033-fail", cfg=cfg, refine_dir=refine,
+                                      subtitle_dir=subtitle, courses_path=courses,
+                                      glossary_dir=case_dir / "glossary")
 
     path = video_dir / "translate" / "warnings.json"
     assert path.is_file(), "失败单元也应落数字告警审计"
     items = json.loads(path.read_text(encoding="utf-8"))["items"]
     assert any(i["type"] == "extra" and i["value"] == "1" for i in items)
-    # 硬门 error 与版式 warning 共存：zh_cps（时长无效）error + 行宽 warning
+    assert {i["attempt"] for i in items} == {1}  # 第 1 轮尝试的告警
+    # 单元确实失败（A1 占位串仍是 error），失败只进 failures.json、不进缓存。
     audit = json.loads(
         (video_dir / "translate" / "units" / "unit_0001.json").read_text(encoding="utf-8"))
     assert audit["status"] == "failed"
     checks = {(item["check"], item["level"]) for item in audit["violations"]}
-    assert ("zh_cps", "error") in checks
-    assert ("zh_line_chars", "warning") in checks
+    assert ("content_valid", "error") in checks
+    assert ("zh_cps_tolerance", "warning") in checks
+    failures = json.loads(
+        (video_dir / "translate" / "failures.json").read_text(encoding="utf-8"))
+    assert failures["status"] == "completed_partial"
+    assert [item["unit_id"] for item in failures["units"]] == ["unit_0001"]
+    assert metrics["failed_unit_count"] == 1
+    assert not (video_dir / "translate" / "translation.json").exists()
 
 
 def test_numeric_occurrences_keep_multiset_and_dead_gate_is_gone(case_dir):

@@ -259,7 +259,8 @@ def check_orchestration(tmp: Path):
     ok &= record(
         "job.json frozen keys",
         list(job_json.keys())
-        == ["schema_version", "id", "status", "stage", "percent", "error", "voice_id", "artifacts"],
+        == ["schema_version", "id", "status", "stage", "percent", "failed_unit_count",
+            "error", "voice_id", "artifacts"],
         ",".join(job_json.keys()),
     )
     layout = jobs_root / job_a.id
@@ -302,7 +303,8 @@ def check_orchestration(tmp: Path):
     ok &= record(
         "events payload == job query shape",
         all(
-            list(payload.keys()) == ["id", "status", "stage", "percent", "error", "artifacts"]
+            list(payload.keys())
+            == ["id", "status", "stage", "percent", "failed_unit_count", "error", "artifacts"]
             for payload in payloads
         ),
         json.dumps(sorted(payloads[0].keys())),

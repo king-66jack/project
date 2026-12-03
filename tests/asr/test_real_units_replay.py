@@ -74,13 +74,18 @@ def _find_refine_dir() -> Path | None:
 
 REFINE_DIR = _find_refine_dir()
 
-pytestmark = pytest.mark.skipif(
-    REFINE_DIR is None,
-    reason=(
-        "真实回放产物缺失（skip 不等于通过）：期望 "
-        f"{DEFAULT_JOB}/work/asr/refine/<refine>/ 下同时存在 "
-        f"{', '.join(REQUIRED_FILES)}；请放到默认路径或设置 "
-        "VERIFY_TRANSLATE_JOB=<作业根目录> 后重跑。" ))
+pytestmark = [
+    # T-064：真实产物依赖用例统一打 replay 标记，默认 ``-m "not replay"`` 跳过，
+    # 归 Lead 手跑（真实 611 单元回放不计入自动 PASS）。
+    pytest.mark.replay,
+    pytest.mark.skipif(
+        REFINE_DIR is None,
+        reason=(
+            "real artifacts, Lead-manual：真实回放产物缺失（skip 不等于通过）。期望 "
+            f"{DEFAULT_JOB}/work/asr/refine/<refine>/ 下同时存在 "
+            f"{', '.join(REQUIRED_FILES)}；请放到默认路径或设置 "
+            "VERIFY_TRANSLATE_JOB=<作业根目录> 后重跑。")),
+]
 
 
 # 回放取证常量（T-055 起不再硬编码历史 157/49/107）：

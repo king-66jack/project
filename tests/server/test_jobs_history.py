@@ -21,10 +21,28 @@ class JobHistoryTests(ApiTestCase):
         self.assertEqual([item["id"] for item in payload], ["20260103-c", "20260102-b", "20260101-a"])
         for item in payload:
             self.assertEqual(item, self.client.get("/api/jobs/{0}".format(item["id"])).json())
-            self.assertEqual(set(item), {"id", "status", "stage", "percent", "error", "artifacts"})
+            self.assertEqual(
+                set(item),
+                {"id", "status", "stage", "percent", "failed_unit_count", "error", "artifacts"},
+            )
+            self.assertEqual(item["failed_unit_count"], 0)
+
+    def test_completed_partial_row_is_isomorphic_and_carries_count(self):
+        """T-063：``completed_partial`` 行同样 7 字段，``failed_unit_count`` 同构。"""
+        seed_job(self.runner.store, "20260104-partial", status="completed_partial",
+                 failed_unit_count=3)
+        seed_job(self.runner.store, "20260103-c", status="succeeded")
+        payload = self.client.get("/api/jobs").json()["jobs"]
+        self.assertEqual([item["id"] for item in payload], ["20260104-partial", "20260103-c"])
+        row = payload[0]
+        self.assertEqual(row["status"], "completed_partial")
+        self.assertEqual(row["failed_unit_count"], 3)
+        self.assertEqual(row, self.client.get("/api/jobs/20260104-partial").json())
+        self.assertEqual(set(row), {"id", "status", "stage", "percent",
+                                    "failed_unit_count", "error", "artifacts"})
 
     def test_terminal_delete_removes_whole_directory_and_history_row(self):
-        for status in ("succeeded", "failed", "cancelled"):
+        for status in ("succeeded", "completed_partial", "failed", "cancelled"):
             with self.subTest(status=status):
                 job_id = "terminal-{0}".format(status)
                 seed_job(self.runner.store, job_id, status=status, artifacts=True)

@@ -1,9 +1,22 @@
-"""T-027 完整语义单元翻译 runner。
+"""T-027 完整语义单元翻译 runner（单元失败粒度见 T-059）。
 
 一个连续 sentence_id 游程（不可拆分）作为一个 LLM 请求；响应只允许
 ``unit_id/zh_text``。数字与术语在单元层硬校验后，以确定性锚回映射到源
-cue。任何缺译、超预算、不可映射或缓存契约不一致都受控失败，不写空串
-缓存、不发布部分双语 SRT。旧 cue 粒度缓存不会被静默复用。
+cue。旧 cue 粒度缓存不会被静默复用。
+
+T-059 失败粒度：单元重试用尽（``compress_max_retries`` + C 档宽容带 1 次）
+只写 ``translate/failures.json`` 并继续后续单元，不再上抛中断整作业；未达
+systemic 阈值（连续 5 个，或失败 ≥5 个且失败率 >30%）时按 completed_partial
+发布（失败单元中文行落该单元 ``en_text`` 英文原文占位）。``failures.json``
+的 ``status`` 只在作业跑完时写（``completed_partial``/``systemic``）；单元
+失败的中途增量落盘不写该键，避免取消/被杀后的快照宣称终态。非单元级失败
+（``srt_missing``/``llm_error`` 前置检查/R3 哈希/最终覆盖/缓存重校验）仍整作业
+``translation_failed``；systemic 走 ``translation_systemic``。
+
+T-066 门降级：单元级 ``output_budget``/``prompt_budget`` 不再判失败 ——
+``warning`` + ``record_only`` 后跳过该单元（en_text 占位），只记
+``translate/degraded.json`` 与 ``metrics.degraded_unit_count``，不进
+``failures.json``、不进重试驱动集、不触发 systemic。
 """
 
 from __future__ import annotations
@@ -40,6 +53,40 @@ from pipeline.translate_validate import validate_semantic_response
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schemas" / "translation.json"
 
+# T-059：unit-failure granularity thresholds (Lead 冻结，不得放宽)。
+# K=5 连续失败，或失败单元 ≥5 且失败率 >30% → translation_systemic。
+SYSTEMIC_CONSECUTIVE_FAILURES = 5
+SYSTEMIC_MIN_FAILED_UNITS = 5
+SYSTEMIC_FAILURE_RATE = 0.30
+
+
+class TranslationSystemicError(TranslationError):
+    """T-059：单元失败达 systemic 阈值时的受控失败（不进 TTS/Compress/Render）。
+
+    ``TranslationError.code`` 仍是 ``translation_failed``；本子类只承载
+    ``error.code=translation_systemic`` 与同型 marker 文案，供 Runner 在
+    ``stage1`` 落失败态。
+    """
+
+    code = "translation_systemic"
+
+    def __str__(self) -> str:
+        return f"translation_systemic: {Exception.__str__(self)}"
+
+
+class UnitDegradedError(TranslationError):
+    """T-066：单元级预算门降级（``output_budget``/``prompt_budget``）。
+
+    不是失败：``degraded=True`` 且 violations 全为 ``level="warning"`` +
+    ``record_only``。单元循环捕获后跳过该单元（en_text 占位），**不进**
+    ``failures.json`` 的 ``units[]``/``failed_unit_count``、不进重试驱动集，
+    只记 ``units/{id}.json`` 审计、``degraded.json`` 与
+    ``metrics.degraded_unit_count``。
+    """
+
+    code = "translation_degraded"
+    degraded = True
+
 
 def _load_translation_schema() -> dict:
     with SCHEMA_PATH.open("r", encoding="utf-8") as handle:
@@ -60,6 +107,117 @@ def _atomic_json(path: Path, data) -> None:
     finally:
         if temporary.exists():
             temporary.unlink()
+
+
+def _fallback_fragment(cue: Cue) -> str:
+    """T-059 占位：该 cue 自己的英文原文（用空格 join 后与 ``unit.en_text`` 等价）。"""
+    return " ".join(line.strip() for line in cue.en_lines if line.strip())
+
+
+def _fallback_applied(unit: SemanticUnit) -> dict[int, str]:
+    """单元失败时的 ``applied`` 映射：每个源 cue 落该 cue 的英文原文。"""
+    return {cue.cue_id: _fallback_fragment(cue) for cue in unit.cues}
+
+
+def _failure_record(unit: SemanticUnit, error: TranslationError) -> dict:
+    """``failures.json`` 单条失败单元记录（DESIGN §5.19 schema）。"""
+    retries = error.diagnostics.get("retries")
+    return {
+        "unit_id": unit.unit_id,
+        "status": "failed",
+        "violations": list(error.violations),
+        "retries": retries if isinstance(retries, int) else 0,
+        "fallback_text": unit.en_text,
+    }
+
+
+def _write_failures(path: Path, *, video: str, records: list[dict],
+                    status: str | None = None) -> Path:
+    """原子落盘 ``translate/failures.json``（仅审计 + §7.10 数据源）。
+
+    ``status`` 只在作业真跑完时写（终态 ``completed_partial``/``systemic``）；
+    单元失败中途增量落盘传 ``None``，此时**不写** ``status`` 键 —— 中途取消/
+    被杀留下的快照不得宣称终态，服务端以 job.json 状态兜底。
+    """
+    payload = {
+        "schema_version": SEMANTIC_SCHEMA_VERSION,
+        "video": video,
+        "failed_unit_count": len(records),
+        "units": records,
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    if status is not None:
+        payload["status"] = status
+    _atomic_json(path, payload)
+    return path
+
+
+def _degrade_unit(unit: SemanticUnit, error: TranslationError, *,
+                  units_dir: Path, degraded: list[dict]) -> dict:
+    """T-066：预算类门降级 —— 跳过该单元并用 en_text 占位，不判失败。
+
+    复用 T-059 隔离路径的出片语义（单元循环继续、中文行落 ``en_text``、
+    ``fallback="en_text"``），但**不写** ``failures.json`` 的 ``units[]``/
+    ``failed_unit_count``、不触发 systemic 判定、不进重试驱动集；只落
+    ``units/{id}.json`` 审计（``status="degraded"``）与 ``degraded.json``。
+    """
+    violations = list(error.violations)
+    _atomic_json(units_dir / f"{unit.unit_id}.json", {
+        **unit.audit_dict(), "status": "degraded",
+        "prompt": unit.prompt,
+        "raw_output": list(error.diagnostics.get("raw_output") or []),
+        "parsed": error.diagnostics.get("parsed"),
+        "violations": violations, "retries": 0, "mapping": None,
+        # T-056（B）：构建期 term_conflict 消解 warning 只审计。
+        "term_warnings": list(unit.term_warnings),
+    })
+    degraded.append({"unit_id": unit.unit_id, "status": "degraded",
+                     "violations": violations, "retries": 0,
+                     "fallback_text": unit.en_text})
+    return {"status": "degraded", "zh_text": unit.en_text,
+            "mapping": {"applied": _fallback_applied(unit),
+                        "fallback": "en_text"},
+            "violations": violations, "retries": 0,
+            "number_warnings": [], "raw_output": [], "parsed": None}
+
+
+def _read_failures(path: Path) -> dict[str, dict]:
+    """只读读取失败单元清单；缺失/损坏一律按空处理，不判失败。"""
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, json.JSONDecodeError):
+        return {}
+    units = data.get("units") if isinstance(data, dict) else None
+    if not isinstance(units, list):
+        return {}
+    out: dict[str, dict] = {}
+    for item in units:
+        if isinstance(item, dict) and isinstance(item.get("unit_id"), str):
+            out[item["unit_id"]] = item
+    return out
+
+
+def _write_degraded(path: Path, *, video: str, records: list[dict]) -> Path:
+    """T-066：原子落盘 ``translate/degraded.json``（降级单元审计，非失败清单）。
+
+    与 ``failures.json`` 分开落盘：降级单元不进 ``units[]``/``failed_unit_count``
+    （T-059 契约不变），只供出片重发布按 ``fallback="en_text"`` 占位。
+    """
+    _atomic_json(path, {
+        "schema_version": SEMANTIC_SCHEMA_VERSION,
+        "status": "degraded",
+        "video": video,
+        "degraded_unit_count": len(records),
+        "units": records,
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    })
+    return path
+
+
+def _read_degraded(path: Path) -> dict[str, dict]:
+    """T-066：只读读取降级单元清单（与 ``_read_failures`` 同一容错口径）。"""
+    return _read_failures(path)
 
 
 def _sha256(path: Path) -> str | None:
@@ -193,16 +351,20 @@ def _write_cache(cache_path: Path, units: list[SemanticUnit],
     ``contract_fingerprint`` / ``word_span_convention`` / 每单元
     ``unit_fingerprint`` + ``zh_text`` + ``mapping`` + ``status=ok``）。写入是
     临时文件 + ``os.replace`` 原子替换，不会产生半截 JSON。返回写入条数。
+    T-059：另记 ``failed_unit_count``（失败单元永不进缓存，只留计数）。
     """
     if not fingerprint:
         return 0
     records = _cache_records(units, results)
     if not records:
         return 0
+    failed = sum(1 for result in results.values()
+                 if isinstance(result, dict) and result.get("status") == "failed")
     _atomic_json(cache_path, {
         "schema_version": SEMANTIC_SCHEMA_VERSION,
         "contract_fingerprint": fingerprint,
         "word_span_convention": "half_open",
+        "failed_unit_count": failed,
         "units": records,
     })
     return len(records)
@@ -322,14 +484,21 @@ def _translate_unit(unit: SemanticUnit, client, cfg: dict, schema: dict,
         if retries:
             # T-051：首轮 prompt 预算由调用前门（process_video）检查，这里只
             # 复核重试 prompt，避免同一检查写两遍。
+            # T-066：预算超限降级 —— warning + record_only，跳过该单元
+            # （en_text 占位），不整作业失败。
             estimated_prompt = estimate_tokens(prompt)
             if estimated_prompt > max_prompt_tokens:
-                all_violations.append({
-                    "unit_id": unit.unit_id, "check": "prompt_budget",
-                    "reason": f"本轮 prompt 估算 {estimated_prompt} > "
-                              f"{max_prompt_tokens}",
-                    "level": "error"})
-                break
+                raise UnitDegradedError(
+                    f"{unit.unit_id} 重试 prompt 超预算（降级跳过）",
+                    violations=[{
+                        "unit_id": unit.unit_id, "check": "prompt_budget",
+                        "reason": f"本轮 prompt 估算 {estimated_prompt} > "
+                                  f"{max_prompt_tokens}",
+                        "level": "warning", "record_only": True}],
+                    diagnostics={"unit_id": unit.unit_id,
+                                 "estimated_prompt_tokens": estimated_prompt,
+                                 "retries": retries, "raw_output": list(raws),
+                                 "parsed": parsed})
         try:
             parsed, raw = client.chat_json(prompt, schema, num_predict=num_predict)
         except OllamaError as exc:
@@ -344,10 +513,18 @@ def _translate_unit(unit: SemanticUnit, client, cfg: dict, schema: dict,
             raws.append(raw)
             estimated = estimate_tokens(raw)
             if estimated > num_predict:
-                all_violations.append({
-                    "unit_id": unit.unit_id, "check": "output_budget",
-                    "reason": f"原始响应估算 {estimated} token > {num_predict}",
-                    "level": "error"})
+                # T-066：输出预算超限同属降级门（warning + record_only），
+                # 跳过该单元并落 en_text 占位，不再耗尽重试后整作业失败。
+                raise UnitDegradedError(
+                    f"{unit.unit_id} 原始响应超输出预算（降级跳过）",
+                    violations=[{
+                        "unit_id": unit.unit_id, "check": "output_budget",
+                        "reason": f"原始响应估算 {estimated} token > "
+                                  f"{num_predict}",
+                        "level": "warning", "record_only": True}],
+                    diagnostics={"unit_id": unit.unit_id,
+                                 "retries": retries, "raw_output": list(raws),
+                                 "parsed": parsed})
             else:
                 ok, violations, mapping = validate_semantic_response(unit, parsed, cfg)
                 if isinstance(mapping, dict):
@@ -426,7 +603,9 @@ def _failure_audit(path: Path, *, video: str, units: list[SemanticUnit],
         "schema_version": SEMANTIC_SCHEMA_VERSION,
         "status": "failed",
         "video": video,
-        "error": {"code": "translation_failed", "message": str(error),
+        # T-059：systemic 用 translation_systemic，其余仍 translation_failed。
+        "error": {"code": getattr(error, "code", "translation_failed"),
+                  "message": str(error),
                   "audit_path": str(path.resolve())},
         "word_span_convention": "half_open",
         "source_coverage": coverage,
@@ -467,6 +646,8 @@ def process_video(
     units_dir = translate_dir / "units"
     cache_path = translate_dir / "translation.json"
     failure_path = translate_dir / "failure.json"
+    failures_path = translate_dir / "failures.json"
+    degraded_path = translate_dir / "degraded.json"
     cues_path = video_refine_dir / "cues.json"
     en_srt_path = base_subtitle / f"{video}.en.srt"
     bilingual_path = base_subtitle / f"{video}.srt"
@@ -482,6 +663,12 @@ def process_video(
     fingerprint = ""
     ok_translated = 0
     flushed_ok = 0
+    # T-059：单元失败隔离状态。每次失败落盘后立即求值 systemic 阈值，
+    # 连续计数在任一单元成功（含 cached）后清零。
+    failed_units: list[dict] = []
+    consecutive_failures = 0
+    # T-066：预算门降级单元（不进 failures.json，只落 degraded.json/metrics）。
+    degraded_units: list[dict] = []
 
     def flush_ok_cache(ok_count: int) -> int:
         """增量落盘已过单元；无新增则不动既有有效缓存（best effort）。"""
@@ -572,21 +759,34 @@ def process_video(
         for unit in units:
             if unit.unit_id in cached:
                 result = cached[unit.unit_id]
+                consecutive_failures = 0
             else:
-                estimated = estimate_tokens(unit.prompt)
-                if estimated > max_prompt_tokens:
-                    raise TranslationError(
-                        f"{unit.unit_id} 完整单元超 prompt 预算",
-                        violations=[{"unit_id": unit.unit_id,
-                                     "check": "prompt_budget",
-                                     "reason": f"估算 {estimated} > {max_prompt_tokens}",
-                                     "level": "error"}],
-                        diagnostics={"unit_id": unit.unit_id,
-                                     "estimated_prompt_tokens": estimated})
                 try:
+                    estimated = estimate_tokens(unit.prompt)
+                    if estimated > max_prompt_tokens:
+                        # T-066：整单元 prompt 预算超限降级（warning +
+                        # record_only，跳过该单元），不再整作业失败。
+                        raise UnitDegradedError(
+                            f"{unit.unit_id} 完整单元超 prompt 预算（降级跳过）",
+                            violations=[{
+                                "unit_id": unit.unit_id,
+                                "check": "prompt_budget",
+                                "reason": f"估算 {estimated} > {max_prompt_tokens}",
+                                "level": "warning", "record_only": True}],
+                            diagnostics={"unit_id": unit.unit_id,
+                                         "estimated_prompt_tokens": estimated})
                     result = _translate_unit(
                         unit, active_client, cfg, schema, num_predict, templates_dir)
+                except UnitDegradedError as exc:
+                    # T-066：降级单元跳过（en_text 占位），不计失败、
+                    # 不写 failures.json、不进 systemic 判定、不进重试驱动集。
+                    result = _degrade_unit(
+                        unit, exc, units_dir=units_dir, degraded=degraded_units)
+                    consecutive_failures = 0
+                    print(f"警告: {unit.unit_id} 预算门降级（已跳过，en_text "
+                          f"占位）: {exc.violations[0].get('check') if exc.violations else ''}")
                 except TranslationError as exc:
+                    # T-059：单元级失败只落盘并继续，不再上抛中断整作业。
                     diagnostic = exc.diagnostics
                     _persist_number_warnings(translate_dir, [
                         number_warning_record(unit.unit_id, warning.get("attempt", 1),
@@ -602,17 +802,58 @@ def process_video(
                         "term_warnings": list(unit.term_warnings),
                     })
                     unit_audits.append({"unit_id": unit.unit_id, "status": "failed"})
-                    raise
-                _atomic_json(units_dir / f"{unit.unit_id}.json", {
-                    **unit.audit_dict(), "status": "ok", "prompt": unit.prompt,
-                    "raw_output": result["raw_output"], "parsed": result["parsed"],
-                    "violations": result.get("violations", []),
-                    "retries": result["retries"],
-                    "tolerance_retries": result.get("tolerance_retries", 0),
-                    "mapping": result["mapping"],
-                    # T-056（B）：同点/嵌套命中消解 warning（不消耗重试预算）。
-                    "term_warnings": list(unit.term_warnings),
-                })
+                    record = _failure_record(unit, exc)
+                    failed_units.append(record)
+                    consecutive_failures += 1
+                    # 中途增量落盘：不写 status（作业可能随时被取消/被杀，
+                    # 快照不得宣称终态）；终态只在跑完后写。
+                    _write_failures(failures_path, video=video,
+                                    records=failed_units)
+                    # 出片语义：中文行落该单元 en_text 英文原文占位。
+                    result = {
+                        "status": "failed", "zh_text": unit.en_text,
+                        "mapping": {"applied": _fallback_applied(unit),
+                                    "fallback": "en_text"},
+                        "violations": [], "retries": record["retries"],
+                        "number_warnings": [], "raw_output": [], "parsed": None,
+                    }
+                    # 先记入运行态，systemic 中断时 translation.json 的
+                    # failed_unit_count 与本次失败数一致。
+                    results[unit.unit_id] = result
+                    failed_total = len(failed_units)
+                    if (consecutive_failures >= SYSTEMIC_CONSECUTIVE_FAILURES
+                            or (failed_total >= SYSTEMIC_MIN_FAILED_UNITS
+                                and failed_total / len(units)
+                                > SYSTEMIC_FAILURE_RATE)):
+                        # 阈值冻结：落 systemic 清单后受控失败，不进 TTS/Compress/Render。
+                        _write_failures(failures_path, video=video,
+                                        records=failed_units, status="systemic")
+                        raise TranslationSystemicError(
+                            f"{failed_total}/{len(units)} 个单元失败"
+                            f"（连续 {consecutive_failures}；阈值 K="
+                            f"{SYSTEMIC_CONSECUTIVE_FAILURES} 或 ≥"
+                            f"{SYSTEMIC_MIN_FAILED_UNITS} 且失败率 >"
+                            f"{SYSTEMIC_FAILURE_RATE:.0%}）",
+                            violations=[item for entry in failed_units
+                                        for item in entry["violations"]],
+                            diagnostics={
+                                "failed_unit_count": failed_total,
+                                "units_total": len(units),
+                                "consecutive_failures": consecutive_failures,
+                                "failures_path": str(failures_path.resolve()),
+                            }) from exc
+                else:
+                    consecutive_failures = 0
+                    _atomic_json(units_dir / f"{unit.unit_id}.json", {
+                        **unit.audit_dict(), "status": "ok", "prompt": unit.prompt,
+                        "raw_output": result["raw_output"], "parsed": result["parsed"],
+                        "violations": result.get("violations", []),
+                        "retries": result["retries"],
+                        "tolerance_retries": result.get("tolerance_retries", 0),
+                        "mapping": result["mapping"],
+                        # T-056（B）：同点/嵌套命中消解 warning（不消耗重试预算）。
+                        "term_warnings": list(unit.term_warnings),
+                    })
             results[unit.unit_id] = result
             unit_audits.append({"unit_id": unit.unit_id, "status": result["status"],
                                 "retries": result["retries"]})
@@ -629,6 +870,15 @@ def process_video(
                 if ok_translated - flushed_ok >= CACHE_FLUSH_UNITS:
                     # T-052 A4：每 10 个成功单元增量落盘，失败时前面的单元不丢。
                     flush_ok_cache(ok_translated)
+        # T-066：降级单元清单（原子落盘，仅审计 + 重发布占位依据）；本次无
+        # 降级则清掉上一轮清单，避免旧账。
+        if degraded_units:
+            _write_degraded(degraded_path, video=video, records=degraded_units)
+        elif degraded_path.exists():
+            try:
+                degraded_path.unlink()
+            except OSError as exc:
+                print(f"警告: 清理旧的 degraded.json 失败: {exc}")
         applied: dict[int, str] = {}
         for unit in units:
             applied.update(results[unit.unit_id]["mapping"]["applied"])
@@ -642,8 +892,9 @@ def process_video(
                 {"unit_id": None, "check": "missing_translation",
                  "reason": "存在缺译或空译文", "level": "error"}])
         # T-052 A4：全量成功仍用同一 ``_write_cache`` 写满；若本运行所有单元
-        # 都来自重校验缓存（无新增），不重写既有有效缓存。
-        if ok_translated > flushed_ok or not cache_path.exists():
+        # 都来自重校验缓存（无新增），不重写既有有效缓存。T-059：有失败单元
+        # 时也必须重写，保证 ``failed_unit_count`` 与本次运行一致。
+        if ok_translated > flushed_ok or not cache_path.exists() or failed_units:
             _write_cache(cache_path, units, results, fingerprint)
             flushed_ok = ok_translated
         cache_written = True
@@ -698,6 +949,11 @@ def process_video(
             "term_conflict_warnings": sum(
                 len(unit.term_warnings) for unit in units),
             "zh_merged_over_budget": srt_stats["zh_merged_over_budget"],
+            # T-059/T-060：部分完成 = 作业终态 completed_partial（7 值枚举之一，
+            # failed_unit_count>0），成功单元正常发布，失败单元落 en_text 占位。
+            "failed_unit_count": len(failed_units),
+            # T-066：预算门降级（跳过 + en_text 占位）单元数，只审计。
+            "degraded_unit_count": len(degraded_units),
             "cache_status": cache_status, "seconds": round(seconds, 2),
         }
         _atomic_json(translate_dir / "metrics.json", metrics)
@@ -714,9 +970,31 @@ def process_video(
               f"宽容带 warning {metrics['tolerance_warn_cues']}，"
               f"术语门 {metrics['glossary_status']}"
               f"（冲突 warning {metrics['term_conflict_warnings']}），"
+              f"失败单元 {metrics['failed_unit_count']}，"
+              f"降级单元 {metrics['degraded_unit_count']}，"
               f"耗时 {seconds:.1f}s")
+        if failed_units:
+            # T-059：部分完成 —— 末行 marker 供 Runner 读取 failed_unit_count。
+            _write_failures(failures_path, video=video, records=failed_units,
+                            status="completed_partial")
+            print(f"translation_partial: failed={len(failed_units)}; "
+                  f"failures={failures_path.resolve()}")
+        elif failures_path.exists():
+            # 本次全部单元通过：清掉上一轮清单，避免 GET /failures 报旧账。
+            try:
+                failures_path.unlink()
+            except OSError as exc:
+                print(f"警告: 清理旧的 failures.json 失败: {exc}")
         return metrics
     except TranslationError as exc:
+        if getattr(exc, "code", "translation_failed") == "translation_systemic":
+            # T-059 冻结契约：stderr 首行 ``translation_systemic: <msg>;
+            # failures=<failures.json 绝对路径>``。清单与 status 已在判定处
+            # 逐条落盘，这里只补首行；failure.json 的 audit 路径仍记在
+            # ``error.audit_path``。
+            print(f"{exc}; failures="
+                  f"{exc.diagnostics.get('failures_path', failures_path.resolve())}",
+                  file=sys.stderr)
         # T-052 A4：失败前把已过单元再落一次，重跑只译失败及后续单元。
         flush_ok_cache(ok_translated)
         _failure_audit(failure_path, video=video, units=units, coverage=coverage,
@@ -773,7 +1051,13 @@ def write_bilingual_srt_for_video(
     glossary_dir: Path | None = None,
     templates_dir: Path | None = None,
 ) -> Path:
-    """只从通过重校验的 T-027 完整单元缓存发布双语 SRT。"""
+    """只从通过重校验的 T-027 完整单元缓存发布双语 SRT。
+
+    T-059：缓存里没有的单元只允许由 ``translate/failures.json`` 的失败清单
+    兜底（中文行落该单元 ``en_text`` 英文原文占位）；T-066：预算门降级单元
+    由 ``translate/degraded.json`` 同口径兜底；两者都缺的单元仍是
+    ``cache_revalidation`` 硬失败。
+    """
     cfg = cfg if cfg is not None else load_config()
     base_refine = refine_dir if refine_dir is not None else REFINE_DIR
     base_subtitle = subtitle_dir if subtitle_dir is not None else SUBTITLE_DIR
@@ -801,14 +1085,26 @@ def write_bilingual_srt_for_video(
             violations=[{"unit_id": None, "check": "cache_contract",
                          "reason": status, "level": "error"}])
     cached, invalid = _cached_results(data, units, fingerprint, cfg)
-    if invalid or len(cached) != len(units):
+    failures = _read_failures(video_refine / "translate" / "failures.json")
+    # T-066：预算门降级单元（不进 failures.json）同样按 en_text 占位重发布。
+    degraded = _read_degraded(video_refine / "translate" / "degraded.json")
+    fallback = {unit.unit_id: _fallback_applied(unit) for unit in units
+                if unit.unit_id not in cached
+                and (isinstance(failures.get(unit.unit_id), dict)
+                     or isinstance(degraded.get(unit.unit_id), dict))}
+    unresolved = len(units) - len(cached) - len(fallback)
+    if invalid or unresolved:
         raise TranslationError("完整单元缓存未通过重校验", violations=[
             {"unit_id": None, "check": "cache_revalidation",
-             "reason": f"拒绝 {len(invalid)} 项，有效 {len(cached)}/{len(units)}",
+             "reason": f"拒绝 {len(invalid)} 项，有效 {len(cached)}/{len(units)}，"
+                       f"失败/降级清单占位 {len(fallback)} 项",
              "level": "error"}])
     applied: dict[int, str] = {}
     for unit in units:
-        applied.update(cached[unit.unit_id]["mapping"]["applied"])
+        if unit.unit_id in cached:
+            applied.update(cached[unit.unit_id]["mapping"]["applied"])
+        else:
+            applied.update(fallback[unit.unit_id])
     path = base_subtitle / f"{video}.srt"
     _publish_bilingual(cues, applied, path, cfg)
     return path
@@ -827,7 +1123,11 @@ def main() -> None:
     try:
         process_video(args.video, force=args.force, unload=True)
     except TranslationError as exc:
-        print(f"translation_failed: {exc}; audit={exc.audit_path}", file=sys.stderr)
+        # T-059：systemic 的 marker 已由 process_video 写在 stderr 首行，这里
+        # 不再追加 translation_failed 行（保持首行可直接识别）。
+        if getattr(exc, "code", "translation_failed") != "translation_systemic":
+            print(f"translation_failed: {exc}; audit={exc.audit_path}",
+                  file=sys.stderr)
         raise SystemExit(1)
     except (OSError, ValueError) as exc:
         print(f"translation_failed: {exc}", file=sys.stderr)

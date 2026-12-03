@@ -41,7 +41,10 @@ wheels/
 /tests/.t027_evidence/
 
 # 桌面端构建产物与下载缓存（安装包/解包目录/CPython 压缩包，不入仓）
+# electron-builder 每次打包还会生成 release012/release013/... 等日期树，
+# 内含 server/、pipeline/ 全量副本，同样不入仓。
 /web/desktop/release/
+/web/desktop/release0*/
 /web/desktop/.cache/
 /web/desktop/tmp-shots/
 /web/demo/tmp-shots/
@@ -53,7 +56,7 @@ wheels/
 /web/screenshots/
 /tests/_archived/
 
-# 本地临时文件
+# 本地临时文件与站点快照
 /.tmp_img/
 /ms.json
-/.DubStudio Demo.qoder.siteweb/desktop/release0*/
+/.DubStudio Demo.qoder.site

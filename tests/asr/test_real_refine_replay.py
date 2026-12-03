@@ -25,9 +25,14 @@ REFINE_DIR = Path(os.environ.get("VERIFY_REFINE_DIR", DEFAULT_REFINE_DIR))
 CUES_PATH = REFINE_DIR / "cues.json"
 ANNOTATIONS_PATH = REFINE_DIR / "annotations.json"
 
-pytestmark = pytest.mark.skipif(
-    not (CUES_PATH.is_file() and ANNOTATIONS_PATH.is_file()),
-    reason="真实 refine 产物不可用（只读回放跳过）")
+pytestmark = [
+    # T-064：真实产物依赖用例统一打 replay 标记，默认 ``-m "not replay"`` 跳过，
+    # 归 Lead 手跑。
+    pytest.mark.replay,
+    pytest.mark.skipif(
+        not (CUES_PATH.is_file() and ANNOTATIONS_PATH.is_file()),
+        reason="real artifacts, Lead-manual：真实 refine 产物不可用（只读回放跳过）"),
+]
 
 
 def _load():

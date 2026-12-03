@@ -1367,16 +1367,17 @@ def main():
     #             3.4 LLM 仲裁（Ollama 保温） -> 3.5 split）
     # ==========================
 
-    # SPEC §7 / DESIGN §4：Ollama 请求一律 keep_alive=0（config llm.keep_alive），
-    # 且阶段结束必须显式卸载——正常、legacy（use_legacy_grouping=true）与异常
-    # 路径都走 finally，不得依赖 5 分钟保温过期（F-04/I-09）。
+    # T-066 / SPEC §6：Ollama 阶段内驻留（config llm.keep_alive=5m，阶段开始
+    # 加载一次、阶段内复用），且阶段结束必须显式卸载——正常、legacy
+    # （use_legacy_grouping=true）与异常路径都走 finally，阶段内不再反复
+    # 加载/卸载（F-04/I-09 的“不得依赖保温过期”由 finally 兜底承担）。
     try:
         for video_name in sorted(alignment_paths):
             try:
                 mapping.process_video(video_name)
                 nlp_a.process_video(video_name)
                 nlp_b.process_video(video_name)
-                # 3.4 LLM 仲裁（§11）：每请求 keep_alive=0，结束即卸载；
+                # 3.4 LLM 仲裁（§11）：阶段内复用已加载模型，阶段末统一卸载；
                 # 前置检查未通过（Ollama 不可达 / 模型未拉取）按 R12 降级跳过
                 try:
                     arbitrate.process_video(video_name)

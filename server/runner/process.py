@@ -96,6 +96,55 @@ class ProcessResult:
     duration_s: float = 0.0
     pid: Optional[int] = None
     kill_note: str = ""
+    # T-067: logs of a previous run of the same stage, moved aside on start.
+    archived_logs: List[str] = field(default_factory=list)
+
+
+def archive_stage_log(path: Path) -> Optional[Path]:
+    """Move a previous run's stage log aside before the next run writes it.
+
+    T-067 / DESIGN §7.5: stage logs used to be opened in ``"ab"`` mode, so a
+    rerun of the same job+stage appended to (and inherited) the previous
+    attempt's lines.  ``Runner._translation_failure_marker`` scans the log for
+    ``translation_failed:``/``translation_systemic:`` markers, which made a
+    *stale* line from an earlier run classify the new run as a translation
+    failure.
+
+    The old log is therefore renamed to ``<name>.log.N`` (N = 1, 2, ...; audit
+    is kept, nothing is deleted) and the caller creates a fresh file.  When the
+    rename is impossible (file locked by a dying child, permission problem) the
+    file is truncated in place, so the invariant "the current log holds only
+    the current run" still holds.
+
+    Returns the archive path, ``None`` when there was nothing to archive.
+    """
+    path = Path(path)
+    try:
+        if not path.is_file() or path.stat().st_size <= 0:
+            return None
+    except OSError:
+        return None
+    index = 1
+    while True:
+        archive = path.with_name("{0}.{1}".format(path.name, index))
+        try:
+            if not archive.exists():
+                break
+        except OSError:  # pragma: no cover - unreadable dir entry
+            break
+        index += 1
+    try:
+        os.replace(path, archive)
+        return archive
+    except OSError:
+        # Cannot archive (e.g. still open elsewhere): truncate so a stale marker
+        # can never be read as the current run's outcome.
+        try:
+            with open(path, "wb"):
+                pass
+        except OSError:  # pragma: no cover - last resort, keep the old file
+            pass
+        return None
 
 
 class ProcessManager:
@@ -156,6 +205,12 @@ class ProcessManager:
 
         started = time.monotonic()
         result = ProcessResult(argv=argv)
+        # T-067: never append to a previous run's log (stale failure markers).
+        last_archive = archive_stage_log(stdout_path)
+        err_archive = archive_stage_log(stderr_path)
+        result.archived_logs = [
+            str(item) for item in (last_archive, err_archive) if item is not None
+        ]
         out_handle = open(stdout_path, "ab")
         err_handle = open(stderr_path, "ab")
         try:
@@ -263,5 +318,6 @@ __all__ = [
     "CREATE_NO_WINDOW",
     "ProcessManager",
     "ProcessResult",
+    "archive_stage_log",
     "pid_alive",
 ]

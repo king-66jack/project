@@ -421,12 +421,19 @@ def test_retry_policy_no_budget_left_does_not_retry():
 
 
 def test_invariants_invalid_duration_still_error():
-    """duration=0：cap/soft 归 0，zh_cps error（不开宽容带）。"""
+    """duration=0：cap/soft 归 0，``zh_cps`` 只记 warning + record_only（T-066）。
+
+    旧“error + 不开宽容带”语义已被 T-066 形式门降级取代；保留的不变量是
+    单条 ``zh_cps``、message 含“时长”、无 ``retry_recommended``（不开宽容带）。
+    """
     unit = _unit([(0, ["words"], 0.0)])
     ok, violations, _ = _validate(unit, "译文")
-    assert ok is False
+    assert ok is True
     assert [item["check"] for item in violations] == ["zh_cps"]
     assert "时长" in violations[0]["reason"]
+    assert violations[0]["level"] == "warning"
+    assert violations[0]["record_only"] is True
+    assert "retry_recommended" not in violations[0]
 
 
 def test_invariants_cps_exempt_single_warning():

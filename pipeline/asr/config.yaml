@@ -90,7 +90,7 @@ llm:
   num_predict_translate: 1500
   num_predict_zh: 1200       # 译名提案单请求输出预算（M8：15 项美化 JSON ≈ 500 tokens，留余量，§13）
   zh_batch_size: 15          # 译名提案每请求术语数（M8，§13）
-  keep_alive: 0             # SPEC §7 / DESIGN §4：每个请求结束即卸载，禁止 5m 保温常驻（F-04/I-09）
+  keep_alive: 5m            # T-066/SPEC §6：阶段内驻留（阶段开始加载一次、阶段内复用、结束 finally 显式卸载），不再即调即卸
   timeout_first: 120
   timeout_normal: 60
   max_retries: 2

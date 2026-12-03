@@ -87,9 +87,17 @@ def _active_process(job_id, root, *, offset=-3.0, marker=True):
                        started_at=time.time() + offset)
 
 
-def test_status_enum_is_frozen_six_values():
+def test_status_enum_is_frozen_seven_values():
+    """T-060/T-063 裁决 a：状态枚举 7 值（新增终态 ``completed_partial``）。"""
+    from runner.models import RETRYABLE_STATUSES, TERMINAL_STATUSES
+
     assert {status.value for status in Status} == {
-        "queued", "running", "cancelling", "succeeded", "failed", "cancelled"}
+        "queued", "running", "cancelling", "succeeded", "completed_partial",
+        "failed", "cancelled"}
+    assert TERMINAL_STATUSES == {
+        "succeeded", "completed_partial", "failed", "cancelled"}
+    # SPEC §5 裁决 a：retry 放行 failed/cancelled/completed_partial 三态。
+    assert RETRYABLE_STATUSES == {"failed", "cancelled", "completed_partial"}
     assert SCHEMA_VERSION == 1
 
 

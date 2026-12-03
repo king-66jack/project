@@ -120,14 +120,20 @@ def test_extra_cue_id_no_longer_reports_cue_id_set():
 
 
 def test_duplicate_cue_id_rejects_block():
+    """T-066：重复 cue_id 属形式门 —— warning + record_only，不再拒块。
+
+    重复项由 ``by_id`` 按末次保留，片段仍可出片，不透传、不驱动重试。
+    """
     cues = [_cue(0, ["a"]), _cue(1, ["b"])]
     resp = {"translations": [{"cue_id": 0, "zh": "甲"},
                              {"cue_id": 0, "zh": "甲二"},
                              {"cue_id": 1, "zh": "乙"}]}
     ok, violations = validate_response(_block(cues), resp, CFG)
-    assert not ok
+    assert ok is True
     assert _checks(violations) == ["cue_id_set"]
     assert violations[0]["cue_id"] == 0
+    assert violations[0]["level"] == "warning"
+    assert violations[0]["record_only"] is True
     assert "重复" in violations[0]["reason"]
 
 
@@ -205,14 +211,21 @@ def test_ascii_only_cues_not_invalid():
 
 
 def test_duplicate_cue_id_is_error_gate():
+    """T-066：重复 cue_id 只剩“重复”一条 warning，块内其余 cue 校验照常。
+
+    旧“error 门”语义已删（形式门降级），此处保留的是“只报一条、保留末次、
+    不冒出新 error”这三条不变量。
+    """
     cues = [_cue(0, ["a"]), _cue(1, ["b"])]
     resp = {"translations": [{"cue_id": 0, "zh": "甲"},
                              {"cue_id": 0, "zh": "甲二"},
                              {"cue_id": 1, "zh": "乙"}]}
     ok, violations = validate_response(_block(cues), resp, CFG)
-    assert not ok
+    assert ok is True
     assert _checks(violations) == ["cue_id_set"]
     assert "重复" in violations[0]["reason"]
+    assert "保留末次" in violations[0]["reason"]
+    assert not any(item["level"] == "error" for item in violations)
 
 
 # ---------------------------------------------------------------------------
@@ -305,11 +318,18 @@ def test_cps_over_cap_within_soft_cap_is_warning():
 
 
 def test_cps_invalid_duration_rejected():
+    """T-066：``duration<=0`` 由 error 降为 warning + record_only（数据侧版式问题）。
+
+    cap/soft 仍归 0 并如实记字数；片段不因该门失败，也不开宽容带重试。
+    """
     cues = [_cue(0, ["words"], start=3.0, end=3.0)]  # 时长 0
     ok, violations = validate_response(_block(cues), _resp((0, "译文")), CFG)
-    assert not ok
+    assert ok is True
     assert _checks(violations) == ["zh_cps"]
     assert "时长" in violations[0]["reason"]
+    assert violations[0]["level"] == "warning"
+    assert violations[0]["record_only"] is True
+    assert "retry_recommended" not in violations[0]
 
 
 def test_cps_threshold_injected_via_cfg():

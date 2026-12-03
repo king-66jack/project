@@ -121,7 +121,8 @@ EXPECTED_LLM = {
     "num_predict_translate": 1500,
     "num_predict_zh": 1200,
     "zh_batch_size": 15,
-    "keep_alive": 0,
+    # T-066：阶段内驻留（5m），不再即调即卸；卸载只由阶段末 unload 显式执行。
+    "keep_alive": "5m",
     "timeout_first": 120,
     "timeout_normal": 60,
     "max_retries": 2,

@@ -87,6 +87,12 @@ IDENTIFIER_BASELINE = {
     "studyhack.last_job_id": 4,
 }
 CARD_EXCLUDED_DIRS = {"node_modules", "dist", "release", "build"}
+# Packaging outputs are build artifacts, not sources: electron-builder also
+# emits dated trees (``web/desktop/release012`` .. ``release014``) that carry a
+# full copy of ``server/``/``pipeline/``.  They are excluded by exact shape --
+# ``release`` + exactly three digits -- so a *source* directory whose name
+# merely starts with "release" is measured again.
+CARD_EXCLUDED_RELEASE_RE = re.compile(r"^release\d{3}$")
 # Nine names live in shipped sources.  ``STUDYHACK_ORIGIN`` was only ever read by
 # ``web/screenshots/t020-capture.mjs`` (pruned 12-01), so it is not a product env.
 EXPECTED_ENV_NAMES = frozenset(
@@ -205,6 +211,8 @@ def _text_files(base: Path):
         if rel.parts[0] in CARD_EXCLUDED_DIRS:
             continue
         if any(part in CARD_EXCLUDED_DIRS for part in rel.parts[:-1]):
+            continue
+        if any(CARD_EXCLUDED_RELEASE_RE.match(part) for part in rel.parts[:-1]):
             continue
         data = path.read_bytes()
         if b"\x00" in data:  # binary file -- treat as unreadable text
@@ -553,7 +561,7 @@ def test_t041_channel_list_matches_protocol_preload_and_main():
 def test_t041_identifier_and_env_baseline_unchanged():
     counts = _count_identifiers(WEB_DIR)
     assert counts == IDENTIFIER_BASELINE, (
-        "内部标识漂移（scope: web/ 排除 node_modules/dist/release/build）：{0} != {1}".format(
+        "内部标识漂移（scope: web/ 排除 node_modules/dist/release*/build）：{0} != {1}".format(
             counts, IDENTIFIER_BASELINE
         )
     )
