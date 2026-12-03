@@ -702,6 +702,16 @@ def _peak_fix(model, text, sr, synth_kwargs, peak_fix_threshold, peak_fix_retrie
     return clip, attempts, trace
 
 
+def _has_speech_text(text) -> bool:
+    """是否含语音字符（字母/数字，覆盖中英与一切语言文字）。
+
+    仅标点/空白（如 stage1 清洗后的「。」单元）返回 False：
+    TTS 无法合成，改为输出目标时长静音，不再 raise 杀整个作业。
+    """
+    import unicodedata
+    return any(unicodedata.category(ch)[:1] in ("L", "N") for ch in text)
+
+
 def clamp_unit_pause(gap_seconds, ratio, min_seconds, max_seconds) -> float:
     """单元间停顿 = clamp(源间隙 × ratio, min_seconds, max_seconds)。
 
@@ -1308,11 +1318,24 @@ def run_natural_units(
             padded_seconds = float(cached_record.get("padded_tail_seconds") or 0.0)
             reused = True
         else:
-            clip, attempts, peak_trace = _peak_fix(
-                model, text, sr, synth_kwargs, peak_fix_threshold, peak_fix_retries)
-            if clip.numel() <= 0:
-                raise RuntimeError(
-                    f"单元 {unit['unit_id']} 合成音频为空（禁止截断/空音频）")
+            if _has_speech_text(text):
+                clip, attempts, peak_trace = _peak_fix(
+                    model, text, sr, synth_kwargs, peak_fix_threshold,
+                    peak_fix_retries)
+                if clip.numel() <= 0:
+                    raise RuntimeError(
+                        f"单元 {unit['unit_id']} 合成音频为空（禁止截断/空音频）")
+            else:
+                # 仅标点/空白单元（如「。」）：TTS 合不出音频，输出目标时长静音。
+                source_dur = max(
+                    0.0, float(unit["source_end"]) - float(unit["source_start"]))
+                silence_dur = max(
+                    source_dur, float(min_unit_seconds or 0.0), 0.2)
+                clip = torch.zeros(int(round(silence_dur * sr)),
+                                   dtype=torch.float32)
+                attempts, peak_trace = 0, [0.0]
+                print(f"[{idx}/{total}] {unit_id} skipped (无语音字符，"
+                      f"输出 {silence_dur:.2f}s 静音)", flush=True)
 
             intra_audit = []
             if intra_policy is not None:
