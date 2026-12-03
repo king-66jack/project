@@ -10,6 +10,9 @@ Frozen contracts: docs/DESIGN.md §7 (paths/fields/SSE/artifacts), docs/SPEC.md
     DELETE /api/jobs/{id}                   delete  -> {id,deleted:true} (§7.7)
     GET  /api/jobs/{id}/events              SSE     -> id/data frames
     GET  /api/voices                        voice catalogue (Odette default)
+    GET  /api/glossaries                    course glossary catalogue (§7.9)
+    POST /api/glossaries/{course}           import a course glossary (§7.9)
+    DELETE /api/glossaries/{course}         remove a course glossary (§7.9)
     GET  /api/jobs/{id}/artifacts/{kind}    whitelisted file service
 
 The API process never imports or loads inference models (DESIGN §1/§4): every
@@ -48,6 +51,7 @@ from api.deps import (  # noqa: E402
     stop_runner,
 )
 from api.errors import install_error_handlers  # noqa: E402
+from api.glossaries import router as glossaries_router  # noqa: E402
 from api.jobs import router as jobs_router  # noqa: E402
 from api.voices import router as voices_router  # noqa: E402
 
@@ -149,6 +153,7 @@ def create_app(
     install_error_handlers(app)
     app.include_router(jobs_router)
     app.include_router(voices_router)
+    app.include_router(glossaries_router)
     app.include_router(artifacts_router)
     app.include_router(desktop_router)
     install_static_routes(app, static_root)
