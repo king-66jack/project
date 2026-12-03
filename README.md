@@ -97,7 +97,7 @@
 
 ### 安装（Windows 安装包）
 
-1. 打开 [Releases](https://github.com/king-66jack/project/releases/latest)，下载 `DubStudio-0.1.2-x64-setup.exe`（约 210MB），运行并选择安装目录。
+1. 打开 [Releases](https://github.com/king-66jack/project/releases/latest)，下载 `DubStudio-0.1.3-x64-setup.exe`（约 210MB），运行并选择安装目录。
 2. 首次启动进入设置向导，先确认安装位置，再检查电脑环境。
 3. 确认后等待运行环境与模型安装完成；进度和失败原因都会显示。
 4. 进入工作台，上传视频、选择音色，然后开始生成。
@@ -136,7 +136,7 @@ set STUDYHACK_FFMPEG_DIR=D:\ffmpeg-8.0.1-essentials_build\bin
 npm --prefix web run desktop:build
 ```
 
-产物为 `web/desktop/release/DubStudio-0.1.2-x64-setup.exe`。首次构建会联网下载内置 Python 与依赖；安装后的首次配置仍需下载约 26GB 模型。
+产物为 `web/desktop/release/DubStudio-0.1.3-x64-setup.exe`。首次构建会联网下载内置 Python 与依赖；安装后的首次配置仍需下载约 26GB 模型。
 
 ## 常见问题
 

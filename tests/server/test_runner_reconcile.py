@@ -3,8 +3,9 @@
 Liveness needs all three facts (PID + job marker on command line + plausible
 start time); an unanswerable process query is conservatively "possibly active".
 T-052 A1 adds the ``running`` branch: no live executor -> ``failed``/
-``runner_lost`` with ``stage``/``percent`` kept.  ``queued`` is still never
-rewritten and terminal states are never touched.
+``runner_lost`` with ``stage``/``percent`` kept.  ``queued`` is never rewritten
+either, but its in-memory FIFO slot (lost with the previous process) is restored
+by reconcile after the same liveness verdict; terminal states are never touched.
 All fixtures stay under tests/server/.tmp/ via the local tmp_path fixture.
 """
 from __future__ import annotations
@@ -209,8 +210,8 @@ def test_running_orphan_without_executor_fails_with_runner_lost(tmp_path):
     assert (paths.work / "partial.bin").read_bytes() == b"partial work\n"
 
 
-def test_queued_orphan_is_never_rewritten(tmp_path):
-    """T-052 红线：queued 不在自动改写范围，无新事件、字节不变。"""
+def test_queued_orphan_is_requeued_but_never_rewritten(tmp_path):
+    """queued 不在自动改写范围（无新事件、字节不变），但重启后必须重新入队。"""
     job_id = "orphan-queued"
     runner, store, inspector = _make_runner(tmp_path, processes=[])
     _seed(store, job_id, status="queued", percent=0)
@@ -218,9 +219,123 @@ def test_queued_orphan_is_never_rewritten(tmp_path):
     before_files = _snapshot(store.jobs_root, job_id)
 
     assert runner.reconcile() == []
+    assert runner.last_requeued == [job_id]
+    assert runner.pending() == 1
+    assert runner._queue.get_nowait() == job_id, "queued 作业未进入 FIFO"
     assert store.load(job_id).status == "queued"
     assert store.events(job_id) == before_events
     assert _snapshot(store.jobs_root, job_id) == before_files
+
+
+def test_every_queued_job_is_requeued_after_restart(tmp_path):
+    """重启后所有 queued 作业按 id 顺序回到 FIFO，状态与事件都不改写。"""
+    runner, store, inspector = _make_runner(tmp_path, processes=[])
+    queued_ids = ["queued-a", "queued-b"]
+    for job_id in queued_ids:
+        _seed(store, job_id, status="queued", percent=0)
+    _seed(store, "done-queued", status="succeeded", percent=100, stage="render")
+    before = {job_id: _snapshot(store.jobs_root, job_id) for job_id in queued_ids}
+
+    assert runner.reconcile() == []
+    assert runner.last_requeued == queued_ids
+    assert runner.pending() == len(queued_ids)
+    drained = [runner._queue.get_nowait() for _ in queued_ids]
+    assert drained == queued_ids
+    for job_id in queued_ids:
+        assert store.load(job_id).status == "queued"
+        assert _snapshot(store.jobs_root, job_id) == before[job_id]
+
+
+def test_queued_job_with_live_executor_is_not_requeued(tmp_path):
+    """queued 但仍有带任务标记的活跃进程：不重复入队（单 worker 红线）。"""
+    job_id = "queued-with-executor"
+    runner, store, inspector = _make_runner(tmp_path)
+    _seed(store, job_id, status="queued", percent=0,
+          created_at=datetime.now(timezone.utc) - timedelta(seconds=60))
+    inspector.processes = [_active_process(job_id, store.paths(job_id).root)]
+    before_events = store.events(job_id)
+
+    assert runner.reconcile() == []
+    assert runner.last_requeued == []
+    assert runner.pending() == 0
+    assert store.load(job_id).status == "queued"
+    assert store.events(job_id) == before_events
+
+
+def test_repeated_reconcile_does_not_double_enqueue(tmp_path):
+    """同一进程内二次 reconcile 不得把同一 job 再入队一次。"""
+    job_id = "queued-twice"
+    runner, store, inspector = _make_runner(tmp_path, processes=[])
+    _seed(store, job_id, status="queued", percent=0)
+
+    assert runner.reconcile() == []
+    assert runner.last_requeued == [job_id]
+    assert runner.reconcile() == []
+    assert runner.last_requeued == []
+    assert runner.pending() == 1
+    assert runner._queue.get_nowait() == job_id
+
+
+def test_reconcile_without_queued_jobs_clears_last_requeued(tmp_path):
+    """无 queued 作业的一轮 reconcile 必须清空上一轮的 last_requeued。"""
+    runner, store, inspector = _make_runner(tmp_path, processes=[])
+    _seed(store, "was-queued", status="queued", percent=0)
+    assert runner.reconcile() == []
+    assert runner.last_requeued == ["was-queued"]
+    # 上一轮的 queued 作业已入队并离开 queued 状态；本轮只剩 cancelling 孤儿。
+    state = store.load("was-queued")
+    state.status = "failed"
+    store.save(state)
+    _seed(store, "only-cancelling", status="cancelling", percent=30)
+
+    assert runner.reconcile() == ["only-cancelling"]
+    assert runner.last_requeued == [], "queued 为空时 last_requeued 不得残留陈旧列表"
+
+
+def test_interleaved_enqueue_during_reconcile_does_not_double_queue(tmp_path):
+    """双 reconcile/retry 在判重与入队之间交错：同一 job 在 FIFO 只占一个槽。
+
+    判重与 add+put 必须在同一 _state_lock 临界区内完成（_try_enqueue）；
+    本用例把并发入队注入在 _requeue_queued 判重之后、入队之前的窗口里。
+    """
+    job_id = "queued-race"
+    runner, store, inspector = _make_runner(tmp_path, processes=[])
+    _seed(store, job_id, status="queued", percent=0)
+    real_verdict = runner._executor_verdict
+    raced = []
+
+    def verdict_with_interleave(candidate, snapshot):
+        if candidate == job_id and not raced:
+            raced.append(candidate)
+            # 模拟并发的 retry/第二次 reconcile 恰在判重后、入队前完成入队。
+            assert runner._try_enqueue(job_id) is True
+        return real_verdict(candidate, snapshot)
+
+    runner._executor_verdict = verdict_with_interleave
+
+    assert runner.reconcile() == []
+    assert runner.last_requeued == [], "交错方已占 FIFO 槽，本轮不得重复入队"
+    assert runner.pending() == 1
+    assert runner._queue.get_nowait() == job_id
+
+
+def test_restarted_runner_actually_runs_the_requeued_job(tmp_path, wait_until):
+    """重启（start → reconcile → worker）后 queued 作业被 worker 取走执行。"""
+    job_id = "queued-after-restart"
+    runner, store, inspector = _make_runner(tmp_path, processes=[])
+    runner._reconcile_on_start = True
+    _seed(store, job_id, status="queued", percent=0)
+    before_events = store.events(job_id)
+    seen = []
+    runner._run_job = lambda current: seen.append(current)
+
+    runner.start()
+    try:
+        wait_until(lambda: seen == [job_id])
+    finally:
+        runner.stop()
+    assert store.load(job_id).status == "queued", "reconcile 只恢复队列，不改写状态"
+    assert store.events(job_id) == before_events
 
 
 def test_live_running_executor_is_kept_and_delete_conflicts(tmp_path):
@@ -290,6 +405,7 @@ def test_reconcile_splits_cancelling_from_running_in_one_pass(tmp_path):
                  for name in ("queued", "succeeded")}
 
     assert runner.reconcile() == [ids["cancelling"], ids["running"]]
+    assert runner.last_requeued == [ids["queued"]], "queued 只恢复入队"
     assert store.load(ids["cancelling"]).status == "cancelled"
     failed = store.load(ids["running"])
     assert failed.status == "failed" and failed.error["code"] == RUNNER_LOST_CODE
@@ -316,6 +432,7 @@ def test_reconcile_writes_only_job_json_and_events_jsonl(tmp_path):
     before = {job_id: _snapshot(store.jobs_root, job_id)
               for job_id in (live_id, dead_id, queued_id)}
     assert runner.reconcile() == [dead_id]
+    assert runner.last_requeued == [queued_id]
     after = {job_id: _snapshot(store.jobs_root, job_id)
              for job_id in (live_id, dead_id, queued_id)}
 

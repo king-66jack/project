@@ -528,20 +528,99 @@ def test_qi_yi_bing_zhi_are_not_numeric(text):
     assert ok, violations
 
 
-def test_literal_anchor_conflicting_with_term_anchor_is_a_hard_failure():
-    """T-030：字面锚（HTTP）与术语锚（router→路由器）目标序冲突仍受控失败；
-    仅数字锚单独乱序才降级为提示锚。"""
+def test_literal_anchor_conflicting_with_term_anchor_is_a_recorded_warning():
+    """锚序宽容化：字面锚（HTTP）与术语锚（router→路由器）目标序冲突只记
+    ``level="warning"`` + ``record_only``，不重试、不中止，单元照常 ok。"""
     cues = _cues([[["We use HTTP with router today"]]])
     glossary = _glossary(_term("router", "路由器"))
     unit = build_semantic_units(cues, glossary, _cfg())[0]
     # 源序 HTTP(cue 内靠前) → router(靠后)；译文把“路由器”放到 HTTP 之前 → 冲突。
-    ok, violations, _ = validate_semantic_response(
+    ok, violations, mapping = validate_semantic_response(
         unit, _response(unit.unit_id, "路由器配合HTTP使用"), _cfg())
-    assert not ok and any(item["check"] == "unmappable" for item in violations)
-    # 顺序一致时正常通过。
+    assert ok and not any(item["level"] == "error" for item in violations)
+    anchor_warnings = [item for item in violations if item["check"] == "unmappable"]
+    assert len(anchor_warnings) == 1
+    assert anchor_warnings[0]["level"] == "warning"
+    assert anchor_warnings[0]["record_only"] is True
+    assert anchor_warnings[0]["reason"] == "目标锚点顺序与源序冲突"
+    assert mapping["applied"][0] == "路由器配合HTTP使用"
+    # 顺序一致时正常通过且不产生锚序 warning。
     ok, violations, _ = validate_semantic_response(
         unit, _response(unit.unit_id, "使用HTTP配合路由器"), _cfg())
+    assert ok and not any(item["check"] == "unmappable" for item in violations)
+
+
+@pytest.mark.parametrize("source,terms,zh", [
+    # 真实现场（作业 unit_0006）：term×term 中文语序重排，术语被移到句前。
+    ("addressing in data centers",
+     [_term("data center", "数据中心"), _term("addressing", "寻址")],
+     "数据中心的寻址"),
+    # 同一倒装形态下字面锚（ASCII 专名）被术语挤到后面。
+    ("We use HTTP with router today",
+     [_term("router", "路由器")],
+     "路由器配合HTTP使用"),
+])
+def test_chinese_inverted_order_records_exactly_one_warning(source, terms, zh):
+    """中文倒装（术语前置）不得报错：ok=True 且恰 1 条锚序 warning。"""
+    unit = build_semantic_units(
+        _cues([[[source]]]), _glossary(*terms), _cfg())[0]
+    ok, violations, mapping = validate_semantic_response(
+        unit, _response(unit.unit_id, zh), _cfg())
     assert ok, violations
+    assert not any(item["level"] == "error" for item in violations)
+    warnings = [item for item in violations if item["level"] == "warning"]
+    assert len(warnings) == 1
+    assert warnings[0]["check"] == "unmappable"
+    assert warnings[0]["record_only"] is True
+    assert "".join(item["raw_text"] for item in mapping["fragments"]) == zh
+
+
+def test_anchor_order_warning_drives_no_retry_and_publishes(case_dir):
+    """锚序 warning 不在整体重试驱动集合内：首调即成功、retries=0、照常发布。"""
+    glossary = _glossary(_term("data center", "数据中心"), _term("addressing", "寻址"))
+    env = _make_env(case_dir, [[["addressing in data centers"]]], glossary=glossary)
+    response = _response("unit_0001", "数据中心的寻址")
+    client = RecordingClient([response, response, response])
+    metrics = _process(env, client)
+    assert len(client.call_log) == 1
+    assert metrics["compress_retry_units"] == 0
+    assert env.bilingual.exists() and not (env.translate_dir / "failure.json").exists()
+    audit = json.loads(
+        (env.translate_dir / "units" / "unit_0001.json").read_text(encoding="utf-8"))
+    assert audit["status"] == "ok" and audit["retries"] == 0
+    anchor_warnings = [item for item in audit["violations"]
+                       if item["check"] == "unmappable"]
+    assert len(anchor_warnings) == 1
+    assert anchor_warnings[0]["level"] == "warning"
+    assert anchor_warnings[0]["record_only"] is True
+
+
+def test_two_terms_with_same_translation_record_exactly_one_warning():
+    """两术语规定同一译文（术语表质量缺陷）→ 同一目标锚归属冲突在单元映射层
+    只记恰 1 条 ``level="warning"`` + ``record_only``（降级前是 error 级
+    ``锚点冲突或乱序`` 受控失败）；作业不因术语表质量而死，被丢弃的冲突锚
+    由源 cue/token 边界投影兜底，映射仍完整、确定、无空片段。"""
+    cues = _cues([[["The router is cheap"], ["The gateway is fast"]]])
+    glossary = _glossary(_term("router", "路由器"), _term("gateway", "路由器"))
+    unit = build_semantic_units(cues, glossary, _cfg())[0]
+    # 两术语各自次数一致，但都只命中译文里同一个「路由器」→ 同一目标锚、
+    # 不同 cue 归属 → _merge_anchor_targets 归属冲突。
+    zh = "路由器很便宜也很快"
+    mapping = map_unit_to_cues(unit, zh, cfg=_cfg())
+    anchor_warnings = mapping["anchor_warnings"]
+    assert len(anchor_warnings) == 1
+    assert anchor_warnings[0]["check"] == "unmappable"
+    assert anchor_warnings[0]["reason"] == "同一目标锚归属冲突"
+    assert anchor_warnings[0]["record_only"] is True
+    assert "".join(item["raw_text"] for item in mapping["fragments"]) == zh
+    assert all(item["zh_text"] for item in mapping["fragments"]), "无空片段"
+    # 整单元校验同口径：ok=True、无 error 级条目（重试/失败驱动集只看 error）。
+    ok, violations, checked = validate_semantic_response(
+        unit, _response(unit.unit_id, zh), _cfg())
+    assert ok and not any(item["level"] == "error" for item in violations)
+    conflict = [item for item in violations
+                if item.get("reason") == "同一目标锚归属冲突"]
+    assert len(conflict) == 1 and conflict[0]["record_only"] is True
 
 
 def test_number_semantic_formatting_and_word_number_normalization(case_dir):

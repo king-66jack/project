@@ -107,6 +107,11 @@ RUNNER_LOST_CODE = "runner_lost"
 RUNNER_LOST_MESSAGE = "执行器已消失（重启/崩溃），状态回写为 failed"
 # T-052 A6: audit check name for "stage_state is gone, rerun honestly from ASR".
 STAGE_STATE_MISSING_CHECK = "stage_state_missing"
+# The ASR stage keeps its per-video intermediate tree under ``work/asr/refine``
+# (``server/runner/launchers/asr_job.py`` redirects ``REFINE_DIR``), and the
+# translate stage writes its failure audit into ``<refine>/<stem>/translate/``.
+ASR_REFINE_DIRNAME = "refine"
+TRANSLATION_FAILURE_NAME = "failure.json"
 
 
 @dataclass(frozen=True)
@@ -421,6 +426,10 @@ class Runner:
         self.settings = settings or RunnerSettings.default()
         self.plans: Tuple[StagePlan, ...] = tuple(plans) if plans is not None else tuple(STAGE_PLANS)
         self._queue: "queue.Queue[str]" = queue.Queue()
+        # In-memory queue membership: the FIFO is the only place a ``queued`` job
+        # is remembered between restarts, so reconcile uses this set both to
+        # detect "already enqueued" and to avoid double-queueing one job.
+        self._queued_ids: set = set()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._process_factory = process_factory or (
@@ -433,6 +442,9 @@ class Runner:
         self._reconcile_on_start = bool(reconcile_on_start)
         self.last_error: Optional[BaseException] = None
         self.last_reconcile: List[str] = []
+        # ``queued`` jobs put back on the FIFO by the last reconcile (never a
+        # state rewrite, so they are reported separately from ``last_reconcile``).
+        self.last_requeued: List[str] = []
         self._models_dir_logged = False
 
     # ------------------------------------------------------------- lifecycle ---
@@ -588,6 +600,13 @@ class Runner:
         terminal states are never touched.  Only ``job.json`` and
         ``events.jsonl`` are written: no directory is removed/moved, no artifact
         or ``work/`` product is touched and nothing is restarted.
+
+        ``queued`` additionally gets its FIFO slot back (see ``_requeue_queued``):
+        the queue lives in memory only, so after a restart a ``queued`` job would
+        otherwise stay ``queued`` forever.  Its ``job.json``/``events.jsonl`` are
+        still never touched, so ``last_requeued`` (not the return value, which
+        keeps meaning "state converged"; reset to ``[]`` on a pass with no
+        ``queued`` job) reports them.
         """
         converged: List[str] = []
         try:
@@ -597,6 +616,7 @@ class Runner:
             return converged
 
         pending: List[Tuple[str, JobState]] = []
+        queued: List[str] = []
         for job_id in job_ids:
             try:
                 state = self.store.load(job_id)
@@ -604,13 +624,16 @@ class Runner:
                 # §9: unreadable job.json is skipped and reported, never rewritten.
                 LOGGER.warning("reconcile skips unreadable job %s: %s", job_id, exc)
                 continue
+            if state.status == Status.QUEUED.value:
+                queued.append(job_id)
+                continue
             if state.status not in (
                 Status.CANCELLING.value,
                 Status.RUNNING.value,
             ):
                 continue
             pending.append((job_id, state))
-        if not pending:
+        if not pending and not queued:
             return converged
 
         if snapshot is None:
@@ -634,8 +657,53 @@ class Runner:
                 LOGGER.error("reconcile could not finalise job %s: %s", job_id, exc)
                 continue
             converged.append(job_id)
+        if queued:
+            self.last_requeued = self._requeue_queued(queued, snapshot)
+        else:
+            # No queued job this pass: never leave the previous reconcile's
+            # requeue list behind as if it were current.
+            self.last_requeued = []
         self.last_reconcile = list(converged)
         return converged
+
+    def _requeue_queued(
+        self, job_ids: Sequence[str], snapshot: Optional[Sequence[ProcessInfo]]
+    ) -> List[str]:
+        """Give still-``queued`` jobs their FIFO slot back after a restart.
+
+        The FIFO is in memory only (DESIGN §3), so a restart leaves ``job.json``
+        at ``queued`` with nothing that will ever pick it up.  Safety comes from
+        the same evidence as every other branch: a single worker plus "no live
+        executor for this job" (the verdict is conservative, so an unanswerable
+        process query keeps the job out of the queue instead of double-running
+        it).  The job state is never rewritten and the enqueue goes through
+        ``_try_enqueue`` -- the same single-lock entry ``submit``/``retry`` use
+        -- so a job already sitting in the FIFO is skipped and a reconcile/retry
+        interleave between the cheap pre-check below and the enqueue can never
+        double-queue it.
+        """
+        requeued: List[str] = []
+        for job_id in job_ids:
+            with self._state_lock:
+                in_flight = job_id in self._queued_ids or self._active_job_id == job_id
+            if in_flight:
+                LOGGER.info("reconcile: queued job %s is already enqueued", job_id)
+                continue
+            verdict = self._executor_verdict(job_id, snapshot)
+            if verdict.active:
+                LOGGER.warning(
+                    "reconcile does not requeue job %s: %s", job_id, verdict.reason
+                )
+                continue
+            if not self._try_enqueue(job_id):
+                # A submit/retry/reconcile won the race between the cheap
+                # pre-check above and this enqueue: the FIFO slot is taken,
+                # never duplicated.
+                LOGGER.info("reconcile: queued job %s is already enqueued", job_id)
+                continue
+            LOGGER.warning("reconcile requeued stale queued job %s", job_id)
+            requeued.append(job_id)
+        return requeued
 
     def executor_verdict(self, job_id: str) -> ExecutorVerdict:
         """Live-executor judgement used by startup reconcile and DELETE (§7.7)."""
@@ -830,7 +898,7 @@ class Runner:
         state = self.store.load(job_id)
         if state.is_terminal:
             raise JobConflict("job {0} is already {1}".format(job_id, state.status))
-        self._enqueue(job_id)
+        self._try_enqueue(job_id)
         return state
 
     def status(self, job_id: str) -> JobState:
@@ -876,12 +944,15 @@ class Runner:
                     paths.cancel_flag.unlink()
                 except OSError:
                     pass
+            # The previous attempt's translate audit describes the failure this
+            # rerun replaces; left on disk it keeps feeding the UI stale details.
+            self._clear_translation_failure(paths)
             state.status = Status.QUEUED.value
             state.stage = None
             state.percent = 0
             state.error = None
             self.store.emit(state)
-            self._enqueue(job_id)
+            self._try_enqueue(job_id)
         return state
 
     def delete(self, job_id: str) -> JobState:
@@ -919,8 +990,22 @@ class Runner:
 
     # --------------------------------------------------------------- worker ---
 
-    def _enqueue(self, job_id: str) -> None:
-        self._queue.put(str(job_id))
+    def _try_enqueue(self, job_id: str) -> bool:
+        """Single enqueue entry: dedup + add + put in one ``_state_lock`` hold.
+
+        submit / retry / reconcile-requeue all come here, so two of them
+        interleaving can never put one job on the FIFO twice (the membership
+        check and the put used to be two separate critical sections, which let
+        a double reconcile/retry race double-queue one job).  Returns ``False``
+        when the job already holds a FIFO slot.
+        """
+        with self._state_lock:
+            job_id = str(job_id)
+            if job_id in self._queued_ids:
+                return False
+            self._queued_ids.add(job_id)
+            self._queue.put(job_id)
+            return True
 
     def _loop(self) -> None:
         while not self._stop.is_set():
@@ -936,6 +1021,8 @@ class Runner:
                 self.last_error = exc
                 self._fail_from_exception(job_id, exc)
             finally:
+                with self._state_lock:
+                    self._queued_ids.discard(str(job_id))
                 self._queue.task_done()
 
     def _run_job(self, job_id: str) -> None:
@@ -1279,6 +1366,24 @@ class Runner:
                 (paths.runner_state_dir / name).unlink()
             except OSError:
                 continue
+
+    def _clear_translation_failure(self, paths: JobPaths) -> None:
+        """Drop leftover ``<asr>/refine/*/translate/failure.json`` audits.
+
+        The translate stage (``pipeline/asr/pipeline/translate.py``) writes the
+        audit into its own video directory and the Runner copies the audit path
+        into ``error.message``; a rerun that fails elsewhere therefore keeps
+        pointing at the *previous* attempt's details.  Only that one audit file is
+        removed -- ``translate/translation.json`` (T-052 A4 partial cache),
+        ``units/`` and every other stage audit stay, exactly like the executor
+        breadcrumbs above.
+        """
+        refine = paths.stage_dir("asr") / ASR_REFINE_DIRNAME
+        for path in sorted(refine.glob("*/translate/" + TRANSLATION_FAILURE_NAME)):
+            try:
+                path.unlink()
+            except OSError as exc:
+                LOGGER.warning("cannot remove stale %s: %s", path, exc)
 
     def _job_has_started(self, job_id: str) -> bool:
         try:

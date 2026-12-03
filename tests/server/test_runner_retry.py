@@ -86,6 +86,60 @@ def test_retry_reruns_only_failed_stage(tmp_path, wait_until):
         runner.stop()
 
 
+def test_retry_clears_previous_translate_failure_audit(tmp_path):
+    """重跑前删掉上次的 translate/failure.json，避免 UI 读到陈旧失败详情。"""
+    runner, store, _, _, _ = synthetic_runner(tmp_path)
+    create_job(store)
+    paths = store.paths("job-a")
+    audit = paths.stage_dir("asr") / "refine" / "source" / "translate" / "failure.json"
+    audit.parent.mkdir(parents=True, exist_ok=True)
+    audit.write_text(json.dumps({"status": "failed", "error": {
+        "code": "translation_failed", "message": "stale audit"}}), encoding="utf-8")
+    # Everything else the rerun still needs must survive the cleanup.
+    cache = audit.parent / "translation.json"
+    cache.write_text('{"units": []}', encoding="utf-8")
+    units = audit.parent / "units" / "unit_0001.json"
+    units.parent.mkdir(parents=True, exist_ok=True)
+    units.write_text('{"status": "ok"}', encoding="utf-8")
+    gate_audit = paths.stage_dir("compress") / "subtitle_gate_failure.json"
+    gate_audit.parent.mkdir(parents=True, exist_ok=True)
+    gate_audit.write_text("{}\n", encoding="utf-8")
+    stage_state = store.paths("job-a").stage_state
+    stage_state.parent.mkdir(parents=True, exist_ok=True)
+    stage_state.write_text('{"schema_version": 1, "stages": {}}', encoding="utf-8")
+    state = store.load("job-a")
+    state.status = Status.FAILED.value
+    state.stage = "stage1"
+    state.percent = 40
+    state.error = {"code": "translation_failed",
+                   "message": "old audit={0}".format(audit.resolve())}
+    store.save(state)
+
+    retried = runner.retry("job-a")
+
+    assert retried.status == "queued"
+    assert retried.stage is None and retried.percent == 0 and retried.error is None
+    assert not audit.exists(), "旧的 translate/failure.json 未清除"
+    assert runner.status("job-a").error is None
+    assert cache.is_file() and units.is_file(), "翻译缓存不得被重跑清理"
+    assert gate_audit.is_file(), "其他阶段审计文件不得被清理"
+    assert stage_state.is_file()
+    assert runner.pending() == 1
+
+
+def test_retry_keeps_the_audit_when_there_is_nothing_to_clear(tmp_path):
+    """没有历史 failure.json 时重跑照常成功（清理是幂等的）。"""
+    runner, store, _, _, _ = synthetic_runner(tmp_path)
+    create_job(store)
+    state = store.load("job-a")
+    state.status = Status.CANCELLED.value
+    store.save(state)
+
+    assert runner.retry("job-a").status == "queued"
+    assert not (store.paths("job-a").stage_dir("asr") / "refine").exists()
+    assert runner.pending() == 1
+
+
 def test_zero_exit_with_half_finished_outputs_fails_without_artifacts(tmp_path, wait_until):
     runner, store, _, _, _ = synthetic_runner(tmp_path, omit_output="compress")
     create_job(store)

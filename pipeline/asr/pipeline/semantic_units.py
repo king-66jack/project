@@ -13,8 +13,10 @@
 
 回映射不是模糊匹配：数字按 (值, 次数) 多重集核对（T-030 起不看出现
 顺序），术语按 glossary 的规定译名或 keep 原词定位；无可匹配硬锚时以源
-cue/token 边界投影定位。术语锚之间的乱序、重叠、冲突仍使整单元失败；
-数字/字面锚只作确定性提示，破坏源序或重叠时降级为提示并由边界投影兜底。
+cue/token 边界投影定位。术语锚之间的乱序、重叠、与字面锚的冲突一律只记
+``level="warning"`` + ``record_only``（与 T-056（C）同口径：形式类锚序问题
+不重试、不中止单元/作业，由边界投影兜底）；数字/字面锚只作确定性提示，
+破坏源序或重叠时降级为提示并由边界投影兜底。
 锚点之间的目标区间按源 token 余量确定性分配；空隙或空片段使整单元失败。
 全过程无 fuzzy 匹配、无 LLM 自报对齐。
 """
@@ -972,7 +974,12 @@ def _ratio_boundaries(unit: SemanticUnit, target_len: int, text: str) -> list[in
 
 def _merge_anchor_targets(unit: SemanticUnit, group: list[dict],
                           violations: list[dict]) -> list[dict]:
-    """同一目标区间的锚合并为一条（保留先出现的源位置）；cue 归属冲突记违规。"""
+    """同一目标区间的锚合并为一条（保留先出现的源位置）。
+
+    cue 归属冲突（如两术语规定同一译文，使命中落在同一目标锚但归属不同
+    cue）只记 ``level="warning"`` + ``record_only``（Lead 裁定：作业不得
+    因术语表质量而死），后到锚丢弃、由源 cue/token 边界投影兜底。
+    """
     merged: dict[tuple[int, int], dict] = {}
     for anchor in sorted(group, key=lambda item: (item["source_start"],
                                                   item["source_end"],
@@ -981,8 +988,8 @@ def _merge_anchor_targets(unit: SemanticUnit, group: list[dict],
         if key in merged:
             previous = merged[key]
             if previous["cue_id"] != anchor["cue_id"]:
-                violations.append(_violation(unit.unit_id, "unmappable",
-                                             "同一目标锚归属冲突"))
+                violations.append(_record_only(_violation(
+                    unit.unit_id, "unmappable", "同一目标锚归属冲突")))
                 continue
             previous["source_start"] = min(previous["source_start"], anchor["source_start"])
             previous["source_end"] = max(previous["source_end"], anchor["source_end"])
@@ -996,15 +1003,20 @@ def _merge_anchor_targets(unit: SemanticUnit, group: list[dict],
 
 def _gate_term_anchor_order(unit: SemanticUnit, anchors: list[dict],
                             violations: list[dict]) -> None:
-    """术语锚跨目标/源序的乱序与重叠仍是受控失败（T-030 不变）。"""
+    """术语锚跨目标/源序的乱序与重叠只记录（T-056（C）同口径宽容化）。
+
+    中文常把术语提前（如 ``addressing in data centers`` → ``数据中心的寻址``），
+    目标序与源序天然不一致；此处一律记 ``level="warning"`` + ``record_only``，
+    不进入整体重试驱动集、不中止单元/作业，由源 token/cue 边界投影兜底。
+    """
     previous: dict | None = None
     for anchor in anchors:
         if previous is not None and anchor["target_start"] < previous["target_end"]:
-            violations.append(_violation(unit.unit_id, "unmappable",
-                                         "目标锚点相互重叠"))
+            violations.append(_record_only(_violation(unit.unit_id, "unmappable",
+                                                      "目标锚点相互重叠")))
         if previous is not None and anchor["source_start"] < previous["source_start"]:
-            violations.append(_violation(unit.unit_id, "unmappable",
-                                         "目标锚点顺序与源序冲突"))
+            violations.append(_record_only(_violation(unit.unit_id, "unmappable",
+                                                      "目标锚点顺序与源序冲突")))
         previous = anchor
 
 
@@ -1014,7 +1026,8 @@ def _attach_hint_anchors(unit: SemanticUnit, chain: list[dict], hints: list[dict
 
     T-030：数字锚只是确定性位置提示，不得单独触发乱序/重叠失败。任一提示锚
     破坏源序单调或与已接入锚重叠时，整组降级为提示（确定性、可审计），由术语
-    锚与源 cue/token 边界投影兜底；字面锚与术语锚硬冲突仍按 T-027 受控失败。
+    锚与源 cue/token 边界投影兜底。字面锚与术语锚冲突同样只记
+    ``level="warning"`` + ``record_only``（T-056（C）同口径），不再受控失败。
     """
     trial = [{**item, "kinds": list(item.get("kinds", [item["kind"]]))}
              for item in chain]
@@ -1028,8 +1041,8 @@ def _attach_hint_anchors(unit: SemanticUnit, chain: list[dict], hints: list[dict
         if twin is not None:
             if twin["cue_id"] != hint["cue_id"]:
                 if hint["kind"] == "literal" and "term" in twin.get("kinds", []):
-                    violations.append(_violation(unit.unit_id, "unmappable",
-                                                 "目标锚点相互重叠"))
+                    violations.append(_record_only(_violation(
+                        unit.unit_id, "unmappable", "目标锚点相互重叠")))
                 else:
                     demoted.append({**hint, "reason": "target_anchor_conflict"})
                 continue
@@ -1055,8 +1068,8 @@ def _attach_hint_anchors(unit: SemanticUnit, chain: list[dict], hints: list[dict
         if conflict:
             if hint["kind"] == "literal" and any(
                     "term" in item.get("kinds", []) for item in conflict):
-                violations.append(_violation(unit.unit_id, "unmappable",
-                                             "目标锚点顺序与源序冲突"))
+                violations.append(_record_only(_violation(
+                    unit.unit_id, "unmappable", "目标锚点顺序与源序冲突")))
             else:
                 demoted.append({**hint, "reason": "source_order"})
             continue
@@ -1369,7 +1382,11 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
                                diagnostics=diagnostics)
     literal_anchors = _literal_source_anchors(unit, text)
     diagnostics["literal_anchors"] = literal_anchors
-    # T-030：术语锚是硬锚（严格源序门）；数字/字面锚只作确定性提示。
+    # T-030：术语锚是硬锚；数字/字面锚只作确定性提示。本轮宽容化：锚序/重叠/归属
+    # 冲突（含 _merge_anchor_targets 两术语同译文的同一目标锚冲突）一律降为
+    # warning + record_only，只落到 ``anchor_warnings`` 审计、不进整体重试驱动
+    # 集；被丢弃的冲突锚由源 cue/token 边界投影兜底（Lead 裁定：作业不得因
+    # 术语表质量而死，硬门仅缺译/A1/数字/空片段）。
     anchors = _merge_anchor_targets(unit, term_anchors, violations)
     _gate_term_anchor_order(unit, anchors, violations)
     anchors, demoted_anchors = _attach_hint_anchors(
@@ -1379,6 +1396,10 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
     term_warnings = [item for item in violations
                      if item.get("level") == "warning"
                      and str(item.get("check", "")).startswith("term_")]
+    anchor_warnings = [item for item in violations
+                       if item.get("level") == "warning"
+                       and item.get("check") == "unmappable"]
+    diagnostics["anchor_warnings"] = anchor_warnings
     anchor_errors = [item for item in violations if item.get("level") == "error"]
     if anchor_errors:
         raise TranslationError("锚点冲突或乱序", violations=anchor_errors,
@@ -1472,6 +1493,8 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
         "demoted_anchors": demoted_anchors,
         # T-056（C）：命中校验 warning（term_zh/term_keep/term_policy）只审计。
         "term_warnings": list(term_warnings),
+        # 本轮宽容化：锚序/重叠冲突只记录（level=warning + record_only）。
+        "anchor_warnings": list(anchor_warnings),
         "number_warnings": list(number_warnings),
         "fragments": fragments,
         "tolerance": diagnostics.get("tolerance", {}),

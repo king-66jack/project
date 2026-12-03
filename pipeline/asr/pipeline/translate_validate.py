@@ -673,6 +673,9 @@ def validate_semantic_response(unit, resp, cfg=None, *,
     budget_warning = mapping.get("budget_warning")
     if budget_warning:
         violations.append(budget_warning)
+    # 锚序/重叠冲突只记录（level=warning + record_only），不进 error 集、
+    # 不驱动整体重试，仅落单元审计。
+    violations.extend(mapping.get("anchor_warnings") or [])
     mapping["applied"] = applied
     number_warnings = list(mapping.get("number_warnings") or [])
     if number_warnings and warnings_path is not None:
