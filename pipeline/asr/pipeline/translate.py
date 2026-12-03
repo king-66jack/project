@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 from pipeline.config import REFINE_DIR, SUBTITLE_DIR, load_config
-from pipeline.nlp_a import resolve_glossary
+from pipeline.nlp_a import last_glossary_status, resolve_glossary
 from pipeline.ollama_client import OllamaClient, OllamaError, check_ready
 from pipeline.payload import estimate_tokens
 from pipeline.schema import Cue
@@ -29,6 +29,7 @@ from pipeline.semantic_units import (
     build_semantic_units,
     build_source_tokens,
     contract_fingerprint,
+    glossary_build_status,
     number_warning_record,
     semantic_coverage,
     unit_line_budget,
@@ -517,11 +518,16 @@ def process_video(
             with annotations_path.open("r", encoding="utf-8") as handle:
                 annotations = json.load(handle)
         source_tokens, coverage = build_source_tokens(cues, annotations)
+        # T-056：术语表=可选资源，resolve_glossary 恒宽容（缺表/坏表整门跳过）。
         glossary = resolve_glossary(
-            video, courses_path=courses_path, glossary_dir=glossary_dir, strict=True)
+            video, courses_path=courses_path, glossary_dir=glossary_dir)
+        glossary_status = last_glossary_status()
         units = build_semantic_units(
             cues, glossary, cfg, annotations=annotations,
             courses_path=courses_path, templates_dir=templates_dir)
+        if glossary_status == "loaded" and glossary_build_status() == "invalid":
+            # T-056（D）：用户自建表 surfaces 构建失败 -> 跳过术语门，记 invalid。
+            glossary_status = "invalid"
         coverage = semantic_coverage(units, source_tokens, cues)
         fingerprint = contract_fingerprint(units, cfg)
         _atomic_json(translate_dir / "units.json", {
@@ -592,6 +598,8 @@ def process_video(
                         "parsed": diagnostic.get("parsed"),
                         "violations": exc.violations, "retries": diagnostic.get("retries", 0),
                         "mapping": None,
+                        # T-056（B）：构建期 term_conflict 消解 warning 只审计。
+                        "term_warnings": list(unit.term_warnings),
                     })
                     unit_audits.append({"unit_id": unit.unit_id, "status": "failed"})
                     raise
@@ -602,6 +610,8 @@ def process_video(
                     "retries": result["retries"],
                     "tolerance_retries": result.get("tolerance_retries", 0),
                     "mapping": result["mapping"],
+                    # T-056（B）：同点/嵌套命中消解 warning（不消耗重试预算）。
+                    "term_warnings": list(unit.term_warnings),
                 })
             results[unit.unit_id] = result
             unit_audits.append({"unit_id": unit.unit_id, "status": result["status"],
@@ -612,6 +622,7 @@ def process_video(
                     "raw_output": [], "parsed": result["parsed"],
                     "violations": result.get("violations", []),
                     "retries": 0, "mapping": result["mapping"],
+                    "term_warnings": list(unit.term_warnings),
                 })
             if result["status"] == "ok":
                 ok_translated += 1
@@ -680,6 +691,12 @@ def process_video(
                        for item in result.get("violations", []))),
             "unresolved_cues": 0, "unresolved_list": [], "missing_cues": 0,
             "invalid_cues": 0, "term_units": sum(bool(unit.terms) for unit in units),
+            # T-056：术语门是可选资源。loaded/missing/unmapped/invalid 只审计，
+            # 非 loaded 表示术语门整链跳过（由 resolve_glossary 打 warning）；
+            # term_conflict 命中消解 warning 条数同样只记录，不消耗重试预算。
+            "glossary_status": glossary_status,
+            "term_conflict_warnings": sum(
+                len(unit.term_warnings) for unit in units),
             "zh_merged_over_budget": srt_stats["zh_merged_over_budget"],
             "cache_status": cache_status, "seconds": round(seconds, 2),
         }
@@ -695,6 +712,8 @@ def process_video(
               f"整体重试 {metrics['compress_retry_units']}，"
               f"宽容带重试 {metrics['tolerance_retry_units']}，"
               f"宽容带 warning {metrics['tolerance_warn_cues']}，"
+              f"术语门 {metrics['glossary_status']}"
+              f"（冲突 warning {metrics['term_conflict_warnings']}），"
               f"耗时 {seconds:.1f}s")
         return metrics
     except TranslationError as exc:
@@ -770,7 +789,7 @@ def write_bilingual_srt_for_video(
         with annotations_path.open("r", encoding="utf-8") as handle:
             annotations = json.load(handle)
     glossary = resolve_glossary(
-        video, courses_path=courses_path, glossary_dir=glossary_dir, strict=True)
+        video, courses_path=courses_path, glossary_dir=glossary_dir)
     units = build_semantic_units(
         cues, glossary, cfg, annotations=annotations,
         courses_path=courses_path, templates_dir=templates_dir)

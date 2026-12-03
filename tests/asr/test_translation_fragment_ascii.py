@@ -233,26 +233,30 @@ def test_non_source_ascii_fragment_still_error(zh):
 
 
 def test_term_keep_not_suppressed():
-    """片段放行 content_valid 后仍走 term_keep：缺 keep 原词 -> error。"""
+    """片段放行 content_valid 后仍走 term_keep：缺 keep 原词记 warning 不失败。"""
     block = _block([_cue(0, ["facebook BGP table"])],
                    terms_by_cue={0: [{"term": "BGP", "zh": "BGP",
                                       "policy": "keep"}]})
     ok, violations = validate_response(
         block, _resp((0, "facebook")), CFG, ascii_fragment_ok=True)
-    assert ok is False
+    assert ok is True  # T-056 收尾：term_keep 只 warning
     assert "term_keep" in _checks(violations)
+    assert next(v for v in violations
+                if v["check"] == "term_keep")["level"] == "warning"
     assert {"check": "content_valid"} not in violations
 
 
 def test_term_zh_not_suppressed():
-    """policy=translate 未用规定译名 -> term_zh error。"""
+    """policy=translate 未用规定译名 -> 仍记 term_zh（warning 级）。"""
     block = _block([_cue(0, ["visit facebook now"])],
                    terms_by_cue={0: [{"term": "Facebook", "zh": "脸书",
                                       "policy": "translate"}]})
     ok, violations = validate_response(
         block, _resp((0, "facebook")), CFG, ascii_fragment_ok=True)
-    assert ok is False
+    assert ok is True  # T-056 收尾：term_zh 只 warning
     assert "term_zh" in _checks(violations)
+    assert next(v for v in violations
+                if v["check"] == "term_zh")["level"] == "warning"
     assert "脸书" in next(v for v in violations
                          if v["check"] == "term_zh")["reason"]
 

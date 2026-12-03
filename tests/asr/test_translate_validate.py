@@ -3,8 +3,9 @@
 覆盖（M11 验收清单 + T-051 门清理）：cue_id 只保留“重复”一条 error（缺/多两条
 已随确定性回映射合并删除）/ 逐 cue 行数预算（en2->zh1、en1->zh<=2、en3 无预算、
 总行数与每行字数 20）/ 中文 CPS 宽容带（T-048 v2：cap 目标、超 cap 至 soft_cap
-只 warning、无效时长仍 error）/ 术语命中（translate 缺译名、keep 缺原词均拒；
-keep 大小写不敏感；未知 policy 只 warning）/ 语言纯度仅警告不拒 / 响应形态门 /
+只 warning、无效时长仍 error）/ 术语命中（T-056 收尾：translate 缺译名、keep
+缺原词只 warning+record_only，不拒块；keep 大小写不敏感；未知 policy 只
+warning）/ 语言纯度仅警告不拒 / 响应形态门 /
 build_blocks -> validate_response 集成回路。
 
 块对象用 types.SimpleNamespace 轻桩（校验器只依赖 cue_ids / cues /
@@ -333,11 +334,14 @@ def _term_block():
         1: [{"term": "BGP", "zh": "BGP", "policy": "keep"}]})
 
 
-def test_term_translate_missing_rejected():
+def test_term_translate_missing_warns_only():
+    """T-056 收尾：术语表是可选资源，片段未用规定译名只 warning（record_only）。"""
     ok, violations = validate_response(
         _term_block(), _resp((0, "没有译名的句子"), (1, "可以看到BGP表")), CFG)
-    assert not ok
+    assert ok  # warning 不拒块、不置单元失败
     assert _checks(violations) == ["term_zh"]
+    assert violations[0]["level"] == "warning"
+    assert violations[0]["record_only"] is True
     assert "拥塞控制" in violations[0]["reason"]
 
 
@@ -347,11 +351,14 @@ def test_term_translate_present_ok():
     assert ok and violations == []
 
 
-def test_term_keep_missing_rejected():
+def test_term_keep_missing_warns_only():
+    """T-056 收尾：keep 术语未保留原词只 warning（record_only）。"""
     ok, violations = validate_response(
         _term_block(), _resp((0, "拥塞控制很重要"), (1, "丢掉缩写的句子")), CFG)
-    assert not ok
+    assert ok
     assert _checks(violations) == ["term_keep"]
+    assert violations[0]["level"] == "warning"
+    assert violations[0]["record_only"] is True
 
 
 def test_term_keep_case_insensitive():
@@ -446,14 +453,15 @@ def test_slash_variant_component_hit(tmp_path):
         assert _checks(violations) == []  # 任一分量命中即无 term_zh
 
 
-def test_slash_variant_no_component_rejected(tmp_path):
-    """「主机/终端系统」：宿主 等无关译法仍拒绝（分量均未出现）。"""
+def test_slash_variant_no_component_warns_only(tmp_path):
+    """「主机/终端系统」：宿主 等无关译法仍记 term_zh，但只 warning 不失败。"""
     terms = {0: [{"term": "Host/End System", "zh": "主机/终端系统",
                   "policy": "translate"}]}
     block = _block([_cue(0, ["we studied the host here"])], terms)
     ok, violations = validate_response(block, _resp((0, "我们学习了宿主")), CFG)
-    assert not ok
+    assert ok
     assert _checks(violations) == ["term_zh"]
+    assert violations[0]["level"] == "warning"
 
 
 def test_slash_variant_data_packet(tmp_path):
@@ -466,14 +474,15 @@ def test_slash_variant_data_packet(tmp_path):
 
 
 def test_non_slash_term_requires_full_zh(tmp_path):
-    """非斜杠术语判定不变：必须完整包含译名串。"""
+    """非斜杠术语判定不变：必须完整包含译名串（未命中只 warning）。"""
     terms = {0: [{"term": "Internet", "zh": "互联网", "policy": "translate"}]}
     block = _block([_cue(0, ["the internet grows"])], terms)
     ok, _ = validate_response(block, _resp((0, "互联网在扩张")), CFG)
     assert ok
     ok, violations = validate_response(block, _resp((0, "因特网在扩张")), CFG)
-    assert not ok
+    assert ok
     assert _checks(violations) == ["term_zh"]
+    assert violations[0]["level"] == "warning"
 
 
 # ---------------------------------------------------------------------------
@@ -498,16 +507,17 @@ def test_term_zh_whitespace_normalized(tmp_path):
         assert ok, (term, actual, violations)
 
 
-def test_term_zh_whitespace_normalized_still_rejects_missing(tmp_path):
-    """空白归一不等于放宽语义：真正漏译仍拒。"""
+def test_term_zh_whitespace_normalized_still_flags_missing(tmp_path):
+    """空白归一不等于放宽语义：真正漏译仍记 term_zh（T-056 收尾后为 warning）。"""
     block = _block(
         [_cue(0, ["Clos network"])],
         {0: [{"term": "Clos Networks", "zh": "Clos 网络",
               "policy": "translate"}]})
     ok, violations = validate_response(
         block, _resp((0, "这是另一种拓扑")), CFG)
-    assert not ok
+    assert ok
     assert _checks(violations) == ["term_zh"]
+    assert violations[0]["level"] == "warning"
 
 
 def test_term_keep_whitespace_normalized(tmp_path):

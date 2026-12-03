@@ -1,7 +1,7 @@
 {
   "name": "you-can-do-it-web",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "DubStudio local video dubbing workstation",
   "type": "module",
   "main": "build/main.js",

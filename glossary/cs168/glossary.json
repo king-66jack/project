@@ -395,16 +395,6 @@
       "policy": "translate"
     },
     {
-      "term": "Forwarding Table",
-      "aliases": [],
-      "type": "term",
-      "source": "glossary.md",
-      "tier": "A",
-      "definition": "A table the router computes for itself to guide its forwarding decisions. The forwarding table is computer using the information in the peer and cost tables.",
-      "zh": "转发表",
-      "policy": "translate"
-    },
-    {
       "term": "Fragmentation",
       "aliases": [],
       "type": "term",

@@ -4,7 +4,7 @@
  * api/demo 双模式隔离；SSE、服务端 payload 与 localStorage 消费契约保持不变。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { JobPayload, Voice } from './contract.ts';
+import type { Glossary, JobPayload, Voice } from './contract.ts';
 import { ClientError, DEFAULT_VOICE_ID, isTerminal } from './contract.ts';
 import { apiClient } from './api/client.ts';
 import type { DemoScenario } from './demo/client.ts';
@@ -16,15 +16,25 @@ import type { UploadErrorInfo } from './components/CreateTaskView.tsx';
 import { CreateTaskView } from './components/CreateTaskView.tsx';
 import type { JobDeleteErrorInfo } from './components/JobHistory.tsx';
 import { describeRetryError } from './components/JobHistory.tsx';
+import {
+  GlossaryManagerView,
+  describeGlossaryDeleteError,
+  describeGlossaryImportError,
+} from './components/GlossaryManagerView.tsx';
 import { TaskDetailView } from './components/TaskDetailView.tsx';
 import { TaskLibraryView } from './components/TaskLibraryView.tsx';
 import { IconDoc, IconFilmUpload, IconFolder, IconWarning } from './components/icons.tsx';
 import { IconRefresh } from './components/icons.tsx';
+import { IconSubtitles } from './components/icons.tsx';
 import type { DeskCheckReport } from './lib/desktop.ts';
 import { readDesktopBridge } from './lib/desktop.ts';
 
 type Mode = 'api' | 'demo';
-type ViewName = 'workbench' | 'library' | 'detail';
+/**
+ * 三视图骨架不变（工作台/任务库/详情）；`glossary` 是与「音色管理」同级的资源管理视图
+ * （DESIGN §8.5：独立视图，不占创建流程、不改三视图的创建→进度→交付主流程）。
+ */
+type ViewName = 'workbench' | 'library' | 'detail' | 'glossary';
 type DetailOrigin = 'workbench' | 'library';
 interface RouteState { view: ViewName; jobId: string | null }
 
@@ -40,12 +50,14 @@ function readRoute(): RouteState {
     catch { return { view: 'library', jobId: null }; }
   }
   if (parts[0] === 'jobs') return { view: 'library', jobId: null };
+  if (parts[0] === 'glossary') return { view: 'glossary', jobId: null };
   return { view: 'workbench', jobId: null };
 }
 
 function routeHash(view: ViewName, jobId: string | null = null): string {
   if (view === 'detail' && jobId) return `#/jobs/${encodeURIComponent(jobId)}`;
   if (view === 'library') return '#/jobs';
+  if (view === 'glossary') return '#/glossary';
   return '#/workbench';
 }
 
@@ -123,6 +135,24 @@ export default function App() {
     typeof client.deleteJob === 'function' &&
     // 能力门并入 retryJob：demo 只读 client 不实现即无「重新运行」入口（DESIGN §8.1）。
     typeof client.retryJob === 'function';
+
+  /**
+   * 术语表（DESIGN §8.5 / §7.9）：可选资源，与音色同为「读列表 + 导入 + 删除」三件事。
+   * demo 只读 client 不实现三个方法 → 入口无导入/删除，也不发任何请求（列表按空态呈现）。
+   */
+  const [glossaries, setGlossaries] = useState<Glossary[] | null>(null);
+  const [glossariesLoading, setGlossariesLoading] = useState(false);
+  const [glossariesError, setGlossariesError] = useState<string | null>(null);
+  const [glossariesReload, setGlossariesReload] = useState(0);
+  const [importingGlossary, setImportingGlossary] = useState(false);
+  const [deletingGlossaryCourse, setDeletingGlossaryCourse] = useState<string | null>(null);
+  const [confirmingGlossaryCourse, setConfirmingGlossaryCourse] = useState<string | null>(null);
+  const [glossaryActionError, setGlossaryActionError] = useState<UploadErrorInfo | null>(null);
+  const canManageGlossaries =
+    mode === 'api' &&
+    typeof client.listGlossaries === 'function' &&
+    typeof client.importGlossary === 'function' &&
+    typeof client.deleteGlossary === 'function';
 
   const [file, setFile] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState<UploadErrorInfo | null>(null);
@@ -206,6 +236,19 @@ export default function App() {
     setDetailLoading(false);
     navigate('workbench', null, true);
   }, [client, navigate]);
+
+  /**
+   * 术语表状态随模式切换重置。单独成块，避免改动上面 T-024 生产隔离投影块
+   * （vite.config.ts 按字节替换）——投影后 mode 恒为 'api'，这里只会清回 null。
+   */
+  useEffect(() => {
+    setGlossaries(mode === 'demo' ? [] : null);
+    setGlossariesError(null);
+    setGlossaryActionError(null);
+    setImportingGlossary(false);
+    setDeletingGlossaryCourse(null);
+    setConfirmingGlossaryCourse(null);
+  }, [client, mode]);
 
   useEffect(() => () => unsubscribeRef.current?.(), []);
 
@@ -336,6 +379,36 @@ export default function App() {
     };
   }, [client, voicesReload]);
 
+  /**
+   * 术语表列表：仅 api 模式且 client 具备三个方法时请求 GET /api/glossaries。
+   * demo 不发任何请求（无 API 依赖），按空态呈现只读语义（DESIGN §8.2/§8.5）。
+   */
+  useEffect(() => {
+    if (!canManageGlossaries || !client.listGlossaries) {
+      setGlossaries(mode === 'demo' ? [] : null);
+      setGlossariesLoading(false);
+      setGlossariesError(null);
+      return;
+    }
+    let cancelled = false;
+    setGlossariesLoading(true);
+    setGlossariesError(null);
+    client
+      .listGlossaries()
+      .then((payload) => {
+        if (!cancelled) setGlossaries(payload.glossaries);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setGlossariesError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        if (!cancelled) setGlossariesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, canManageGlossaries, glossariesReload, mode]);
+
   const jobId = job?.id ?? null;
   const bilingualUrl = job?.artifacts.find((artifact) => artifact.kind === 'bilingual_srt')?.url ?? null;
 
@@ -445,6 +518,41 @@ export default function App() {
       setVoiceDeleteError({ title, code, message });
     } finally {
       setDeletingVoiceId(null);
+    }
+  }
+
+  /**
+   * 导入术语表（DESIGN §7.9）：multipart POST；成功即刷新列表。
+   * 400 glossary_invalid / 507 映射为可读错误条，失败向表单抛出以保留用户输入。
+   */
+  async function handleImportGlossary(course: string, file: File, videos: string[]): Promise<void> {
+    if (!client.importGlossary) return;
+    setImportingGlossary(true);
+    setGlossaryActionError(null);
+    try {
+      await client.importGlossary(course, file, videos);
+      setGlossariesReload((n) => n + 1);
+    } catch (error) {
+      setGlossaryActionError(describeGlossaryImportError(error));
+      throw error;
+    } finally {
+      setImportingGlossary(false);
+    }
+  }
+
+  /** 删除课程术语表：二次确认后在行内删除，404/400 可读呈现，结束后刷新列表。 */
+  async function handleDeleteGlossary(course: string): Promise<void> {
+    if (!client.deleteGlossary || deletingGlossaryCourse) return;
+    setConfirmingGlossaryCourse(null);
+    setDeletingGlossaryCourse(course);
+    setGlossaryActionError(null);
+    try {
+      await client.deleteGlossary(course);
+    } catch (error) {
+      setGlossaryActionError(describeGlossaryDeleteError(course, error));
+    } finally {
+      setDeletingGlossaryCourse(null);
+      setGlossariesReload((n) => n + 1);
     }
   }
 
@@ -682,6 +790,15 @@ export default function App() {
             <IconDoc size={18} />
             <span>任务库</span>
           </button>
+          <button
+            type="button"
+            className={route.view === 'glossary' ? 'nav-item active' : 'nav-item'}
+            aria-current={route.view === 'glossary' ? 'page' : undefined}
+            onClick={() => navigate('glossary')}
+          >
+            <IconSubtitles size={18} />
+            <span>术语表</span>
+          </button>
         </nav>
 
         {desktopBridge ? (
@@ -789,6 +906,25 @@ export default function App() {
               onDelete={handleDeleteJob}
               onRetry={canManageHistory ? handleRetryJob : undefined}
               onCreate={() => navigate('workbench')}
+            />
+          ) : null}
+
+          {route.view === 'glossary' ? (
+            <GlossaryManagerView
+              mode={mode}
+              glossaries={glossaries}
+              loading={glossariesLoading}
+              error={glossariesError}
+              canManage={canManageGlossaries}
+              importing={importingGlossary}
+              deletingCourse={deletingGlossaryCourse}
+              confirmingCourse={confirmingGlossaryCourse}
+              actionError={glossaryActionError}
+              onRetry={() => setGlossariesReload((n) => n + 1)}
+              onImport={handleImportGlossary}
+              onConfirmDelete={setConfirmingGlossaryCourse}
+              onCancelConfirm={() => setConfirmingGlossaryCourse(null)}
+              onDelete={handleDeleteGlossary}
             />
           ) : null}
 

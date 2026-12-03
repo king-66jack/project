@@ -296,8 +296,8 @@ def test_two_blocks_with_narrow_max_cues(env):
 def test_compress_ladder_feedback_retry(env):
     """T-055：行宽预算超限不再驱动重试，照常发布并保留 warning 审计。
 
-    重试反馈回路本身仍由 error 级硬门驱动（见
-    ``test_compress_feedback_lists_required_term_zh`` 的 term_zh 用例）。
+    重试反馈回路本身仍由 error 级硬门驱动（术语漏用自 T-056 收尾起只是
+    warning，不再进反馈，见 ``test_term_zh_miss_warns_without_retry``）。
     """
     # unit_0002 译文注入超长文本（> cap 合计），旧口径下触发行宽硬失败并重试；
     # T-055 后预算只记 warning，因此只应有 2 次调用。
@@ -320,17 +320,22 @@ def test_compress_ladder_feedback_retry(env):
     assert env.bilingual.exists()
 
 
-def test_compress_feedback_lists_required_term_zh(env):
+def test_term_zh_miss_warns_without_retry(env):
+    """T-056 收尾：术语漏用只落 warning 审计，不再驱动压缩重试。"""
     env.state["responses"] = [
         _zh_for(list(range(6)), {1: "转发每个数据包"}),
-        _zh_for(list(range(6))), _zh_for(list(range(6, 12))),
+        _zh_for(list(range(6, 12))),
     ]
     metrics = _run(env)
-    feedback = env.state["calls"][1]["prompt"]
-    assert "[term_zh]" in feedback
-    assert "router: policy=translate, required=路由器" in feedback
-    assert '"source_cue_ids": [0, 1, 2, 3, 4, 5]' in feedback
-    assert metrics["compress_retry_units"] == 1 and metrics["unresolved_cues"] == 0
+    assert len(env.state["calls"]) == 2  # 单元级术语 warning 不消费重试预算
+    assert metrics["compress_retry_units"] == 0 and metrics["unresolved_cues"] == 0
+    audit = json.loads(
+        (env.translate_dir / "units" / "unit_0001.json").read_text(encoding="utf-8"))
+    assert audit["status"] == "ok" and audit["retries"] == 0
+    term = [item for item in audit["violations"] if item["check"] == "term_zh"]
+    assert term, audit["violations"]
+    assert term[0]["level"] == "warning" and term[0]["record_only"] is True
+    assert env.bilingual.exists()
 
 
 def test_fold_two_lines_mechanical_step(env):

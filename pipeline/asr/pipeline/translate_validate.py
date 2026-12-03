@@ -464,7 +464,10 @@ def _cue_check_violations(block, by_id: dict[int, str], cfg, *,
                 "cps_max": budget["cps_max"],
                 "retry_recommended": tier == "C"})
 
-        # 门 4：术语命中（build_blocks 注入项逐条核对）
+        # 门 4：术语命中（build_blocks 注入项逐条核对）。
+        # T-056 收尾：术语表是可选资源，片段完全不含术语只记 warning +
+        # record_only（与单元层 validate_terms 同口径），不再使片段/单元失败；
+        # 缺译/A1/数字/T-025 等其他硬门不变。
         zh_flat = zh.replace("\n", "")
         for term in block.terms_by_cue.get(cue_id, []):
             policy = str(term.get("policy", ""))
@@ -474,14 +477,15 @@ def _cue_check_violations(block, by_id: dict[int, str], cfg, *,
                     bad.append({"cue_id": cue_id, "check": "term_zh",
                                 "reason": f"术语「{term['term']}」"
                                           f"未使用译名「{zh_value}」",
-                                "level": "error"})
+                                "level": "warning", "record_only": True})
             elif policy == "keep":
                 name = str(term.get("term", ""))
                 if name and _squash_ws(name).casefold() not in \
                         _squash_ws(zh_flat).casefold():
                     bad.append({"cue_id": cue_id, "check": "term_keep",
                                 "reason": f"keep 术语「{name}」"
-                                          f"未保留英文原词", "level": "error"})
+                                          f"未保留英文原词",
+                                "level": "warning", "record_only": True})
             else:
                 bad.append({"cue_id": cue_id, "check": "term_policy",
                             "reason": f"术语「{term.get('term')}」policy "

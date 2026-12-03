@@ -5,9 +5,12 @@
  */
 import type {
   CreateJobResult,
+  DeleteGlossaryResult,
   DeleteJobResult,
   DeleteVoiceResult,
   Disposition,
+  GlossariesPayload,
+  ImportGlossaryResult,
   JobClient,
   JobPayload,
   JobsPayload,
@@ -76,6 +79,38 @@ export const apiClient: JobClient = {
     return requestJson<DeleteVoiceResult>(`/api/voices/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
+  },
+
+  /**
+   * GET /api/glossaries → {glossaries:[{course,term_count,videos,updated_at,kind}]}（§7.9）。
+   * 术语表是可选资源：空数组表示未配置，翻译照常运行、不启用术语约束（SPEC §8）。
+   */
+  listGlossaries() {
+    return requestJson<GlossariesPayload>('/api/glossaries');
+  },
+
+  /**
+   * POST /api/glossaries/{course} multipart：file(.json ≤5MiB) + 可选 videos（逗号分隔的
+   * 视频 stem，服务端写回 courses.yaml）→ 201 {course,term_count,skipped,kind:"imported"}（§7.9）。
+   * 前端预校验在 GlossaryManagerView 完成（超限/非 .json 不发请求）；
+   * 400 glossary_invalid / 507 统一错误体 {code,message} 经 ClientError 透出。
+   */
+  importGlossary(course: string, file: File, videos?: string[]) {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    if (videos && videos.length > 0) form.append('videos', videos.join(','));
+    return requestJson<ImportGlossaryResult>(
+      `/api/glossaries/${encodeURIComponent(course)}`,
+      { method: 'POST', body: form },
+    );
+  },
+
+  /** DELETE /api/glossaries/{course} → 200 {course,deleted:true}；不存在 404（§7.9）。 */
+  deleteGlossary(course: string) {
+    return requestJson<DeleteGlossaryResult>(
+      `/api/glossaries/${encodeURIComponent(course)}`,
+      { method: 'DELETE' },
+    );
   },
 
   /** POST /api/jobs multipart：video 必填、voice_id 可选默认 voice_odette；202/400/507（§7.1） */

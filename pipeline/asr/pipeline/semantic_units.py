@@ -71,6 +71,15 @@ def _violation(unit_id: str | None, check: str, reason: str, **extra) -> dict:
             "level": "error", **extra}
 
 
+def _record_only(violation: dict) -> dict:
+    """T-056（C）：术语命中校验降级为 ``level="warning"`` + ``record_only``。
+
+    降级后的条目经 ``validate_semantic_response`` 的 ``level=="error"`` 过滤，
+    不触发重试、不置 ``translation_failed``、不中止发布。
+    """
+    return {**violation, "level": "warning", "record_only": True}
+
+
 def _cfg_value(cfg: dict, section: str, key: str):
     try:
         return cfg[section][key]
@@ -95,6 +104,9 @@ class SemanticUnit:
     numeric_occurrences: list[dict] = field(default_factory=list)
     payload: dict = field(default_factory=dict)
     prompt: str = ""
+    # T-056（B）：嵌套/same-span 命中消解后的 term_conflict warning，只随
+    # translate 单元审计落盘，**不参与** audit_dict/contract_fingerprint。
+    term_warnings: list[dict] = field(default_factory=list)
 
     @property
     def terms_by_cue(self) -> dict[int, list[dict]]:
@@ -282,9 +294,38 @@ def build_source_tokens(cues: list[Cue], annotations: list[dict] | None = None
     return tokens, coverage
 
 
+# T-056（D）：用户自建表在 glossary→surfaces 构建期失败只跳过术语门，绝不
+# 上抛；状态经 ``glossary_build_status()`` 传给 translate 落
+# ``glossary_status`` 审计（invalid = 构建失败，等效无表）。
+_GLOSSARY_BUILD_STATUS = "loaded"
+
+
+def glossary_build_status() -> str:
+    """最近一次 ``build_semantic_units`` 的术语表构建状态（T-056，只读审计）。
+
+    取值：``loaded``（surfaces 构建成功；无表时保持上一状态）/ ``invalid``
+    （构建期形态/长度/策略错误，已跳过术语门）。
+    """
+    return _GLOSSARY_BUILD_STATUS
+
+
 def _prepare_glossary(glossary: dict | None, cfg: dict) -> tuple[dict, dict]:
+    """T-056 宽容包装：构建失败只记 warning 并返回空 surfaces（等效无表）。"""
+    global _GLOSSARY_BUILD_STATUS
     if not glossary:
         return {}, {}
+    try:
+        surfaces, meta = _prepare_glossary_strict(glossary, cfg)
+    except TranslationError as exc:
+        _GLOSSARY_BUILD_STATUS = "invalid"
+        print(f"警告: 术语表构建失败，跳过术语门（{exc}）")
+        return {}, {}
+    _GLOSSARY_BUILD_STATUS = "loaded"
+    return surfaces, meta
+
+
+def _prepare_glossary_strict(glossary: dict, cfg: dict) -> tuple[dict, dict]:
+    """glossary -> surfaces/meta；形态错误抛 ``TranslationError``（仅内部用）。"""
     raw_terms = glossary.get("terms")
     if not isinstance(raw_terms, list):
         raise TranslationError("glossary.terms 必须是数组", violations=[
@@ -326,22 +367,64 @@ def _prepare_glossary(glossary: dict | None, cfg: dict) -> tuple[dict, dict]:
     return surfaces, _term_meta(glossary)
 
 
-def _term_conflicts(records: list[dict]) -> list[dict]:
-    bad: list[dict] = []
-    by_span: dict[tuple[int, int], list[dict]] = {}
-    for record in records:
-        by_span.setdefault((record["start"], record["end"]), []).append(record)
-    for span, matches in by_span.items():
-        names = {match["term"] for match in matches}
-        if len(names) > 1:
-            bad.append(_violation(None, "term_conflict",
-                                  f"源区间 {span} 命中冲突术语 {sorted(names)}"))
-    ordered = sorted(records, key=lambda item: (item["start"], item["end"]))
-    for left, right in zip(ordered, ordered[1:]):
-        if right["start"] < left["end"] and (
-                right["start"], right["end"]) != (left["start"], left["end"]):
-            bad.append(_violation(None, "term_conflict", "术语源区间相互重叠"))
-    return bad
+def _term_conflict_warning(kept: dict, dropped: list[dict]) -> dict:
+    """T-056（B）：冲突消解只记 warning + record_only，structure 与 violations 同构。"""
+    spans = {(item["start"], item["end"]) for item in dropped}
+    kept_span = (kept["start"], kept["end"])
+    if spans == {kept_span}:
+        reason = f"same-span 冲突保留 {kept['term']}"
+    elif all(kept_span[0] <= item["start"] and item["end"] <= kept_span[1]
+             for item in dropped):
+        reason = (f"术语源区间被 {kept['term']} 包含，保留最长命中"
+                  f"（丢弃 {[item['term'] for item in dropped]}）")
+    else:
+        reason = (f"术语源区间部分重叠，保留最长命中 {kept['term']}"
+                  f"（丢弃 {[item['term'] for item in dropped]}）")
+    return {
+        "check": "term_conflict", "level": "warning", "record_only": True,
+        "reason": reason,
+        "dropped": [{"term": item["term"], "span": [item["start"], item["end"]]}
+                    for item in dropped],
+        "level_detail": ("T-056 术语表=可选资源：同点/嵌套/部分重叠命中"
+                         "只记 warning，不中止作业"),
+    }
+
+
+def _resolve_term_records(records: list[dict]) -> tuple[list[dict], list[dict]]:
+    """T-056（B）：确定性消解术语命中冲突，返回 ``(kept_records, warnings)``。
+
+    规则（同 DESIGN §5.18，**任何情况不抛错**）：
+    1. same-span（``(start, end)`` 相同）且 term 集合 >1 -> 保留 term 字典序
+       首个；2. 严格包含（含 same-span 外的包含关系）与 3. 部分重叠 -> 保留
+       token 跨度 ``end-start`` 最长者（并列取 start 更小者，再并列回规则 1
+       的 term 字典序）；被丢弃命中各并入一条 ``term_conflict`` warning。
+    实现为“最长优先”贪心：排序键 ``(-跨度, start, term)`` 唯一确定保留集合。
+    """
+    if not records:
+        return [], []
+    ordered = sorted(records, key=lambda item: (
+        item["start"] - item["end"], item["start"], str(item["term"])))
+    kept: list[dict] = []
+    conflicts: dict[tuple, list[dict]] = {}
+    for record in ordered:
+        keeper = next((other for other in kept
+                       if record["start"] < other["end"]
+                       and other["start"] < record["end"]), None)
+        if keeper is None:
+            kept.append(record)
+            continue
+        conflicts.setdefault(
+            (keeper["start"], keeper["end"], keeper["term"]), []).append(record)
+    kept.sort(key=lambda item: (item["start"], item["end"], str(item["term"])))
+    warnings = [_term_conflict_warning(
+        item, conflicts[(item["start"], item["end"], item["term"])])
+        for item in kept
+        if (item["start"], item["end"], item["term"]) in conflicts]
+    return kept, warnings
+
+
+# 旧名别名（T-056 前的 ``_term_conflicts`` 调用/文档仍可解析）。
+_term_conflicts = _resolve_term_records
 
 
 _NUMBER_WORDS = {
@@ -720,6 +803,11 @@ def write_number_warnings(path, unit_id: str | None = None, attempt: int = 1,
 
 
 def validate_terms(unit: SemanticUnit, zh_text: str) -> tuple[list[dict], list[dict]]:
+    """术语命中校验（T-056：全部降级为 warning + record_only，只记录不中止）。
+
+    次数匹配时术语锚照常产出并参与回映射；次数不一致的术语**不产出锚**，
+    该术语的回映射退化为数字/字面/cue 边界投影（DESIGN §5.18 预期宽容行为）。
+    """
     violations: list[dict] = []
     anchors: list[dict] = []
     for term in unit.terms:
@@ -728,22 +816,24 @@ def validate_terms(unit: SemanticUnit, zh_text: str) -> tuple[list[dict], list[d
         if policy == "translate":
             variants = [part.strip() for part in str(term["zh"]).split("/") if part.strip()]
             if not variants:
-                violations.append(_violation(unit.unit_id, "term_zh",
-                                             f"术语 {term['term']} 无规定译名"))
+                violations.append(_record_only(_violation(
+                    unit.unit_id, "term_zh",
+                    f"术语 {term['term']} 无规定译名")))
                 continue
             matches = sorted({match for variant in variants
                               for match in _literal_matches(zh_text, variant, casefold=False)})
         elif policy == "keep":
             matches = _literal_matches(zh_text, str(term["term"]), casefold=True)
         else:
-            violations.append(_violation(unit.unit_id, "term_policy",
-                                         f"术语 {term['term']} policy={policy!r}"))
+            violations.append(_record_only(_violation(
+                unit.unit_id, "term_policy",
+                f"术语 {term['term']} policy={policy!r}")))
             continue
         if len(matches) != len(source):
-            violations.append(_violation(
+            violations.append(_record_only(_violation(
                 unit.unit_id, "term_keep" if policy == "keep" else "term_zh",
                 f"术语 {term['term']} 次数不一致: 源 {len(source)}, 译 {len(matches)}",
-                term=term["term"], expected=len(source), actual=len(matches)))
+                term=term["term"], expected=len(source), actual=len(matches))))
             continue
         for occurrence, (start, end) in zip(sorted(source, key=lambda item: item["start"]), matches):
             anchors.append({
@@ -1253,7 +1343,10 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
             _violation(unit.unit_id, "zh_empty", "zh_text 为空")])
     number_matches, number_warnings = _match_number_occurrences(unit, text)
     term_violations, term_anchors = validate_terms(unit, text)
+    # T-056（C）：术语命中 violation 已降级为 warning + record_only，只有
+    # error 级条目（其余硬门）才中止映射。
     violations = list(term_violations)
+    term_errors = [item for item in violations if item.get("level") == "error"]
     number_anchors: list[dict] = []
     for source, target in number_matches:
         number_anchors.append({
@@ -1271,8 +1364,8 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
         "term_anchors": term_anchors,
         "fragments": [],
     }
-    if violations:
-        raise TranslationError("术语硬门失败", violations=violations,
+    if term_errors:
+        raise TranslationError("术语硬门失败", violations=term_errors,
                                diagnostics=diagnostics)
     literal_anchors = _literal_source_anchors(unit, text)
     diagnostics["literal_anchors"] = literal_anchors
@@ -1283,9 +1376,14 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
         unit, anchors, number_anchors + literal_anchors, violations)
     diagnostics["demoted_anchors"] = demoted_anchors
     diagnostics["anchors"] = anchors
-    if violations:
-        raise TranslationError("锚点冲突或乱序", violations=violations,
-                               diagnostics=diagnostics)
+    term_warnings = [item for item in violations
+                     if item.get("level") == "warning"
+                     and str(item.get("check", "")).startswith("term_")]
+    anchor_errors = [item for item in violations if item.get("level") == "error"]
+    if anchor_errors:
+        raise TranslationError("锚点冲突或乱序", violations=anchor_errors,
+                               diagnostics={**diagnostics,
+                                            "term_warnings": term_warnings})
     mapping_algorithm = "ordered_number_term_literal_anchors_v1"
     if len(unit.cues) == 1:
         boundaries = [0, len(text)]
@@ -1372,6 +1470,8 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
         "non_overlapping": True,
         "anchors": anchors,
         "demoted_anchors": demoted_anchors,
+        # T-056（C）：命中校验 warning（term_zh/term_keep/term_policy）只审计。
+        "term_warnings": list(term_warnings),
         "number_warnings": list(number_warnings),
         "fragments": fragments,
         "tolerance": diagnostics.get("tolerance", {}),
@@ -1439,12 +1539,10 @@ def build_semantic_units(cues: list[Cue], glossary: dict | None = None,
         for record in records:
             record["source_start"] = tokens[record["start"]]["char_start"]
             record["source_end"] = tokens[record["end"] - 1]["char_end"]
-        conflicts = _term_conflicts(records)
-        if conflicts:
-            raise TranslationError(f"{unit_id} 术语源区间冲突",
-                                   violations=conflicts)
+        # T-056（B）：嵌套/same-span 命中确定性消解，只记 warning 不抛错。
+        kept_records, term_warnings = _resolve_term_records(records)
         terms: list[dict] = []
-        for record in records:
+        for record in kept_records:
             term = {key: record[key] for key in ("term", "zh", "policy")}
             if term not in terms:
                 terms.append(term)
@@ -1479,10 +1577,11 @@ def build_semantic_units(cues: list[Cue], glossary: dict | None = None,
             cues=list(group),
             tokens=tokens,
             terms=terms,
-            term_occurrences=records,
+            term_occurrences=kept_records,
             numeric_occurrences=_english_numeric_occurrences(tokens),
             payload=payload,
             prompt=prompt,
+            term_warnings=term_warnings,
         ))
     return units
 

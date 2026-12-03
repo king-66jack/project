@@ -76,6 +76,49 @@ export interface DeleteVoiceResult {
   deleted: boolean;
 }
 
+/**
+ * 术语表来源（DESIGN §7.9）：builtin=随安装包分发且未被用户覆盖，
+ * imported=用户导入（覆盖内置表后也算 imported）。
+ */
+export type GlossaryKind = 'builtin' | 'imported';
+
+/** GET /api/glossaries 单项（DESIGN §7.9，字段固定，不增不减）。 */
+export interface Glossary {
+  course: string;
+  term_count: number;
+  videos: string[];
+  updated_at: string | null;
+  kind: GlossaryKind;
+}
+
+/** GET /api/glossaries 200 响应（DESIGN §7.9）：列出课程映射内的全部 course。 */
+export interface GlossariesPayload {
+  glossaries: Glossary[];
+}
+
+/** POST /api/glossaries/{course} 201 响应（DESIGN §7.9）：skipped=被剔除的非法条目数。 */
+export interface ImportGlossaryResult {
+  course: string;
+  term_count: number;
+  skipped: number;
+  kind: 'imported';
+}
+
+/** DELETE /api/glossaries/{course} 200 响应（DESIGN §7.9）：不存在 404 glossary_not_found。 */
+export interface DeleteGlossaryResult {
+  course: string;
+  deleted: boolean;
+}
+
+/**
+ * 术语表导入冻结上限（DESIGN §7.9）：5 MiB = 5242880 字节（二进制口径，二进制流式计数）。
+ * 前端据此预校验，超限不发请求；服务端仍以 400 glossary_invalid / 507 为准。
+ */
+export const GLOSSARY_FILE_MAX_BYTES = 5242880;
+
+/** course 路径参数冻结约束（DESIGN §7.9），前端预校验同一口径。 */
+export const GLOSSARY_COURSE_PATTERN = /^[a-z0-9][a-z0-9_]{0,31}$/;
+
 /** GET /api/jobs 200 响应（DESIGN §7.7）：元素与 §7.2 payload 同构，按 id 降序。 */
 export interface JobsPayload {
   jobs: JobPayload[];
@@ -180,6 +223,15 @@ export interface JobClient {
    * 仅生产 client 实现；demo 只读 client 不实现（UI 以方法是否存在决定展示入口）。
    */
   retryJob?(id: string): Promise<JobPayload>;
+  /**
+   * 课程术语表（DESIGN §7.9）：术语表是**可选资源**——有表默认启用术语门，
+   * 无表自动跳过、翻译照常（SPEC §8）。仅生产 client 实现；demo 只读 client 不实现
+   * （不列真实表、不导入、不删除，无 API 依赖，DESIGN §8.2/§8.5）。
+   * UI 以方法是否存在决定是否展示管理入口（照 createVoice/deleteVoice 的能力门控型）。
+   */
+  listGlossaries?(): Promise<GlossariesPayload>;
+  importGlossary?(course: string, file: File, videos?: string[]): Promise<ImportGlossaryResult>;
+  deleteGlossary?(course: string): Promise<DeleteGlossaryResult>;
   createJob(file: File | null, voiceId: string): Promise<CreateJobResult>;
   getJob(id: string): Promise<JobPayload>;
   cancelJob(id: string): Promise<{ status: JobStatus }>;

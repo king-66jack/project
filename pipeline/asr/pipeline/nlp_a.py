@@ -161,6 +161,26 @@ def scan_candidates(words: list[Word], cfg: dict) -> list[Edit]:
     return candidates
 
 
+# T-056：术语表=可选资源（Lead 批准，SPEC §6 增补）。resolve_glossary 恒
+# 宽容，术语门状态经 ``last_glossary_status()`` 读取，由 translate 落
+# ``translate/metrics.json`` 的 ``glossary_status`` 审计字段。
+GLOSSARY_STATUSES = ("loaded", "missing", "unmapped", "invalid")
+_LAST_GLOSSARY_STATUS = "unmapped"
+
+
+def last_glossary_status() -> str:
+    """最近一次 ``resolve_glossary`` 的术语门状态（T-056，只读审计）。"""
+    return _LAST_GLOSSARY_STATUS
+
+
+def _record_glossary_status(status: str) -> None:
+    """记状态并（非 loaded 时）打印统一 warning：术语门未启用。"""
+    global _LAST_GLOSSARY_STATUS
+    _LAST_GLOSSARY_STATUS = status
+    if status != "loaded":
+        print(f"警告: 未配置术语表，术语门未启用（status={status}）")
+
+
 def resolve_glossary(
     video: str,
     *,
@@ -170,8 +190,15 @@ def resolve_glossary(
 ) -> dict | None:
     """courses.yaml 找 video 所属 course -> GLOSSARY_DIR/<course>/glossary.json。
 
-    未映射 / courses.yaml 缺失或为空 -> 警告 + 返回 None；strict=True
-    时，已声明课程却缺术语表、配置损坏或策略非法必须显式失败（T-027）。
+    T-056：术语表是可选项，本函数**恒宽容**——表缺失（missing）/ 无 courses
+    映射或视频未映射（unmapped）/ 解析或校验失败（invalid）一律记
+    ``last_glossary_status()`` + 警告并返回 None，整个术语门跳过，翻译照常。
+    ``strict`` 形参仅为兼容既有调用方保留，不再改变行为（旧 T-027 的
+    ``strict=True`` 硬失败路径已按 SPEC §6 T-056 增补废弃）。
+
+    坏表口径：glossary.json 读取失败（权限/IO 错误、非 UTF-8 编码、非法
+    JSON）或校验失败均按 invalid 处理——记状态 + 警告并返回 None，坏表
+    整门跳过，绝不使作业硬失败。
     """
     courses_path = (
         courses_path if courses_path is not None else SCRIPT_DIR / "courses.yaml")
@@ -181,16 +208,17 @@ def resolve_glossary(
         data = load_config(courses_path)
     except FileNotFoundError as exc:
         print(f"警告: 读取 {courses_path} 失败，跳过术语匹配: {exc}")
+        _record_glossary_status("unmapped")
         return None
     except ValueError as exc:
-        if strict:
-            raise
         print(f"警告: 读取 {courses_path} 失败，跳过术语匹配: {exc}")
+        _record_glossary_status("unmapped")
         return None
 
     courses = data.get("courses") if isinstance(data, dict) else None
     if not isinstance(courses, dict) or not courses:
         print(f"警告: {courses_path} 无 courses 映射，跳过术语匹配")
+        _record_glossary_status("unmapped")
         return None
 
     course_name = None
@@ -201,29 +229,29 @@ def resolve_glossary(
             break
     if course_name is None:
         print(f"警告: {video} 未映射到任何 course，跳过术语匹配")
+        _record_glossary_status("unmapped")
         return None
 
     glossary_path = glossary_dir / course_name / "glossary.json"
     if not glossary_path.exists():
-        if strict:
-            raise FileNotFoundError(f"T-027 术语表缺失: {glossary_path}")
         print(f"警告: 术语表缺失，跳过术语匹配: {glossary_path}")
+        _record_glossary_status("missing")
         return None
+    # UnicodeDecodeError 是 ValueError 的子类，一并列出保持可读。
     try:
         with glossary_path.open("r", encoding="utf-8") as f:
             glossary = json.load(f)
-    except json.JSONDecodeError as exc:
-        if strict:
-            raise
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
         print(f"警告: 术语表解析失败，跳过术语匹配: {glossary_path} ({exc})")
+        _record_glossary_status("invalid")
         return None
     try:
         validate_glossary(glossary)
     except ValueError as exc:
-        if strict:
-            raise
         print(f"警告: 术语表校验失败，跳过术语匹配: {glossary_path} ({exc})")
+        _record_glossary_status("invalid")
         return None
+    _record_glossary_status("loaded")
     return glossary
 
 

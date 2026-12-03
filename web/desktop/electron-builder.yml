@@ -88,6 +88,15 @@ extraResources:
     to: ffmpeg
     filter:
       - "**/*"
+  # T-058 术语表载荷（docs/DESIGN.md §11.4）：术语表是可选资源，随包携带已修好的
+  # cs168 等课程表，落安装目录 resources\glossary（config.py 安装态 GLOSSARY_DIR 同址）。
+  # 只带各 course 的 glossary.json；materials/、candidates.tsv、zh_review.tsv、
+  # mine_candidates.json、term_pool.json 等构建中间物一律不带。
+  - from: ../glossary
+    to: glossary
+    filter:
+      - "**/glossary.json"
+      - "!**/materials/**"
 
 asar: true
 asarUnpack:

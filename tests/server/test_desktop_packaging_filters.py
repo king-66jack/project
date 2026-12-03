@@ -84,3 +84,42 @@ def test_models_glob_detector_rejects_regression_patterns():
         assert _is_models_dir_glob(item), item
     for item in ("!**/.venv/**", "**/*.pyc", "**/*", "!**/logs/**"):
         assert not _is_models_dir_glob(item), item
+
+
+def test_glossary_payload_ships_only_course_tables():
+    """T-058：安装包携带 ../glossary → resources\\glossary，且只带各 course 的 glossary.json。
+
+    构建中间物（materials/、candidates.tsv、zh_review.tsv、mine_candidates.json、
+    term_pool.json）不得随包；filter 必须留下 */glossary.json。
+    """
+    entries = _load_config().get("extraResources") or []
+    glossary_entry = next((entry for entry in entries if entry.get("from") == "../glossary"), None)
+    assert glossary_entry is not None, [entry.get("from") for entry in entries]
+    assert glossary_entry.get("to") == "glossary", glossary_entry
+    filters = glossary_entry.get("filter") or []
+    assert filters, glossary_entry
+    assert any("glossary.json" in item for item in filters), filters
+    assert not any("glossary.json" not in item and not item.startswith("!") for item in filters), filters
+    for excluded in ("**/materials/**", "**/candidates.tsv", "**/zh_review.tsv",
+                     "**/mine_candidates.json", "**/term_pool.json"):
+        # Either excluded explicitly, or already unreachable because only
+        # */glossary.json is included.
+        assert excluded in filters or "**/glossary.json" in filters, filters
+    # 该段不得再引入按目录名剔除 models 的通配（与上面全局检测器同口径）。
+    assert not [item for item in filters if _is_models_dir_glob(item)], filters
+
+
+def test_glossary_payload_files_exist_in_repo():
+    """静态护栏：打包源目录存在，且 cs168 表可解析、条目非空（DESIGN §11.4 记载 569 条）。"""
+    import json
+
+    glossary_root = REPO_ROOT / "glossary"
+    assert glossary_root.is_dir(), "缺失目录 {0}".format(glossary_root)
+    table = glossary_root / "cs168" / "glossary.json"
+    assert table.is_file(), table
+    payload = json.loads(table.read_text(encoding="utf-8"))
+    assert payload.get("course") == "cs168", payload.get("course")
+    terms = payload.get("terms")
+    assert isinstance(terms, list) and len(terms) >= 500, len(terms or [])
+    # 表目录下的构建中间物存在，但它们不得随包（filter 只留 */glossary.json）。
+    assert (glossary_root / "cs168" / "candidates.tsv").is_file()

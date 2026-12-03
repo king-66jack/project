@@ -23,6 +23,7 @@ from pipeline.semantic_units import (
     TranslationError,
     build_semantic_units,
     build_source_tokens,
+    glossary_build_status,
     map_unit_to_cues,
     numeric_occurrences,
     semantic_coverage,
@@ -678,12 +679,22 @@ def test_weak_singular_reorder_is_multiset_equal():
 @pytest.mark.parametrize("zh,check", [
     ("发送更新", "term_zh"), ("路由器路由器发送BGP更新", "term_zh"),
     ("路由器发送更新", "term_keep"), ("路由器发送BGP BGP更新", "term_keep")])
-def test_term_missing_duplicate_and_keep_are_hard_failures(case_dir, zh, check):
+def test_term_missing_duplicate_and_keep_warn_only(case_dir, zh, check):
+    """T-056：术语表可选资源，缺译/次数不一致只 warning + record_only，不失败。
+
+    片段层（violations）与单元层（mapping.term_warnings）任一通道记录即可。
+    """
     cues = _cues([[["The router sends BGP updates."]]])
     glossary = _glossary(_term("router", "路由器"), _term("BGP", "BGP", "keep"))
     unit = build_semantic_units(cues, glossary, _cfg())[0]
-    ok, violations, _ = validate_semantic_response(unit, _response(unit.unit_id, zh), _cfg())
-    assert not ok and check in {item["check"] for item in violations}
+    ok, violations, mapping = validate_semantic_response(
+        unit, _response(unit.unit_id, zh), _cfg())
+    matched = [item for item in [*violations, *(mapping.get("term_warnings") or [])]
+               if item["check"] == check]
+    assert matched, (violations, mapping.get("term_warnings"))
+    assert all(item["level"] == "warning" for item in matched), matched
+    assert all(item.get("record_only") is True for item in matched), matched
+    assert ok and not any(item["level"] == "error" for item in violations), violations
 
 
 def test_cross_cue_term_is_validated_at_unit_then_deterministically_attributed(case_dir):
@@ -699,15 +710,28 @@ def test_cross_cue_term_is_validated_at_unit_then_deterministically_attributed(c
     assert "".join(mapping["applied"].values()).replace("\n", "") == "拥塞控制很重要"
 
 
-def test_unknown_and_conflicting_term_policies_fail_before_llm(case_dir):
+def test_unknown_and_conflicting_term_policies_tolerated_not_raised(case_dir):
+    """T-056（D）：坏术语表不再在 LLM 前抛错，只跳过术语门并记 invalid 审计。"""
     cues = _cues([[["The router sends updates."]]])
-    with pytest.raises(TranslationError) as caught:
-        build_semantic_units(cues, _glossary(_term("router", "路由器", "unknown")), _cfg())
-    assert caught.value.violations[0]["check"] == "term_policy"
-    conflict = _glossary(_term("router", "路由器"), _term("router", "路由设备"))
-    with pytest.raises(TranslationError) as caught:
-        build_semantic_units(cues, conflict, _cfg())
-    assert caught.value.violations[0]["check"] == "term_conflict"
+    for glossary in (
+            _glossary(_term("router", "路由器", "unknown")),   # 未知 policy
+            _glossary(_term("router", "路由器"), _term("router", "路由设备"))):
+        unit = build_semantic_units(cues, glossary, _cfg())[0]  # 不抛错
+        assert unit.terms == [] and unit.term_occurrences == []
+        assert glossary_build_status() == "invalid"
+
+
+def test_overlapping_term_hits_resolve_to_warning_not_raise(case_dir):
+    """T-056（B）：嵌套/same-span 命中冲突消解为 term_conflict warning，不抛错。"""
+    cues = _cues([[["The forwarding table grows."]]])
+    glossary = _glossary(_term("forwarding", "转发"),
+                         _term("forwarding table", "转发表"))
+    unit = build_semantic_units(cues, glossary, _cfg())[0]  # 不抛错
+    assert [item["term"] for item in unit.terms] == ["forwarding table"]  # 保留最长
+    assert len(unit.term_warnings) == 1
+    warning = unit.term_warnings[0]
+    assert warning["check"] == "term_conflict" and warning["level"] == "warning"
+    assert warning["record_only"] is True
 
 
 def test_long_sentence_is_not_split_for_cue_word_or_token_budget(case_dir):

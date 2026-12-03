@@ -131,6 +131,8 @@ PAYLOAD_SOURCES = (
     "dist",
     "desktop/build/python",
     "desktop/build/ffmpeg",
+    # T-058: optional glossary payload, carried as resources\glossary.
+    "../glossary",
 )
 
 
@@ -263,7 +265,7 @@ def test_t039_extra_resources_ship_no_models_or_runtime_payload():
     targets = re.findall(r"(?m)^\s*to:\s*(\S+)\s*$", block)
 
     assert tuple(sources) == PAYLOAD_SOURCES, sources
-    assert tuple(targets) == ("server", "pipeline", "web/dist", "python", "ffmpeg")
+    assert tuple(targets) == ("server", "pipeline", "web/dist", "python", "ffmpeg", "glossary")
 
     for value in sources + targets:
         assert not _is_layout_root(value), "models/runtime must not be a payload path: {0}".format(value)
@@ -298,11 +300,19 @@ def test_t038_t039_t042_installer_macros_exist_and_abort_order():
     acl_indexes = [index for index, line in enumerate(body) if "icacls.exe" in line]
     abort_indexes = [index for index, line in enumerate(body) if "Abort \"" in line]
 
-    assert len(acl_indexes) == 3, acl_indexes
-    assert len(abort_indexes) == 5, abort_indexes  # 2 CreateDirectory + 3 ACL guards
+    # T-058 adds one CreateDirectory (resources\glossary) + two ACL guards
+    # (resources\glossary, resources\pipeline\asr\courses.yaml).
+    assert len(acl_indexes) == 5, acl_indexes
+    assert len(abort_indexes) == 8, abort_indexes  # 3 CreateDirectory + 5 ACL guards
     # CreateDirectory -> ACL -> Abort: the directories exist before icacls runs,
     # and every icacls failure is followed by an Abort (not silently ignored).
     assert max(runtime_dir, models_dir) < min(acl_indexes)
+    # Nothing that grants write access may run before the glossary directory exists.
+    glossary_dir = next(
+        index for index, line in enumerate(body)
+        if line.strip() == 'CreateDirectory "$INSTDIR\\resources\\glossary"'
+    )
+    assert glossary_dir < min(acl_indexes)
 
     for line_no in (runtime_dir, models_dir):
         window = "\n".join(body[line_no : line_no + 6])
@@ -315,6 +325,28 @@ def test_t038_t039_t042_installer_macros_exist_and_abort_order():
         assert re.search(r"\$0\s*!=\s*0", window), window
         assert 'Abort "Could not secure the DubStudio installation directory."' in window, window
 
+    # T-058 ACL: glossary subtree + courses.yaml get Users write like runtime/models,
+    # appended with /grant (keep the inherited RX) and never with /inheritance:r.
+    body_text = "\n".join(body)
+    glossary_acl = next(
+        line for line in body if '"$INSTDIR\\resources\\glossary" /grant "' in line
+    )
+    assert '*S-1-5-32-545:(OI)(CI)(M)' in glossary_acl, glossary_acl
+    assert "/grant:r" not in glossary_acl, glossary_acl
+    courses_acl = next(
+        line for line in body if '"$INSTDIR\\resources\\pipeline\\asr\\courses.yaml" /grant "' in line
+    )
+    assert '*S-1-5-32-545:(M)' in courses_acl, courses_acl
+    assert "/grant:r" not in courses_acl, courses_acl
+    # Only those two resources\ objects are opened up; no blanket resources\ grant.
+    resources_grants = [
+        line for line in body
+        if "icacls.exe" in line and '"$INSTDIR\\resources"' in line
+    ]
+    assert not resources_grants, resources_grants
+    assert "/inheritance:r" not in glossary_acl, glossary_acl
+    assert "/inheritance:r" not in courses_acl, courses_acl
+
     # T-042: removal is an explicit code-only whitelist; the environment roots
     # are never deleted, and no default whole-tree RMDir survives.
     remove_start, remove_end = spans["customRemoveFiles"]
@@ -324,6 +356,16 @@ def test_t038_t039_t042_installer_macros_exist_and_abort_order():
     assert not re.search(r'(?im)^\s*RMDir\s+/r\s+"\$INSTDIR"\s*$', remove_text)
     assert 'SetOutPath $TEMP' in remove_text
 
+    # T-058: resources\ is no longer removed as a whole; it is deleted child by
+    # child while resources\glossary\** and resources\pipeline\asr\courses.yaml
+    # stay.  Break any of the three skip branches and this fails.
+    assert not re.search(r'(?im)^\s*RMDir\s+/r\s+"\$INSTDIR\\resources"\s*$', remove_text), remove_text
+    assert re.search(r'StrCmp \$R1 "glossary" \w+', remove_text), remove_text
+    assert re.search(r'StrCmp \$R1 "pipeline" \w+', remove_text), remove_text
+    assert re.search(r'StrCmp \$R3 "asr" \w+', remove_text), remove_text
+    assert re.search(r'StrCmp \$R5 "courses\.yaml" \w+', remove_text), remove_text
+    assert 'FindFirst $R0 $R1 "$INSTDIR\\resources\\*.*"' in remove_text, remove_text
+
     uninstall_start, uninstall_end = spans["customUnInstall"]
     uninstall_lines = [line for line in lines[uninstall_start : uninstall_end + 1] if not line.strip().startswith(";")]
     uninstall_text = "\n".join(uninstall_lines)
@@ -331,6 +373,12 @@ def test_t038_t039_t042_installer_macros_exist_and_abort_order():
     assert "26 GB" in uninstall_text
     # Silence-safe notice: every MessageBox is gated by IfSilent.
     assert "IfSilent" in uninstall_text
+    # T-058: the kept objects get a write grant before the delete pass (same shape
+    # as the resources/locales code-payload grants: failure is only logged), and
+    # the notice says glossary + the course mapping stay.
+    assert '"$INSTDIR\\resources\\glossary" /grant "' in uninstall_text, uninstall_text
+    assert '"$INSTDIR\\resources\\pipeline\\asr\\courses.yaml" /grant "' in uninstall_text
+    assert "术语表（glossary）与课程映射文件会保留" in uninstall_text
 
 
 # ------------------- 3. three CLI surfaces agree on the two install roots (T-040) --
