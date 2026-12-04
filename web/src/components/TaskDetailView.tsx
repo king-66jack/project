@@ -4,8 +4,11 @@ import type { ArtifactKind, Disposition, JobFailures, JobPayload } from '../cont
 import { failedUnitCount, isPartialSuccess, isTerminal } from '../contract.ts';
 import type { SrtCue } from '../lib/srt.ts';
 import { findCueIndexAtTime, srtTimeToSeconds } from '../lib/srt.ts';
+import type { RerunIntent, StatusNote } from '../lib/jobFeedback.ts';
+import { FULL_RETRANSLATION_NOTE, isFullRetranslationInFlight } from '../lib/jobFeedback.ts';
 import { ArtifactDownloads } from './ArtifactDownloads.tsx';
 import { ErrorState } from './ErrorState.tsx';
+import { InlineNotice } from './InlineNotice.tsx';
 import { JobProgress } from './JobProgress.tsx';
 import { SubtitlePreview } from './SubtitlePreview.tsx';
 import { TranslationFailures } from './TranslationFailures.tsx';
@@ -37,6 +40,15 @@ interface TaskDetailViewProps {
   retrying?: boolean;
   /** 缺省即不提供「查看失败单元」入口（demo 只读 client 不实现 getJobFailures）。 */
   onLoadFailures?: () => Promise<JobFailures>;
+  /** 手动刷新：与 30s 自动轮询同一取数口径（GET 权威 payload）；缺省即不提供按钮。 */
+  onRefresh?: () => void;
+  refreshing?: boolean;
+  /** 刷新失败的轻量提示：只占一行文字，不替换页面主体。 */
+  refreshError?: string | null;
+  /** 重跑 409「已在队列」的正常状态提示（成功色系），不是报错。 */
+  retryNotice?: StatusNote | null;
+  /** 本次运行是否为重跑，用于判定顶部「全量重译」说明行。 */
+  rerun?: RerunIntent | null;
   onBack: () => void;
   onRestart: () => void;
   onRetryDetail: () => void;
@@ -50,6 +62,7 @@ interface TaskDetailViewProps {
 export function TaskDetailView({
   job, loading, error, demoMode, backLabel, displayPercent, cues, srtLoading, srtError, sseError,
   cancelRequesting, cancelError, deleting, deleteError, onRetry, retrying = false, onLoadFailures,
+  onRefresh, refreshing = false, refreshError = null, retryNotice = null, rerun = null,
   onBack, onRestart, onRetryDetail, onRetrySrt, onConfirmCancel, onReconnect, onDelete, resolveUrl,
 }: TaskDetailViewProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -120,6 +133,8 @@ export function TaskDetailView({
     job.status === 'failed' &&
     SYSTEMIC_TRANSLATION_CODES.includes(job.error?.code ?? '');
   const showFailuresEntry = onLoadFailures != null && (partial || systemicTranslation);
+  /** 整片重译进行中：顶部说明行（判定见 lib/jobFeedback.ts，只用 payload 现有字段）。 */
+  const fullRetranslation = isFullRetranslationInFlight(job, rerun);
 
   const syncMediaCue = useCallback(() => {
     const video = videoRef.current;
@@ -183,31 +198,47 @@ export function TaskDetailView({
             <h1>任务详情</h1>
             <code title={job?.id}>{job?.id ?? '正在读取任务…'}</code>
           </div>
-          {job && isTerminal(job.status) ? (
+          {job && (onRefresh || isTerminal(job.status)) ? (
             <div className="detail-heading-actions">
-              <button type="button" className="btn btn-quiet btn-sm" onClick={onRestart}>创建新任务</button>
-              {onRetry && isRetryableJob(job) ? (
+              {onRefresh ? (
                 <button
                   type="button"
                   className="btn btn-quiet btn-sm"
-                  onClick={() => { setConfirmDelete(false); setConfirmRetry(true); }}
-                  disabled={retrying || deleting}
-                  title="重新运行任务，已完成的阶段沿用缓存"
+                  onClick={onRefresh}
+                  disabled={refreshing}
+                  title="立即取一次本机服务的最新状态（列表与详情每 30 秒也会自动刷新）"
                 >
                   <IconRefresh size={15} />
-                  {retrying
-                    ? '正在重新运行…'
-                    : partial && failedCount > 0
-                      ? `重跑这 ${failedCount} 个单元`
-                      : '重新运行'}
+                  {refreshing ? '刷新中…' : '刷新状态'}
                 </button>
               ) : null}
-              {onDelete ? (
-                <button type="button" className="btn btn-quiet btn-sm detail-delete-button" onClick={() => {
-                  setConfirmRetry(false); setConfirmDelete(true);
-                }} disabled={deleting || retrying}>
-                  <IconTrash size={15} />删除任务
-                </button>
+              {isTerminal(job.status) ? (
+                <>
+                  <button type="button" className="btn btn-quiet btn-sm" onClick={onRestart}>创建新任务</button>
+                  {onRetry && isRetryableJob(job) ? (
+                    <button
+                      type="button"
+                      className="btn btn-quiet btn-sm"
+                      onClick={() => { setConfirmDelete(false); setConfirmRetry(true); }}
+                      disabled={retrying || deleting}
+                      title="重新运行任务：已完成的阶段沿用缓存，翻译规则变化时需全量重译"
+                    >
+                      <IconRefresh size={15} />
+                      {retrying
+                        ? '正在重新运行…'
+                        : partial && failedCount > 0
+                          ? `重跑这 ${failedCount} 个单元`
+                          : '重新运行'}
+                    </button>
+                  ) : null}
+                  {onDelete ? (
+                    <button type="button" className="btn btn-quiet btn-sm detail-delete-button" onClick={() => {
+                      setConfirmRetry(false); setConfirmDelete(true);
+                    }} disabled={deleting || retrying}>
+                      <IconTrash size={15} />删除任务
+                    </button>
+                  ) : null}
+                </>
               ) : null}
             </div>
           ) : null}
@@ -229,6 +260,10 @@ export function TaskDetailView({
         </section>
       ) : (
         <>
+          {refreshError ? <p className="progress-context" role="status">{refreshError}</p> : null}
+          {retryNotice ? <InlineNotice note={retryNotice} /> : null}
+          {fullRetranslation ? <InlineNotice note={FULL_RETRANSLATION_NOTE} /> : null}
+
           {partial || systemicTranslation ? (
             <div
               className={partial ? 'translation-notice is-partial' : 'translation-notice is-stopped'}
@@ -239,7 +274,7 @@ export function TaskDetailView({
                 <p>
                   {partial
                     ? `共 ${failedCount} 个翻译单元未通过校验，已用英文原文占位出片。成片与字幕可正常下载，重跑只会重译这些单元。`
-                    : '连续出现未通过校验的翻译单元，任务在翻译阶段停止，没有生成成片。可展开失败单元查看原因；处理后重新运行，已通过的阶段沿用缓存。'}
+                    : '连续出现未通过校验的翻译单元，任务在翻译阶段停止，没有生成成片。可展开失败单元查看原因；处理后重新运行，已通过的阶段沿用缓存，但翻译规则若已更新则缓存整片作废、这一轮需全量重译。'}
                 </p>
               </div>
               {showFailuresEntry ? (
@@ -284,7 +319,7 @@ export function TaskDetailView({
                   重新运行任务 <code>{job.id}</code>？
                   {partial && failedCount > 0
                     ? `翻译只会重译这 ${failedCount} 个失败单元，其余单元命中缓存；`
-                    : '已完成的阶段会跳过，'}
+                    : '已完成的阶段会跳过；若翻译规则与上次不同，翻译缓存会整片作废、只能全量重译（约一小时），'}
                   进度从 0 重算，旧产物在覆盖前仍可下载。
                 </p>
                 <div className="confirm-actions">

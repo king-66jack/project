@@ -83,7 +83,7 @@ split:
 llm:
   base_url: "http://localhost:11434"   # Ollama HTTP 端点（§11；M8 译名提案引入）
   model: "qwen3:4b-instruct-2507-q4_K_M"   # 由用户填写 Ollama 中的 Qwen3-4B-Instruct-2507 Q4_K_M tag，代码禁止硬编码
-  num_ctx: 4096             # M10b：边界候选分级 + payload 瘦身后边界类实测 1805 token（4096/8192 同 seed 输出一致，无索引回声，§13）
+  num_ctx: 8192             # 0.1.6：prompt 预算 2400→3200 后 3200+1500=4700 超 4096 会截断，抬到 8192（M10b 实测 4096/8192 同 seed 输出一致）；边界候选分级实测 1805 token，§13
   temperature: 0
   seed: 42
   num_predict_arbitrate: 200
@@ -95,7 +95,7 @@ llm:
   timeout_normal: 60
   max_retries: 2
   max_passes: 2
-  max_prompt_tokens: 2400    # prompt 预算 guard（Part 0：= num_ctx 4096 − num_predict_translate 1500 再留余量；M11/M12 块缩块用，§13）
+  max_prompt_tokens: 3200    # prompt 预算 guard（Part 0；0.1.6 Lead 批准 2400→3200：覆盖 lecture20 unit_0715 实测 2688 token 长段，避免整单元误降级）
   max_flag_words: 120        # 超长边界 flag 运行时细分上限（B2；超出按合法候选位切子窗，§8/§13）
   punct_whitelist: [".", ",", "?", "!", ";", ":"]
 

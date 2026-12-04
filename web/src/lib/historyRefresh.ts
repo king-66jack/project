@@ -30,3 +30,14 @@ export function shouldPollHistory(
 export function shouldRefreshOnVisible(hidden: boolean): boolean {
   return !hidden;
 }
+
+/**
+ * 详情页轮询口径（T-068）：与列表共用同一间隔与「隐藏不发请求」两条约束，
+ * 但**不复用** `shouldPollHistory` 的「还有未结束任务才拉」判定——
+ * 列表里能看到未结束任务，详情页只有一个 id；被打开的任务可能刚在别处被重跑，
+ * 详情页若因当前是终态就停轮询，就会永远定格在旧的失败状态（本次修的缺陷）。
+ */
+export function shouldPollDetail(hidden: boolean, jobId: string | null): boolean {
+  if (hidden) return false;
+  return jobId !== null;
+}

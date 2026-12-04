@@ -114,7 +114,7 @@ EXPECTED_SPLIT = {
 
 EXPECTED_LLM = {
     "base_url": "http://localhost:11434",
-    "num_ctx": 4096,     # M10b：payload 瘦身后边界类实测 1805 token，4096 干净可解析（§13）
+    "num_ctx": 8192,     # 0.1.6：配合 prompt 预算 3200（3200+1500 超 4096 会截断；M10b 实测 4096/8192 同 seed 输出一致，§13）
     "temperature": 0,
     "seed": 42,
     "num_predict_arbitrate": 200,
@@ -127,7 +127,7 @@ EXPECTED_LLM = {
     "timeout_normal": 60,
     "max_retries": 2,
     "max_passes": 2,
-    "max_prompt_tokens": 2400,   # Part 0 prompt 预算 guard（§13）
+    "max_prompt_tokens": 3200,   # Part 0 prompt 预算 guard（0.1.6：覆盖实测 2688 token 长段）
     "max_flag_words": 120,       # B2 超长 flag 运行时细分上限（§8/§13）
     "punct_whitelist": [".", ",", "?", "!", ";", ":"],
 }

@@ -10,7 +10,9 @@ import {
   isTerminal,
 } from '../contract.ts';
 import { jobIdTimeLabel } from '../lib/lastJob.ts';
+import type { StatusNote } from '../lib/jobFeedback.ts';
 import { ErrorState } from './ErrorState.tsx';
+import { InlineNotice } from './InlineNotice.tsx';
 import { IconArrowRight, IconRefresh, IconTrash } from './icons.tsx';
 
 export interface JobDeleteErrorInfo {
@@ -108,6 +110,8 @@ interface JobHistoryProps {
   /** 正在重新运行的任务 id；进行中禁用全部重跑键与删除键。 */
   retryingId: string | null;
   deleteError: JobDeleteErrorInfo | null;
+  /** 重跑 409「已在队列」的正常状态提示（成功色系）；缺省即不显示。 */
+  retryNotice?: StatusNote | null;
   onRefresh: () => void;
   onOpen: (job: JobPayload) => void;
   onDelete: (job: JobPayload) => void;
@@ -116,8 +120,8 @@ interface JobHistoryProps {
 }
 
 export function JobHistory({
-  jobs, loading, error, activeJobId, deletingId, retryingId, deleteError, onRefresh, onOpen, onDelete,
-  onRetry,
+  jobs, loading, error, activeJobId, deletingId, retryingId, deleteError, retryNotice = null,
+  onRefresh, onOpen, onDelete, onRetry,
 }: JobHistoryProps) {
   const [filter, setFilter] = useState<HistoryFilter>('all');
   const [query, setQuery] = useState('');
@@ -172,6 +176,7 @@ export function JobHistory({
           <button type="button" className="btn btn-secondary btn-sm" onClick={onRefresh}>重试</button>
         </div>
       ) : null}
+      {retryNotice ? <InlineNotice note={retryNotice} /> : null}
       {deleteError ? <ErrorState title={deleteError.title} code={deleteError.code} message={deleteError.message} /> : null}
       {loading && !jobs ? <p className="history-empty">正在加载历史任务…</p> : null}
       {!loading && !error && jobs && jobs.length === 0 ? (
@@ -233,7 +238,7 @@ export function JobHistory({
                         }}
                         disabled={busy}
                         aria-label={`重新运行任务 ${job.id}`}
-                        title="重新运行任务，已完成的阶段沿用缓存"
+                        title="重新运行任务：已完成的阶段沿用缓存，翻译规则变化时需全量重译"
                       >
                         <IconRefresh size={15} />
                         <span>{retrying ? '重新运行中…' : '重新运行'}</span>
@@ -262,7 +267,7 @@ export function JobHistory({
                       重新运行任务 <code>{job.id}</code>？
                       {pendingUnits > 0
                         ? `翻译只会重译这 ${pendingUnits} 个失败单元，其余单元命中缓存；`
-                        : '已完成的阶段会跳过，'}
+                        : '已完成的阶段会跳过；若翻译规则与上次不同，翻译缓存会整片作废、只能全量重译（约一小时），'}
                       进度从 0 重算，旧产物在覆盖前仍可下载。
                     </p>
                     <div className="history-delete-confirm-actions">

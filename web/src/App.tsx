@@ -15,9 +15,17 @@ import { clearLastJobId, readLastJobId, writeLastJobId } from './lib/lastJob.ts'
 import { acceptDisplayPercent } from './lib/progress.ts';
 import {
   HISTORY_REFRESH_INTERVAL_MS,
+  shouldPollDetail,
   shouldPollHistory,
   shouldRefreshOnVisible,
 } from './lib/historyRefresh.ts';
+import type { RerunIntent, StatusNote } from './lib/jobFeedback.ts';
+import {
+  QUEUED_RETRY_NOTE,
+  isQueuedRetryConflict,
+  keepsFailureFeedback,
+  rerunIntentOf,
+} from './lib/jobFeedback.ts';
 import type { UploadErrorInfo } from './components/CreateTaskView.tsx';
 import { CreateTaskView } from './components/CreateTaskView.tsx';
 import type { JobDeleteErrorInfo } from './components/JobHistory.tsx';
@@ -176,6 +184,13 @@ export default function App() {
   const [sseError, setSseError] = useState<string | null>(null);
   const [cancelRequesting, setCancelRequesting] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  /** 详情页手动/自动刷新（T-068）：刷新中标记与轻量失败提示，不替换页面主体。 */
+  const [detailRefreshing, setDetailRefreshing] = useState(false);
+  const [detailRefreshError, setDetailRefreshError] = useState<string | null>(null);
+  /** 重跑 409「已在队列」的正常状态提示（成功色系，不是报错）。 */
+  const [retryNotice, setRetryNotice] = useState<StatusNote | null>(null);
+  /** 本次运行是否为重跑（终态→运行中的翻转），决定详情页是否给「全量重译」说明。 */
+  const [rerunIntent, setRerunIntent] = useState<RerunIntent | null>(null);
 
   const [cues, setCues] = useState<SrtCue[] | null>(null);
   const [srtLoading, setSrtLoading] = useState(false);
@@ -193,6 +208,9 @@ export default function App() {
   const unsubscribeRef = useRef<(() => void) | null>(null);
   const subscribedJobIdRef = useRef<string | null>(null);
   const jobIdRef = useRef<string | null>(null);
+  /** 当前详情 payload 快照：SSE/轮询回调里读上一帧状态，不依赖闭包里的旧 props。 */
+  const jobStateRef = useRef<JobPayload | null>(null);
+  jobStateRef.current = job;
   /** 后台刷新标记与列表快照：定时器读 ref，不因列表更新重建 interval。 */
   const historySilentRef = useRef(false);
   const historyJobsRef = useRef<JobPayload[] | null>(null);
@@ -210,6 +228,13 @@ export default function App() {
    */
   const applyPayload = useCallback((payload: JobPayload) => {
     if (jobIdRef.current !== null && payload.id !== jobIdRef.current) return;
+    const previous = jobStateRef.current;
+    if (previous && previous.id === payload.id && isTerminal(previous.status) && !isTerminal(payload.status)) {
+      // 终态 → 运行中：这一轮是重跑（可能是列表里点的，详情页只看到翻转）。
+      // 重译范围按翻转前的快照推断：服务端重跑后会把 failed_unit_count 清零。
+      setRerunIntent(rerunIntentOf(previous));
+      setDetailRefreshError(null);
+    }
     setJob(payload);
     setDisplayPercent((prev) => acceptDisplayPercent(prev, payload.percent));
     setSseError(null);
@@ -230,6 +255,38 @@ export default function App() {
     [client, applyPayload],
   );
 
+  /**
+   * 详情页取数（T-068）：自动轮询与手动刷新走同一函数——GET 权威 payload，
+   * 与列表同一刷新节奏（30s、隐藏不发请求）。任务在别处被重跑后这里能拿到
+   * 新的运行中状态并补回 SSE；失败不弹错误，只在手动刷新时说清原因。
+   */
+  const refreshDetailJob = useCallback((manual: boolean) => {
+    const id = jobIdRef.current;
+    if (!id) return;
+    if (manual) {
+      setDetailRefreshing(true);
+      setDetailRefreshError(null);
+    }
+    client
+      .getJob(id)
+      .then((payload) => {
+        if (jobIdRef.current !== id) return;
+        applyPayload(payload);
+        if (!isTerminal(payload.status) && subscribedJobIdRef.current !== id) openSubscription(id);
+        setDetailRefreshError(null);
+      })
+      .catch((error: unknown) => {
+        if (jobIdRef.current !== id) return;
+        if (!manual) return;
+        setDetailRefreshError(
+          `刷新失败：${error instanceof Error ? error.message : String(error)} 稍后会自动重试。`,
+        );
+      })
+      .finally(() => {
+        if (manual) setDetailRefreshing(false);
+      });
+  }, [client, applyPayload, openSubscription]);
+
   function resetJobState(): void {
     unsubscribeRef.current?.();
     unsubscribeRef.current = null;
@@ -243,6 +300,10 @@ export default function App() {
     setCues(null);
     setSrtError(null);
     setRetryingJobId(null);
+    setRetryNotice(null);
+    setRerunIntent(null);
+    setDetailRefreshError(null);
+    setDetailRefreshing(false);
   }
 
   // 模式/场景切换：完整 teardown，回到工作台上传态；首次挂载不得覆盖深链接。
@@ -306,6 +367,10 @@ export default function App() {
     setSrtError(null);
     setDetailError(null);
     setDetailLoading(true);
+    // 换任务即丢弃上一个任务的重跑意图与提示（重跑判定只在本任务内有效）。
+    setRerunIntent(null);
+    setRetryNotice(null);
+    setDetailRefreshError(null);
     client
       .getJob(id)
       .then((payload) => {
@@ -390,6 +455,42 @@ export default function App() {
       window.clearInterval(timer);
     };
   }, [canManageHistory, requestHistoryRefresh]);
+
+  /**
+   * 详情页自动刷新（T-068）：打开即由路由 effect 取一次，之后每 30s 静默再取一次，
+   * 页面从后台回到前台立刻取。与列表共用间隔与隐藏不拉两条约束，但详情页即使当前是
+   * 终态也继续轮询——任务可能刚在列表里被重跑，否则详情会永远定格在旧的失败状态。
+   * demo 模式由本地 SSE 模拟推进，不额外轮询。
+   */
+  useEffect(() => {
+    if (mode !== 'api' || route.view !== 'detail' || !route.jobId) return;
+    const onVisibilityChange = () => {
+      if (shouldRefreshOnVisible(document.hidden)) refreshDetailJob(false);
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    const timer = window.setInterval(() => {
+      if (!shouldPollDetail(document.hidden, jobIdRef.current)) return;
+      refreshDetailJob(false);
+    }, HISTORY_REFRESH_INTERVAL_MS);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.clearInterval(timer);
+    };
+  }, [mode, route.view, route.jobId, refreshDetailJob]);
+
+  /**
+   * 任务推进即作废旧失败反馈（T-068）：失败通知、重跑 409 提示与刷新失败说明
+   * 只在任务仍处 failed/completed_partial 时成立；一旦重新排队/开始生成就清掉，
+   * 失败横幅与失败单元面板自身随 status 派生消失（TaskDetailView）。
+   */
+  useEffect(() => {
+    if (!job) return;
+    if (keepsFailureFeedback(job)) return;
+    setHistoryActionError(null);
+    setDetailRefreshError(null);
+    // 「已重新排队」提示只在排队期间成立：开始生成或结束后清掉。
+    if (job.status !== 'queued') setRetryNotice(null);
+  }, [job?.id, job?.status]);
 
   // 当前任务终态：清恢复键并静默刷新历史；进行中变化同步到任务库行。
   useEffect(() => {
@@ -664,6 +765,7 @@ export default function App() {
     if (!client.retryJob || retryingJobId) return;
     setRetryingJobId(target.id);
     setHistoryActionError(null);
+    setRetryNotice(null);
     try {
       const payload = await client.retryJob(target.id);
       setHistoryJobs((prev) => {
@@ -687,7 +789,16 @@ export default function App() {
         resetJobState();
         navigate('workbench', null, true);
       }
-      setHistoryActionError(describeRetryError(target, error));
+      if (isQueuedRetryConflict(error)) {
+        // 409 但任务只是「已在队列」：这是正常推进，不弹错误条（T-068）。
+        setHistoryActionError(null);
+        setRetryNotice(QUEUED_RETRY_NOTE);
+        // 当前详情若正是这个任务，立刻对一次账，别让旧失败横幅和「已在排队」并存。
+        if (jobIdRef.current === target.id) refreshDetailJob(false);
+      } else {
+        setRetryNotice(null);
+        setHistoryActionError(describeRetryError(target, error));
+      }
       setHistoryReload((n) => n + 1);
     } finally {
       setRetryingJobId(null);
@@ -956,6 +1067,7 @@ export default function App() {
               deletingId={deletingJobId}
               retryingId={retryingJobId}
               deleteError={historyActionError}
+              retryNotice={retryNotice}
               onRefresh={() => setHistoryReload((n) => n + 1)}
               onOpen={handleOpenHistoryJob}
               onDelete={handleDeleteJob}
@@ -999,6 +1111,11 @@ export default function App() {
               cancelError={cancelError}
               deleting={deletingJobId !== null}
               deleteError={historyActionError}
+              retryNotice={retryNotice}
+              refreshError={detailRefreshError}
+              rerun={rerunIntent}
+              refreshing={detailRefreshing}
+              onRefresh={mode === 'api' ? () => refreshDetailJob(true) : undefined}
               retrying={retryingJobId !== null && retryingJobId === job?.id}
               onRetry={canManageHistory && job ? () => handleRetryJob(job) : undefined}
               onLoadFailures={job && readJobFailures ? () => readJobFailures(job.id) : undefined}

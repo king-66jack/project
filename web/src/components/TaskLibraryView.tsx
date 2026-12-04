@@ -1,5 +1,6 @@
 /** 任务库：只负责定位、筛选和打开历史任务（真实端与静态演示共用同一列表）。 */
 import type { JobPayload } from '../contract.ts';
+import type { StatusNote } from '../lib/jobFeedback.ts';
 import type { JobDeleteErrorInfo } from './JobHistory.tsx';
 import { JobHistory } from './JobHistory.tsx';
 import { IconFilmUpload } from './icons.tsx';
@@ -12,6 +13,7 @@ interface TaskLibraryViewProps {
   deletingId: string | null;
   retryingId: string | null;
   deleteError: JobDeleteErrorInfo | null;
+  retryNotice?: StatusNote | null;
   onRefresh: () => void;
   onOpen: (job: JobPayload) => void;
   onDelete: (job: JobPayload) => void;
@@ -20,7 +22,7 @@ interface TaskLibraryViewProps {
 }
 
 export function TaskLibraryView({
-  jobs, loading, error, activeJobId, deletingId, retryingId, deleteError,
+  jobs, loading, error, activeJobId, deletingId, retryingId, deleteError, retryNotice = null,
   onRefresh, onOpen, onDelete, onRetry, onCreate,
 }: TaskLibraryViewProps) {
   return (
@@ -40,6 +42,7 @@ export function TaskLibraryView({
         deletingId={deletingId}
         retryingId={retryingId}
         deleteError={deleteError}
+        retryNotice={retryNotice}
         onRefresh={onRefresh}
         onOpen={onOpen}
         onDelete={onDelete}
