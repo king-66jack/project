@@ -1247,6 +1247,18 @@ def run_natural_units(
     返回 output 与逐单元自然起止记录。
     """
     total = len(units)
+    # 0 时长源区间的无语音单元（如 0.00s cue 清洗后的「。」）：不合成、不进
+    # manifest，整个从时间线剔除——填静音会造出 source 起止相同的 manifest 条目，
+    # compress 阶段判起止非法而杀作业（lecture19 #99 实证）。
+    dropped = [u for u in units
+               if float(u["source_end"]) <= float(u["source_start"])
+               and not _has_speech_text(u.get("text_zh") or "")]
+    if dropped:
+        for u in dropped:
+            print(f"{u['unit_id']} dropped (源区间 0 秒且无语音字符，不进时间线)",
+                  flush=True)
+        units = [u for u in units if u not in dropped]
+        total = len(units)
     boundaries = compute_unit_pauses(
         units, pause_seconds=pause_seconds, pause_policy=pause_policy)
     parts = []

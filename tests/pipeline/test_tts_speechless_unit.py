@@ -41,3 +41,26 @@ def test_has_speech_text(tts):
     assert tts._has_speech_text("。") is False
     assert tts._has_speech_text("。！？… ") is False
     assert tts._has_speech_text("") is False
+
+
+def test_zero_span_speechless_unit_dropped_from_timeline(tts, monkeypatch):
+    """0 时长源区间 + 无语音字符 → 整个剔除，不合成不进 manifest（lecture19 #99）。"""
+    units = _units(tts,
+                   {"source_start": 0.0, "source_end": 1.0, "text_zh": "第一句"},
+                   {"source_start": 1.0, "source_end": 1.0, "text_zh": "。"},
+                   {"source_start": 1.0, "source_end": 2.0, "text_zh": "第二句"})
+    called = []
+
+    def synth(model, text, sr, **kwargs):
+        called.append(text)
+        return torch.full((100,), 0.5)
+
+    monkeypatch.setattr(tts, "_synth_clip", synth)
+    result = tts.run_natural_units(
+        object(), units, 24000, synth_kwargs={},
+        peak_fix_threshold=0.995, peak_fix_retries=1, pause_seconds=0)
+    rows = result["units"]
+    assert called == ["第一句", "第二句"]
+    assert [row["text_zh"] for row in rows] == ["第一句", "第二句"]  # 「。」不在
+    for row in rows:
+        assert float(row["source_end"]) > float(row["source_start"])
