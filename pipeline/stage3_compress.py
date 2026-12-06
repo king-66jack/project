@@ -454,7 +454,12 @@ def load_manifest(path, source_duration) -> dict:
         except (KeyError, TypeError, ValueError) as exc:
             raise CompressError(f"manifest 单元 #{i} 缺源起止/自然起止：{exc}")
         if s1 <= s0 or n1 <= n0:
-            raise CompressError(f"manifest 单元 #{i} 起止非法：source {s0}-{s1}, natural {n0}-{n1}")
+            # 0.1.7：0 时长源区间条目（0.1.5 旧 manifest 遗留，如「。」单元）不再
+            # 杀作业——跳过并告警，与 TTS 侧剔除策略一致（stage1 units.json 实证
+            # start==end=1391.968）。正常单元不受影响。
+            print(f"WARN: manifest 单元 #{i} 起止非法，跳过："
+                  f"source {s0}-{s1}, natural {n0}-{n1}", flush=True)
+            continue
         s0, s1 = max(0.0, s0), min(source_duration, s1)
         if s1 - s0 <= EPS:
             continue
