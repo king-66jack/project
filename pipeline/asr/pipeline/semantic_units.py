@@ -48,6 +48,14 @@ from pipeline.translate_blocks import (
 
 SEMANTIC_SCHEMA_VERSION = 2
 
+# 回映射提示锚可靠性口径（仅约束提示锚是否参与硬切分，不改数字/术语门与
+# T-025 字幕硬门）：数字提示锚相对源/译位置差超过该阈值视为误配并降级；
+# 映射结果若出现「长英文只配到 1～2 个汉字」，一律回退 cue token 比例投影。
+_NUMBER_HINT_POSITION_TOLERANCE = 0.30
+_IMBALANCE_MIN_ZH_VISIBLE = 20
+_IMBALANCE_EN_MIN_VISIBLE = 24
+_IMBALANCE_ZH_MAX_VISIBLE = 2
+
 
 class TranslationError(Exception):
     """翻译硬门失败；故意不继承 RuntimeError/ValueError。
@@ -851,6 +859,49 @@ def validate_terms(unit: SemanticUnit, zh_text: str) -> tuple[list[dict], list[d
     return violations, anchors
 
 
+def _visible_relative_position(text: str, pos: int) -> float:
+    """按非空白字符计算的相对位置，用于判断源/译提示锚是否配歪。"""
+    total = sum(1 for char in text if not char.isspace())
+    if total <= 0:
+        return 0.0
+    before = sum(1 for char in text[:pos] if not char.isspace())
+    return before / total
+
+
+def _plausible_number_hint(unit: SemanticUnit, hint: dict, zh_text: str) -> bool:
+    """数字提示锚的位置常识：源 20% 配译 90% 这类明显错位直接降级。"""
+    src_rel = _visible_relative_position(unit.en_text, hint["source_start"])
+    tgt_rel = _visible_relative_position(zh_text, hint["target_start"])
+    return abs(src_rel - tgt_rel) <= _NUMBER_HINT_POSITION_TOLERANCE
+
+
+def _severe_english_chinese_imbalance(unit: SemanticUnit, text: str,
+                                      boundaries: list[int]) -> bool:
+    """检测「长英文只配到 1～2 个汉字」的极端失衡。
+
+    只针对译文总长度足够、且至少一个 cue 英文不短而中文几乎为空的单元；
+    这是「113 字符英文只分到 3 个汉字」在压缩侧触发 C07 的直接源头。
+    """
+    if len(unit.cues) <= 1 or len(boundaries) != len(unit.cues) + 1:
+        return False
+    visible = [0]
+    running = 0
+    for char in text:
+        if not char.isspace():
+            running += 1
+        visible.append(running)
+    if visible[-1] < _IMBALANCE_MIN_ZH_VISIBLE:
+        return False
+    for cue, start, end in zip(unit.cues, boundaries, boundaries[1:]):
+        en_visible = sum(1 for line in cue.en_lines for char in line
+                         if not char.isspace())
+        zh_visible = visible[end] - visible[start]
+        if (en_visible >= _IMBALANCE_EN_MIN_VISIBLE
+                and zh_visible <= _IMBALANCE_ZH_MAX_VISIBLE):
+            return True
+    return False
+
+
 def _project_boundary(unit: SemanticUnit, boundary: int, target_len: int) -> int:
     """源 cue/token 余量投影出的确定性切点（T-066 无锚点兜底口径）。"""
     counts = [sum(token["cue_id"] == cue.cue_id for token in unit.tokens)
@@ -1394,6 +1445,13 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
             "cue_id": source["cue_id"], "target_start": target["start"],
             "target_end": target["end"],
         })
+    plausible_number_anchors: list[dict] = []
+    position_demoted: list[dict] = []
+    for anchor in number_anchors:
+        if _plausible_number_hint(unit, anchor, zh_text):
+            plausible_number_anchors.append(anchor)
+        else:
+            position_demoted.append({**anchor, "reason": "position_mismatch"})
     diagnostics: dict[str, Any] = {
         "normalized_zh_text": text,
         "number_anchors": number_anchors,
@@ -1411,8 +1469,10 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
     # 术语表质量而死，硬门仅缺译/A1/数字/空片段）。
     anchors = _merge_anchor_targets(unit, term_anchors, violations)
     _gate_term_anchor_order(unit, anchors, violations)
-    anchors, demoted_anchors = _attach_hint_anchors(
-        unit, anchors, number_anchors + literal_anchors, violations)
+    hint_anchors, hint_demoted = _attach_hint_anchors(
+        unit, anchors, plausible_number_anchors + literal_anchors, violations)
+    demoted_anchors = position_demoted + hint_demoted
+    anchors = hint_anchors
     diagnostics["demoted_anchors"] = demoted_anchors
     diagnostics["anchors"] = anchors
     term_warnings = [item for item in violations
@@ -1477,6 +1537,43 @@ def map_unit_to_cues(unit: SemanticUnit, zh_text: str, *,
             budget_warning["record_only"] = True
             diagnostics["budget_warning"] = budget_warning
             diagnostics["line_budget_failure"] = budget_failure
+    if (_severe_english_chinese_imbalance(unit, text, boundaries)
+            and len(unit.cues) > 1):
+        # 提示锚（数字/字面）只是软参考：若切出「长英文只配 1～2 字」的
+        # 极端失衡，直接推翻提示锚，退化为最朴素的 cue token 比例投影，
+        # 再在无锚窗口下做预算均衡（不改任何阈值、不重呼模型）。
+        hint_anchors = []
+        kept_anchors = []
+        for anchor in anchors:
+            kinds = set(anchor.get("kinds", [anchor["kind"]]))
+            if kinds & {"number", "literal"}:
+                hint_anchors.append({**anchor, "reason": "imbalance_fallback"})
+            else:
+                kept_anchors.append(anchor)
+        if hint_anchors:
+            anchors = kept_anchors
+            demoted_anchors = demoted_anchors + hint_anchors
+            diagnostics["demoted_anchors"] = demoted_anchors
+            diagnostics["anchors"] = anchors
+        diagnostics["boundary_fallback"] = list(boundaries)
+        boundaries = _ratio_boundaries(unit, len(text), text)
+        mapping_algorithm = "source_cue_token_boundary_projection_v1"
+        violations.append(_record_only(_violation(
+            unit.unit_id, "unmappable",
+            "提示锚导致英中长度严重失衡，回退 cue token 比例投影")))
+        budget = unit_line_budget(unit, cfg)
+        fallback_budget, fallback_failure = _balanced_boundaries(
+            unit, text, [], budget["cue_caps"], boundaries)
+        if fallback_budget is not None:
+            boundaries = fallback_budget
+        else:
+            fallback_budget, fallback_failure = _balanced_boundaries(
+                unit, text, [], budget["cue_line_caps"], boundaries,
+                soft_caps=budget["cue_soft_caps"])
+            if fallback_budget is not None:
+                boundaries = fallback_budget
+            elif fallback_failure:
+                diagnostics["line_budget_failure"] = fallback_failure
     if len(unit.cues) > 1 and any(
             left >= right for left, right in zip(boundaries, boundaries[1:])):
         # T-066：切点非严格递增（空隙/重叠）不再使单元失败——记 warning +
