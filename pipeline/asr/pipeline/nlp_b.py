@@ -134,26 +134,74 @@ def inject_abbreviations(cfg: dict) -> None:
             existing_pre.add(key)
 
 
+# pysbd 的引号状态机遇到 ASR 未配对的直双引号会把 cross-quote 的全部句界
+# 吞掉（真实作业曾产出 1573/7869 词巨句）。断句时只对临时文本做等长单引号
+# 归一化，char_span 与 char_to_du 仍 1:1，落盘原文与标点审计完全不动。
+_PYSBD_QUOTE_CHARS = '"“”'
+_PYSBD_QUOTE_REPLACEMENT = "'"
+_PYSBD_FALLBACK_MAX_WORDS = 200
+
+
+def _punctuation_fallback_spans(
+    text: str, start: int, end: int, min_words: int,
+) -> list[tuple[int, int]]:
+    """pysbd 产出极端长句时，按句末标点（. ? ;）确定性兜底切分。"""
+    spans: list[tuple[int, int]] = []
+    last = start
+    words = 0
+    for index in range(start, end):
+        char = text[index]
+        if not char.isspace():
+            words += 1
+        if char not in ".?;":
+            continue
+        cut = index + 1
+        if cut < end and text[cut] in "'”’)\"":
+            cut += 1
+        if cut < end and not text[cut].isspace():
+            continue
+        if words < min_words or cut <= last or cut > end:
+            continue
+        spans.append((last, cut))
+        last = cut
+        words = 0
+    if last < end:
+        spans.append((last, end))
+    return spans if len(spans) > 1 else [(start, end)]
+
+
 def segment_sentences(display_text: str, cfg: dict) -> list[tuple[int, int]]:
     """pysbd 断句并返回句子字符区间 [(start, end_exclusive), ...]。
 
     clean=False + char_span=True：TextSpan 偏移即原文精确边界（pysbd
-    自带的稳健对齐）。跳过空白/零长句；边界非单调或越界一律报错。
+    自带的稳健对齐）。送入 pysbd 的临时文本做等长引号归一化，避免未配对
+    双引号吞掉句界；极端长句再按句末标点兜底切分。跳过空白/零长句；
+    边界非单调或越界一律报错。
     """
     inject_abbreviations(cfg)
     segmenter = pysbd.Segmenter(language="en", clean=False, char_span=True)
+    sanitized = display_text.translate(
+        {ord(char): ord(_PYSBD_QUOTE_REPLACEMENT) for char in _PYSBD_QUOTE_CHARS})
+    min_words = int(_nlp_value(cfg, "min_new_sentence_words"))
 
     spans: list[tuple[int, int]] = []
     prev_end = 0
-    for text_span in segmenter.segment(display_text):
+    for text_span in segmenter.segment(sanitized):
         start, end = int(text_span.start), int(text_span.end)
-        if not display_text[start:end].strip():
+        if not sanitized[start:end].strip():
             continue  # 空白/零长句：不占用句子编号
-        if start < prev_end or end > len(display_text) or start >= end:
+        if start < prev_end or end > len(sanitized) or start >= end:
             raise ValueError(
                 f"pysbd 边界异常: [{start}, {end}) 与前句终点 {prev_end} 冲突"
-                f"（文本长度 {len(display_text)}）")
-        spans.append((start, end))
+                f"（文本长度 {len(sanitized)}）")
+        if len(display_text[start:end].split()) > _PYSBD_FALLBACK_MAX_WORDS:
+            for sub_start, sub_end in _punctuation_fallback_spans(
+                    display_text, start, end, min_words):
+                if not display_text[sub_start:sub_end].strip():
+                    continue
+                spans.append((sub_start, sub_end))
+        else:
+            spans.append((start, end))
         prev_end = end
     return spans
 

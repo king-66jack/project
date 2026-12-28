@@ -85,6 +85,10 @@ PUNCT_FLAG_TYPES = ("unmapped_region",)
 GLOSSARY_FLAG_TYPES = ("glossary_ambiguous",)
 VERDICT_VALUES = ("accept", "reject")
 
+# 仲裁上下文仅用于理解语境（模板明令禁止使用 before/after 的编号）；
+# 有界截断避免相邻超长句把 prompt 撑爆，导致细分退化为 1 词窗口。
+_CONTEXT_TRUNCATE_WORDS = 60
+
 # kind -> 输出 JSON Schema 名（pipeline/schemas/<name>.json，Ollama format）
 KIND_SCHEMA = {
     "boundary": "sentence_ends",
@@ -332,15 +336,22 @@ def build_task(
     target = [[i, words[i].text] for i in range(t_first, t_last + 1)]
     before: list[list] = []
     after: list[list] = []
+    context_truncated = False
     if anchor is not None:
         before_sid = max((sid for sid in bounds if sid < anchor), default=None)
         after_sid = min((sid for sid in bounds if sid > anchor), default=None)
         if before_sid is not None:
             f, l = bounds[before_sid]
             before = [[i, words[i].text] for i in range(f, l + 1)]
+            if len(before) > _CONTEXT_TRUNCATE_WORDS:
+                before = before[-_CONTEXT_TRUNCATE_WORDS:]
+                context_truncated = True
         if after_sid is not None:
             f, l = bounds[after_sid]
             after = [[i, words[i].text] for i in range(f, l + 1)]
+            if len(after) > _CONTEXT_TRUNCATE_WORDS:
+                after = after[:_CONTEXT_TRUNCATE_WORDS]
+                context_truncated = True
 
     payload: dict = {
         "flag_type": flag["type"],
@@ -348,6 +359,7 @@ def build_task(
         "before": before,
         "target": target,
         "after": after,
+        "context_truncated": context_truncated,
     }
     term_info = None
     if kind == "boundary":
@@ -956,13 +968,15 @@ def _subdivide_long_flag(
     max_tokens = int(_cfg_value(cfg, "llm", "max_prompt_tokens"))
     candidates = _boundary_candidates(
         flag, annotations, cfg=cfg, atomic_spans=atomic_spans)
+    min_step = max(20, int(_cfg_value(cfg, "nlp", "min_new_sentence_words")))
     spans: list[tuple[int, int]] = []
     start = s
     warned_equal = False
     while start <= e:
         remain = e - start + 1
         step = max_words if remain > max_words else remain
-        while step > 1:
+        est = max_tokens + 1
+        while step > min_step:
             end = start + step - 1
             sub = _make_subflag(flag, start, end)
             try:
@@ -973,7 +987,11 @@ def _subdivide_long_flag(
                 est = max_tokens + 1
             if est <= max_tokens:
                 break
-            step = max(1, step // 2)
+            step = max(min_step, step // 2)
+        if est > max_tokens:
+            # 降至步长下限仍超预算：不再二分出单字词窗，交由调用方记录
+            # subdivide_budget_exhausted 并单次降级，避免成千上万无效任务。
+            return []
         end = start + step - 1
         legal = [c for c in candidates if start < c <= end]
         if legal:
@@ -1066,7 +1084,17 @@ def _adjudicate_flag_with_subdivision(
     subflags = _subdivide_long_flag(
         flag, words=words, annotations=annotations, glossary=glossary,
         cfg=cfg, atomic_spans=atomic_spans)
-    if len(subflags) <= 1:
+    if not subflags:
+        record = _adjudicate_flag(
+            flag, words=words, annotations=annotations, glossary=glossary,
+            cfg=cfg, client=client, existing_edits=existing_edits,
+            tier_a_spans=tier_a_spans, atomic_spans=atomic_spans,
+            rejected_records=rejected_records, pass_no=pass_no,
+            tasks_dir=tasks_dir)
+        record["subdivide_budget_exhausted"] = True
+        print(f"警告: 超长 flag 细分预算耗尽，单次降级: [{s},{e}]")
+        return record, 0
+    if len(subflags) == 1:
         record = _adjudicate_flag(
             flag, words=words, annotations=annotations, glossary=glossary,
             cfg=cfg, client=client, existing_edits=existing_edits,
